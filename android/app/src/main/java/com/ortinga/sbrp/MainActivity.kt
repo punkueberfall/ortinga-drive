@@ -2,9 +2,14 @@ package com.ortinga.sbrp
 
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -45,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.ortinga.sbrp.glucose.GlucoseRepository
 import com.ortinga.sbrp.model.AppPreferences
 import com.ortinga.sbrp.model.GlucoseReading
@@ -177,6 +183,8 @@ private fun CompanionSetupScreen(prefs: AppPreferences) {
                 }
             }
         }
+
+        LocationPermissionCard()
 
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -433,5 +441,78 @@ private fun CompanionSetupScreen(prefs: AppPreferences) {
         }
 
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+private fun hasLocationPermission(context: Context, permission: String): Boolean =
+    ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+
+/**
+ * Asks for the location permission the car screen needs. Android Auto shares it with this app,
+ * but cannot show the request itself while driving.
+ */
+@Composable
+private fun LocationPermissionCard() {
+    val context = LocalContext.current
+    var hasFine by remember {
+        mutableStateOf(hasLocationPermission(context, Manifest.permission.ACCESS_FINE_LOCATION))
+    }
+    var hasCoarse by remember {
+        mutableStateOf(hasLocationPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION))
+    }
+    var denied by remember { mutableStateOf(false) }
+
+    val launcher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) {
+        hasFine = hasLocationPermission(context, Manifest.permission.ACCESS_FINE_LOCATION)
+        hasCoarse = hasLocationPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION)
+        denied = !hasFine
+    }
+    // Returning from the system settings may have changed the permission.
+    val settingsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) {
+        hasFine = hasLocationPermission(context, Manifest.permission.ACCESS_FINE_LOCATION)
+        hasCoarse = hasLocationPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION)
+    }
+
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Standort für die Navigation", fontWeight = FontWeight.SemiBold)
+            Text(
+                text = when {
+                    hasFine -> "Erlaubt: Restdistanz und nächster Ladestopp werden per GPS aktualisiert."
+                    hasCoarse -> "Nur ungefährer Standort erlaubt. Für die Navigation bitte „Genau“ wählen."
+                    else -> "Nicht erlaubt: Restdistanz und nächster Ladestopp werden im Auto nicht per GPS aktualisiert."
+                },
+                style = MaterialTheme.typography.bodySmall,
+            )
+            if (!hasFine) {
+                Button(onClick = {
+                    launcher.launch(
+                        arrayOf(
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                            Manifest.permission.ACCESS_COARSE_LOCATION,
+                        ),
+                    )
+                }) {
+                    Text("Standort erlauben")
+                }
+                // After repeated denial Android no longer shows the dialog.
+                if (denied) {
+                    OutlinedButton(onClick = {
+                        settingsLauncher.launch(
+                            Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.fromParts("package", context.packageName, null),
+                            ),
+                        )
+                    }) {
+                        Text("App-Einstellungen öffnen")
+                    }
+                }
+            }
+        }
     }
 }
