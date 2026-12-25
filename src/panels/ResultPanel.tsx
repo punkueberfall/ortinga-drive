@@ -1,6 +1,7 @@
 import { bandCalibration, matchingHistory, planningVehicle } from '../../shared/calibration';
 import { ChevronLeft, Heart, Home, Loader2, SlidersHorizontal } from 'lucide-react';
 import { TripSummary } from '../components/TripSummary';
+import { useI18n } from '../lib/i18n';
 import { useFields } from '../state/planner';
 import { type Planner } from '../features/usePlanner';
 
@@ -31,6 +32,7 @@ export function ResultPanel({
     | 'activeAvoidCount'
   >;
 }) {
+  const { t } = useI18n();
   const {
     options,
     tomtomKey,
@@ -102,7 +104,7 @@ export function ResultPanel({
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
-          aria-label="Zur Startseite"
+          aria-label={t('Zur Startseite', 'Back to start')}
           className="grid size-10 shrink-0 place-items-center rounded-full bg-card"
           onClick={() => {
             cancel();
@@ -119,7 +121,7 @@ export function ResultPanel({
             setCardView('destinations');
           }}
           className="min-w-0 flex-1 truncate rounded-full bg-card px-3.5 py-2 text-center text-xs font-bold text-white hover:bg-card-hover transition cursor-pointer"
-          title="Start/Ziel ändern"
+          title={t('Start/Ziel ändern', 'Change start/destination')}
         >
           {plan.origin.label.split(',')[0]} {plan.roundTrip ? '↔' : '→'}{' '}
           {plan.destination.label.split(',')[0]}
@@ -134,8 +136,12 @@ export function ResultPanel({
               ? 'bg-rose-500/20 text-rose-400'
               : 'bg-card-hover text-slate-200 hover:bg-raised'
           }`}
-          title={isCurrentPlanSaved ? 'Aus Gespeicherten entfernen' : 'Route speichern'}
-          aria-label="Route als Favorit speichern"
+          title={
+            isCurrentPlanSaved
+              ? t('Aus Gespeicherten entfernen', 'Remove from saved')
+              : t('Route speichern', 'Save route')
+          }
+          aria-label={t('Route als Favorit speichern', 'Save route as favorite')}
         >
           <Heart
             aria-hidden="true"
@@ -147,7 +153,7 @@ export function ResultPanel({
           type="button"
           onClick={() => openOptions('routing')}
           className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-card-hover text-white hover:bg-raised transition cursor-pointer"
-          title="Routing- & Ladeoptionen anpassen"
+          title={t('Routing- & Ladeoptionen anpassen', 'Adjust routing & charging options')}
         >
           <SlidersHorizontal className="h-4 w-4" />
           {activeAvoidCount > 0 && (
@@ -161,7 +167,7 @@ export function ResultPanel({
           type="button"
           onClick={() => setPanelOpen(false)}
           className="hidden lg:flex h-9 w-7 shrink-0 items-center justify-center rounded-full text-slate-400 hover:bg-card hover:text-white cursor-pointer"
-          title="Seitenleiste einklappen"
+          title={t('Seitenleiste einklappen', 'Collapse side panel')}
         >
           <ChevronLeft className="h-4 w-4" />
         </button>
@@ -170,7 +176,10 @@ export function ResultPanel({
       {planning && (
         <div className="flex items-center justify-center gap-2 rounded-2xl bg-card py-2.5 text-xs font-semibold text-brand">
           <Loader2 className="h-4 w-4 animate-spin" />
-          Aktualisiere Route, Wetter &amp; Ladestopps...
+          {t(
+            'Aktualisiere Route, Wetter & Ladestopps...',
+            'Updating route, weather & charging stops...',
+          )}
         </div>
       )}
 

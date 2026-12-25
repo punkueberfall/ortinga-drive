@@ -381,6 +381,8 @@ export interface ChargerAvailability {
   outOfService: number;
   unknown: number;
   updatedAt?: string;
+  /** Open data source that has to be credited next to the numbers. */
+  source?: string;
 }
 
 export interface ChargerStation {

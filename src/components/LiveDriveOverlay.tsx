@@ -37,6 +37,7 @@ import { useTripRecorder, type RecorderVehicle } from '../lib/tripRecorder';
 import type { TripSample } from '../../shared/tripLog';
 import type {
   ChargerAvailability,
+  ChargerStation,
   LiveSocReading,
   RoutePlanResponse,
   TripOptions,
@@ -44,7 +45,9 @@ import type {
 } from '../../shared/types';
 import { buildGoogleMapsUrl } from '../lib/exportRoute';
 import { apiFetch, readJson } from '../lib/apiClient';
-import { useI18n } from '../lib/i18n';
+import { availabilityInfo } from '../lib/availability';
+import { localeTag, useI18n } from '../lib/i18n';
+import { serverText } from '../lib/serverTexts';
 
 /** Charger to add to and to leave out of the new plan. */
 interface ChargerChange {
@@ -136,11 +139,7 @@ export function LiveDriveOverlay({
   const knownSoc = actualSoc ?? (manual ? estimatedSoc : undefined);
   const atKm = comparisonKm(plan, currentRouteKm, knownSoc);
   const expected = onRoadExpected !== undefined ? expectedSoc(plan.profile, atKm) : undefined;
-  const [availability, setAvailability] = useState<{
-    id: string;
-    data: ChargerAvailability;
-    time: number;
-  }>();
+  const [availability, setAvailability] = useState<{ id: string; data: ChargerAvailability }>();
   const [checkingAvail, setCheckingAvail] = useState(false);
   const [availabilityError, setAvailabilityError] = useState(false);
   const [autoDynamic, setAutoDynamic] = useState(true);
@@ -172,13 +171,10 @@ export function LiveDriveOverlay({
 
   const socDelta =
     knownSoc !== undefined && expected !== undefined ? Math.round(knownSoc - expected) : null;
-  const availabilityId = nextStop?.station.availabilityId;
+  const stationId = nextStop?.station.id;
   const currentAvail =
-    !availabilityError &&
-    availability &&
-    availability.id === availabilityId &&
-    now - availability.time < 180000
-      ? availability.data
+    !availabilityError && availability && availability.id === stationId
+      ? availabilityInfo(availability.data, now)
       : null;
   const arrived = expected !== undefined && remainingKm < 0.25 && (gpsPos?.speedKmh ?? 0) < 5;
   const canReplan = gpsPos && currentSoc !== undefined && !pending;
@@ -216,9 +212,11 @@ export function LiveDriveOverlay({
             (!manual || comparisonKm(plan, manual.km, manual.socPct) < s.distanceFromStartKm),
         )
       : undefined;
-  const nextStopFull = Boolean(
-    currentAvail && currentAvail.total > 0 && currentAvail.available === 0,
-  );
+  const liveText = (station: ChargerStation) => {
+    const info = availabilityInfo(station.availability, now);
+    return info && ` · ${info.text} (${info.detail})`;
+  };
+  const nextStopFull = Boolean(currentAvail?.full);
   const liveCharging = evaluateLiveChargingSession({
     reading,
     plan,
@@ -270,7 +268,7 @@ export function LiveDriveOverlay({
         setDynamicBanner({
           decision: dynamicDecision,
           failed: updated === null,
-          at: new Date().toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' }),
+          at: new Date().toLocaleTimeString(localeTag(), { hour: '2-digit', minute: '2-digit' }),
         });
       });
   }, [dynamicDecision, gpsPos, pending, currentSoc, skipped, now, currentRouteKm]);
@@ -287,8 +285,11 @@ export function LiveDriveOverlay({
   }, [liveCharging]);
 
   const availabilityRequest = useRef<AbortController | null>(null);
+  const nextStation = useRef(nextStop?.station);
+  nextStation.current = nextStop?.station;
   const checkNextStopAvailability = useCallback(async () => {
-    if (!availabilityId) return;
+    const station = nextStation.current;
+    if (!station || station.id !== stationId) return;
     availabilityRequest.current?.abort();
     const controller = new AbortController();
     availabilityRequest.current = controller;
@@ -300,7 +301,10 @@ export function LiveDriveOverlay({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          availabilityId,
+          availabilityId: station.availabilityId,
+          lat: station.lat,
+          lng: station.lng,
+          operator: station.operator,
           tomtomApiKey: tomtomKey || undefined,
         }),
       });
@@ -310,14 +314,14 @@ export function LiveDriveOverlay({
       }>(res);
       if (controller.signal.aborted) return;
       if (data.ok && data.availability) {
-        setAvailability({ id: availabilityId, data: data.availability, time: Date.now() });
+        setAvailability({ id: station.id, data: data.availability });
       } else setAvailabilityError(true);
     } catch {
       if (!controller.signal.aborted) setAvailabilityError(true);
     } finally {
       if (!controller.signal.aborted) setCheckingAvail(false);
     }
-  }, [availabilityId, tomtomKey]);
+  }, [stationId, tomtomKey]);
 
   useEffect(() => {
     if (!connected) return;
@@ -333,14 +337,14 @@ export function LiveDriveOverlay({
     setAvailability(undefined);
     setCheckingAvail(false);
     setAvailabilityError(false);
-    if (!availabilityId) return;
+    if (!stationId) return;
     void checkNextStopAvailability();
     const timer = setInterval(checkNextStopAvailability, 60000);
     return () => {
       clearInterval(timer);
       availabilityRequest.current?.abort();
     };
-  }, [availabilityId, checkNextStopAvailability]);
+  }, [stationId, checkNextStopAvailability]);
 
   return (
     <div className="space-y-3">
@@ -355,7 +359,7 @@ export function LiveDriveOverlay({
               {t('Live-Fahrtmodus', 'Live Drive Mode')}
             </div>
             <div className="text-[11px] text-slate-400 truncate max-w-[230px]">
-              {t('Ziel:', 'Dest:')} {end.label}
+              {t('Ziel:', 'Dest:')} {serverText(end.label)}
             </div>
           </div>
         </div>
@@ -551,7 +555,10 @@ export function LiveDriveOverlay({
           <div className="text-[10px] text-slate-400">
             {gpsPos ? t('GPS aktiv', 'GPS active') : gpsError || t('Suche GPS…', 'Searching GPS…')}
           </div>
-          <div className="text-[10px] text-slate-400" title="Fahrtaufzeichnung zum Lernen">
+          <div
+            className="text-[10px] text-slate-400"
+            title={t('Fahrtaufzeichnung zum Lernen', 'Trip recording used for learning')}
+          >
             {t('Aufzeichnung', 'Log')} · {recorder.samples} {t('Punkte', 'pts')},{' '}
             {recorder.readings} {t('Akkuwerte', 'SoC')}
           </div>
@@ -753,7 +760,7 @@ export function LiveDriveOverlay({
             <button
               type="button"
               onClick={checkNextStopAvailability}
-              disabled={checkingAvail || !nextStop.station.availabilityId}
+              disabled={checkingAvail}
               className="flex h-8 shrink-0 items-center gap-1 rounded-full bg-white/8 px-2.5 text-[11px] font-semibold text-slate-200 hover:bg-white/15 disabled:opacity-40 cursor-pointer"
               title={t('Live-Belegung jetzt aktualisieren', 'Refresh live availability now')}
             >
@@ -762,12 +769,12 @@ export function LiveDriveOverlay({
             </button>
           </div>
 
-          {availabilityError && (
-            <p role="status" className="text-sm text-amber-200">
+          {!checkingAvail && !currentAvail && (
+            <p role="status" className="text-xs text-slate-300">
               {t('Belegung derzeit unbekannt.', 'Availability currently unknown.')}
             </p>
           )}
-          {currentAvail && currentAvail.total > 0 && (
+          {currentAvail && (
             <div
               className={`flex items-center justify-between rounded-xl px-3 py-2 text-xs font-bold num ${
                 nextStopFull ? 'bg-rose-500/20 text-rose-200' : 'bg-brand-fill/15 text-brand'
@@ -776,16 +783,9 @@ export function LiveDriveOverlay({
               <span>
                 {nextStopFull
                   ? t('⚠️ Alle Säulen aktuell belegt!', '⚠️ All stalls currently occupied!')
-                  : t(
-                      `✓ ${currentAvail.available} von ${currentAvail.total} CCS-Plätzen frei`,
-                      `✓ ${currentAvail.available} of ${currentAvail.total} CCS stalls free`,
-                    )}
+                  : `✓ CCS: ${currentAvail.text}`}
               </span>
-              {currentAvail.occupied > 0 && (
-                <span className="text-[10px] opacity-80">
-                  {currentAvail.occupied} {t('belegt', 'busy')}
-                </span>
-              )}
+              <span className="text-[11px] font-medium opacity-90">{currentAvail.detail}</span>
             </div>
           )}
 
@@ -824,7 +824,7 @@ export function LiveDriveOverlay({
           {socDelta !== null && Math.abs(socDelta) >= 2
             ? t('Prognose', 'Projected SoC')
             : t('Geplanter Akkustand', 'Planned arrival SoC')}{' '}
-          {t('bei', 'at')} <strong>{end.label}</strong> ·{' '}
+          {t('bei', 'at')} <strong>{serverText(end.label)}</strong> ·{' '}
           <strong
             className={
               projectedDestArrivalSoc < tripOptions.minDestinationSocPct
@@ -874,13 +874,7 @@ export function LiveDriveOverlay({
                       <div className="text-xs text-slate-300">
                         {Math.round(kmAhead)} km · {t('Ankunft', 'arrive')} ≈
                         {Math.round(arrivalSocPct)}% · {station.maxPowerKw} kW
-                        {station.availability && station.availability.total > 0 && (
-                          <>
-                            {' · '}
-                            {station.availability.available}/{station.availability.total}{' '}
-                            {t('frei', 'free')}
-                          </>
-                        )}
+                        {liveText(station)}
                       </div>
                     </div>
                     {planned ? (

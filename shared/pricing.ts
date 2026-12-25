@@ -8,7 +8,7 @@ import type {
 } from './types.js';
 import { DC_CHARGING_LOSS_FACTOR } from './physicsConstants.js';
 
-/** Month the default card prices were last checked, shown next to the cards. */
+/** Month the IONITY prices were last checked, shown next to the cards. */
 export const PRICES_AS_OF = '2026-12';
 
 export const DEFAULT_CHARGING_CARDS: ChargingCard[] = [

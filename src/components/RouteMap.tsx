@@ -14,7 +14,9 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import type { RoutePlanResponse } from '../../shared/types';
 import { apiFetch, readJson } from '../lib/apiClient';
+import { availabilityInfo } from '../lib/availability';
 import { escapeHtml } from '../lib/html';
+import { serverText } from '../lib/serverTexts';
 import { hasSidePanel } from '../lib/sidePanel';
 import { useI18n } from '../lib/i18n';
 import { expectedSoc, roadPoints } from '../../shared/tracking';
@@ -476,14 +478,14 @@ export function RouteMap({
       plan.origin.lat,
       '#10b981',
       'A',
-      `${en ? 'Start' : 'Start'}: ${plan.origin.label} (${plan.summary.startSocPct}%)`,
+      `${en ? 'Start' : 'Start'}: ${serverText(plan.origin.label)} (${plan.summary.startSocPct}%)`,
     );
     createDotMarker(
       plan.destination.lng,
       plan.destination.lat,
       '#38bdf8',
       'B',
-      `${en ? 'Destination' : 'Ziel'}: ${plan.destination.label}${
+      `${en ? 'Destination' : 'Ziel'}: ${serverText(plan.destination.label)}${
         plan.roundTrip
           ? en
             ? ' (Turnaround)'
@@ -498,7 +500,7 @@ export function RouteMap({
         wp.lat,
         '#a855f7',
         `${idx + 1}`,
-        `${en ? 'Via stop' : 'Via-Stopp'} ${idx + 1}: ${wp.label}`,
+        `${en ? 'Via stop' : 'Via-Stopp'} ${idx + 1}: ${serverText(wp.label ?? '')}`,
       );
     });
 
@@ -514,8 +516,9 @@ export function RouteMap({
         );
         el.title = `${ch.name} (${ch.maxPowerKw} kW)`;
 
-        const availHtml = ch.availability
-          ? `<div class="mt-1 text-[11px] font-medium ${ch.availability.available > 0 ? 'text-emerald-400' : 'text-rose-400'}">Live: ${escapeHtml(ch.availability.available)}/${escapeHtml(ch.availability.total)} frei</div>`
+        const live = availabilityInfo(ch.availability);
+        const availHtml = live
+          ? `<div class="mt-1 text-[11px] font-medium ${live.full ? 'text-rose-400' : 'text-emerald-400'}">${escapeHtml(live.text)} · ${escapeHtml(live.detail)}</div>`
           : '';
 
         const popupEl = document.createElement('div');
@@ -523,7 +526,7 @@ export function RouteMap({
         popupEl.innerHTML = `
           <div class="font-semibold text-slate-100">${escapeHtml(ch.name)}</div>
           <div class="text-slate-300 mt-0.5">${escapeHtml(ch.operator)} • ${escapeHtml(ch.maxPowerKw)} kW CCS</div>
-          <div class="text-slate-400">km ${Math.round(ch.routeKm)} • ${ch.distanceFromRouteKm.toFixed(1)} km abseits</div>
+          <div class="text-slate-400">km ${Math.round(ch.routeKm)} • ${ch.distanceFromRouteKm.toFixed(1)} km ${en ? 'off route' : 'abseits'}</div>
           ${availHtml}
         `;
 
@@ -552,33 +555,31 @@ export function RouteMap({
       );
       el.firstElementChild!.innerHTML = `<span>⚡${idx + 1}</span><span>${Math.round(stop.chargeTimeMin)}m</span>`;
 
-      const avail = stop.station.availability;
+      const avail = availabilityInfo(stop.station.availability);
       const availBadge = avail
         ? `<span class="inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${
-            avail.available > 0
-              ? 'bg-emerald-500/20 text-emerald-300'
-              : 'bg-rose-500/20 text-rose-300'
-          }">Live: ${escapeHtml(avail.available)}/${escapeHtml(avail.total)} frei</span>`
+            avail.full ? 'bg-rose-500/20 text-rose-300' : 'bg-emerald-500/20 text-emerald-300'
+          }">${escapeHtml(avail.text)}</span>`
         : '';
 
       const popupEl = document.createElement('div');
       popupEl.className = 'text-xs w-[248px] max-w-full space-y-1.5';
       popupEl.innerHTML = `
         <div class="flex items-center justify-between gap-2 pr-5">
-          <span class="font-bold text-amber-400">Ladestopp #${idx + 1}</span>
+          <span class="font-bold text-amber-400">${en ? 'Charging stop' : 'Ladestopp'} #${idx + 1}</span>
           ${availBadge}
         </div>
         <div class="font-bold text-white text-sm leading-snug">${escapeHtml(stop.station.name)}</div>
         <div class="text-slate-300">${escapeHtml(stop.station.operator)} • max. ${escapeHtml(stop.station.maxPowerKw)} kW</div>
         <div class="grid grid-cols-2 gap-2 pt-1 text-[11px]">
           <div class="min-w-0 rounded-xl bg-slate-800/90 px-2.5 py-1.5">
-            <div class="text-slate-400">Akku</div>
+            <div class="text-slate-400">${en ? 'Battery' : 'Akku'}</div>
             <div class="font-bold text-emerald-300">${Math.round(stop.arrivalSocPct)}% → ${Math.round(stop.departureSocPct)}%</div>
           </div>
           <div class="min-w-0 rounded-xl bg-slate-800/90 px-2.5 py-1.5">
-            <div class="text-slate-400">Ladedauer</div>
-            <div class="font-bold text-amber-300">~${Math.round(stop.chargeTimeMin)} Min</div>
-            <div class="text-slate-300">~${stop.estimatedCostEur.toFixed(2).replace('.', ',')} €</div>
+            <div class="text-slate-400">${en ? 'Charging time' : 'Ladedauer'}</div>
+            <div class="font-bold text-amber-300">~${Math.round(stop.chargeTimeMin)} ${en ? 'min' : 'Min'}</div>
+            <div class="text-slate-300">~${en ? `€${stop.estimatedCostEur.toFixed(2)}` : `${stop.estimatedCostEur.toFixed(2).replace('.', ',')} €`}</div>
           </div>
         </div>
       `;

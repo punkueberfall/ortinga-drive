@@ -105,7 +105,7 @@ export function HomePanel({
           type="button"
           onClick={() => openOptions('routing')}
           className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-card text-white hover:bg-card-hover transition cursor-pointer"
-          title="Planungsoptionen (Routing & Laden)"
+          title={t('Planungsoptionen (Routing & Laden)', 'Planning options (routing & charging)')}
         >
           <SlidersHorizontal className="h-5 w-5" />
           {activeAvoidCount > 0 && (
@@ -119,7 +119,7 @@ export function HomePanel({
           type="button"
           onClick={() => setPanelOpen(false)}
           className="hidden lg:flex h-10 w-8 shrink-0 items-center justify-center rounded-full text-slate-400 hover:bg-card hover:text-white transition cursor-pointer"
-          title="Karte im Vollbild anzeigen"
+          title={t('Karte im Vollbild anzeigen', 'Show map full screen')}
         >
           <ChevronLeft className="h-4 w-4" />
         </button>
@@ -141,8 +141,11 @@ export function HomePanel({
             className="flex w-full flex-col items-start gap-1 rounded-[18px] bg-card p-3 text-left hover:bg-card-hover transition cursor-pointer border border-white/5"
             title={
               homePlace
-                ? `Nach Hause routen (${homePlace.address || homePlace.label})`
-                : 'Heimatadresse festlegen'
+                ? t(
+                    `Nach Hause routen (${homePlace.address || homePlace.label})`,
+                    `Route home (${homePlace.address || homePlace.label})`,
+                  )
+                : t('Heimatadresse festlegen', 'Set home address')
             }
           >
             <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-fill/15 text-brand">
@@ -163,7 +166,7 @@ export function HomePanel({
                 setPlaceEditor({ mode: 'home', initialPlace: homePlace });
               }}
               className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-white/5 text-slate-400 hover:bg-white/15 hover:text-white transition cursor-pointer"
-              title="Heimatadresse ändern"
+              title={t('Heimatadresse ändern', 'Change home address')}
             >
               <Pencil className="h-3 w-3" />
             </button>
@@ -184,8 +187,11 @@ export function HomePanel({
             className="flex w-full flex-col items-start gap-1 rounded-[18px] bg-card p-3 text-left hover:bg-card-hover transition cursor-pointer border border-white/5"
             title={
               workPlace
-                ? `Zur Arbeit routen (${workPlace.address || workPlace.label})`
-                : 'Arbeitsadresse festlegen'
+                ? t(
+                    `Zur Arbeit routen (${workPlace.address || workPlace.label})`,
+                    `Route to work (${workPlace.address || workPlace.label})`,
+                  )
+                : t('Arbeitsadresse festlegen', 'Set work address')
             }
           >
             <span className="flex h-7 w-7 items-center justify-center rounded-full bg-sky-400/15 text-sky-400">
@@ -206,7 +212,7 @@ export function HomePanel({
                 setPlaceEditor({ mode: 'work', initialPlace: workPlace });
               }}
               className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-white/5 text-slate-400 hover:bg-white/15 hover:text-white transition cursor-pointer"
-              title="Arbeitsadresse ändern"
+              title={t('Arbeitsadresse ändern', 'Change work address')}
             >
               <Pencil className="h-3 w-3" />
             </button>
@@ -218,7 +224,10 @@ export function HomePanel({
           type="button"
           onClick={() => openPlacesView('home')}
           className="flex w-full flex-col items-start gap-1 rounded-[18px] bg-card p-3 text-left hover:bg-card-hover transition cursor-pointer border border-white/5"
-          title="Favoriten, Heimatadresse & Verlauf verwalten"
+          title={t(
+            'Favoriten, Heimatadresse & Verlauf verwalten',
+            'Manage favorites, home address & history',
+          )}
         >
           <span className="flex h-7 w-7 items-center justify-center rounded-full bg-amber-400/15 text-amber-400">
             <Star className="h-3.5 w-3.5 fill-current" />
@@ -283,7 +292,7 @@ export function HomePanel({
                     saveRecentPlaces(next);
                   }}
                   className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-white/10 hover:text-slate-200 transition cursor-pointer"
-                  title="Aus Verlauf entfernen"
+                  title={t('Aus Verlauf entfernen', 'Remove from history')}
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>

@@ -83,7 +83,12 @@ function summarize(locations: OcpdbLocation[], nowMs: number): ChargerAvailabili
 
   // "Nothing free" is only claimed when every stall has a current reading.
   if (evses.size === 0 || (count.available === 0 && count.unknown > 0)) return undefined;
-  return { total: evses.size, ...count, updatedAt: new Date(oldestMs).toISOString() };
+  return {
+    total: evses.size,
+    ...count,
+    updatedAt: new Date(oldestMs).toISOString(),
+    source: 'MobiData BW',
+  };
 }
 
 /** Live CCS stall status at a German site, or undefined when there is nothing current. */

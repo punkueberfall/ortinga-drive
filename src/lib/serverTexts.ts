@@ -33,6 +33,10 @@ export const SERVER_TEXTS: Record<string, string> = {
     'The battery would run empty before the destination. Add a charging stop within reach.',
   'Gegenfahrbahn-Schutz: „{}“ hätte +{} km realen Umweg verursacht und wurde automatisch ersetzt.':
     'Opposite carriageway: “{}” would have been a real detour of {} km and was replaced.',
+  'Kalter {}-Akku (~{} °C): Nach {} Min Fahrt noch nicht voll vorgeheizt (braucht ~{} Min) — ggf. vor Abfahrt an der Wallbox vorheizen.':
+    'Cold {} battery (~{} °C): not fully preheated after {} min of driving (needs ~{} min). Preheat at the wallbox before you leave if you can.',
+  'Kalter {}-Akku (~{} °C) ohne Vorkonditionierung — reduzierte DC-Ladeleistung eingeplant.':
+    'Cold {} battery (~{} °C) without preconditioning, reduced DC charging power is planned.',
   'Zufahrten zu Ladestationen konnten nicht geprüft werden. Bitte neu planen.':
     'Access roads to the chargers could not be checked. Please plan again.',
   'Ausstattung der Ladestationen konnte nicht geladen werden.':
@@ -142,7 +146,7 @@ export const SERVER_TEXTS: Record<string, string> = {
   'Mindest-SoC am Ziel': 'minimum charge at the destination',
   'Ungültiger Wert für {} (0–100 %).': 'Invalid value for {} (0–100%).',
   'Ungültige Liste fixierter, favorisierter oder ausgeschlossener Lader.':
-    'Invalid list of pinned, favourite or excluded chargers.',
+    'Invalid list of pinned, favorite or excluded chargers.',
   'Zugangstoken fehlt oder ist ungültig.': 'The access token is missing or invalid.',
   'Profil konnte nicht gelesen werden.': 'The profile could not be read.',
   'Ungültiges Profil-Payload.': 'Invalid profile data.',

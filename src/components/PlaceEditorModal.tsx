@@ -89,7 +89,7 @@ export function PlaceEditorModal({
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        aria-label="Ort bearbeiten"
+        aria-label={t('Ort bearbeiten', 'Edit place')}
         tabIndex={-1}
         className="flex max-h-[calc(92dvh-env(safe-area-inset-top))] w-full max-w-md flex-col overflow-hidden rounded-t-[28px] sm:rounded-[28px] border border-white/10 bg-surface shadow-2xl"
       >
@@ -99,8 +99,8 @@ export function PlaceEditorModal({
             type="button"
             onClick={onClose}
             className="flex h-10 w-10 items-center justify-center rounded-full bg-card-hover text-white hover:bg-raised transition cursor-pointer"
-            title="Schließen"
-            aria-label="Schließen"
+            title={t('Schließen', 'Close')}
+            aria-label={t('Schließen', 'Close')}
           >
             <X aria-hidden="true" className="h-5 w-5" />
           </button>
@@ -116,8 +116,8 @@ export function PlaceEditorModal({
                 ? 'bg-brand-fill text-on-brand-fill hover:bg-brand-fill-hover'
                 : 'bg-card-hover text-slate-500 cursor-not-allowed'
             }`}
-            title="Speichern"
-            aria-label="Speichern"
+            title={t('Speichern', 'Save')}
+            aria-label={t('Speichern', 'Save')}
           >
             <Check aria-hidden="true" className="h-5 w-5" />
           </button>

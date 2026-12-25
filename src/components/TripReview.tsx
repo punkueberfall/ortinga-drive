@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { useI18n } from '../lib/i18n';
+import { localeTag, useI18n } from '../lib/i18n';
+import { serverText } from '../lib/serverTexts';
 import {
   assessTrip,
   BAND_LABELS,
@@ -18,7 +19,7 @@ import {
   type SegmentFit,
 } from '../../shared/segmentModel';
 
-const factor = (n: number) => '×' + n.toLocaleString('de-AT', { minimumFractionDigits: 2 });
+const factor = (n: number) => '×' + n.toLocaleString(localeTag(), { minimumFractionDigits: 2 });
 
 /** What the app has learned from recorded drives, or how much is still missing. */
 export function LearnedModel({ fit }: { fit: SegmentFit }) {
@@ -50,7 +51,7 @@ export function LearnedModel({ fit }: { fit: SegmentFit }) {
   );
 }
 
-const decimal = (n: number) => n.toLocaleString('de-AT', { maximumFractionDigits: 1 });
+const decimal = (n: number) => n.toLocaleString(localeTag(), { maximumFractionDigits: 1 });
 const parse = (s: string) => (/^\d{1,3}([.,]\d+)?$/.test(s) ? Number(s.replace(',', '.')) : NaN);
 
 interface Props {
@@ -116,7 +117,9 @@ export function TripReview({
     calibration?.basePct ?? history[0]?.baseAdjustmentPct ?? adjustment,
     calibration?.multiplier,
   );
-  const bandLabel = calibration ? ` bei ${BAND_LABELS[calibration.band]}` : '';
+  const bandLabel = calibration
+    ? ` ${t('bei', 'at')} ${serverText(BAND_LABELS[calibration.band])}`
+    : '';
   useEffect(() => {
     if (!reading) return;
     const t = setInterval(() => setNow(Date.now()), 5000);
@@ -229,7 +232,7 @@ export function TripReview({
             </fieldset>
           ))}
           {'error' in proposal ? (
-            <p className="text-xs text-amber-200">{proposal.error}</p>
+            <p className="text-xs text-amber-200">{serverText(proposal.error ?? '')}</p>
           ) : calibration?.learned?.factors ? (
             <div className="rounded-xl bg-slate-800 p-3">
               {t('Plan', 'Planned')} {decimal(proposal.planned)} kWh ·{' '}

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LiveSocReading } from '../../shared/types';
 import { useFields } from '../state/planner';
 import { apiFetch, readJson } from '../lib/apiClient';
+import { localized } from '../lib/i18n';
 
 export function useTelemetry() {
   const {
@@ -38,7 +39,12 @@ export function useTelemetry() {
   const applyLiveSocReading = useCallback(
     (reading: LiveSocReading) => {
       if (!freshReading(reading, Date.now())) {
-        setSocMessage('Akkustand veraltet oder ungültig. Bitte manuell prüfen.');
+        setSocMessage(
+          localized(
+            'Akkustand veraltet oder ungültig. Bitte manuell prüfen.',
+            'Battery reading is outdated or invalid. Please check manually.',
+          ),
+        );
         return;
       }
       setSocMessage('');
@@ -82,13 +88,19 @@ export function useTelemetry() {
       if (controller.signal.aborted) return;
       if (data.ok && data.reading) {
         applyLiveSocReading(data.reading);
-      } else setSocMessage('Kein aktueller Akkustand verfügbar.');
+      } else
+        setSocMessage(
+          localized('Kein aktueller Akkustand verfügbar.', 'No current battery reading available.'),
+        );
     } catch (e) {
       if (!controller.signal.aborted)
         setSocMessage(
           e instanceof Error && e.name === 'ApiError'
             ? e.message
-            : 'Fahrzeugdaten konnten nicht abgerufen werden.',
+            : localized(
+                'Fahrzeugdaten konnten nicht abgerufen werden.',
+                'Vehicle data could not be retrieved.',
+              ),
         );
     } finally {
       if (socRequest.current === controller) setFetchingSoc(false);

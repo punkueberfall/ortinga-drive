@@ -138,8 +138,8 @@ export function SavedPanel({
                 }}
                 aria-label={
                   confirmDeleteId === sp.id
-                    ? `„${sp.name}“ endgültig löschen`
-                    : `„${sp.name}“ löschen`
+                    ? t(`„${sp.name}“ endgültig löschen`, `Permanently delete “${sp.name}”`)
+                    : t(`„${sp.name}“ löschen`, `Delete “${sp.name}”`)
                 }
                 className={`flex h-11 min-w-11 items-center justify-center gap-1 rounded-full px-2 text-xs font-semibold cursor-pointer ${
                   confirmDeleteId === sp.id

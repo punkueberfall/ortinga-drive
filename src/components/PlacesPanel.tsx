@@ -60,8 +60,10 @@ export function PlacesPanel({
             className="flex h-10 min-w-10 items-center justify-center gap-1 text-sm text-slate-200"
             aria-label={
               isRecent
-                ? label + ' als Favorit speichern'
-                : label + (place ? ' bearbeiten' : ' festlegen')
+                ? t(`${label} als Favorit speichern`, `Save ${label} as favorite`)
+                : place
+                  ? t(`${label} bearbeiten`, `Edit ${label}`)
+                  : t(`${label} festlegen`, `Set ${label}`)
             }
             onClick={() =>
               isRecent && place
@@ -83,7 +85,7 @@ export function PlacesPanel({
             <button
               type="button"
               className="grid size-10 place-items-center text-slate-300"
-              aria-label={label + ' entfernen'}
+              aria-label={t(`${label} entfernen`, `Remove ${label}`)}
               onClick={() => setConfirm(key)}
             >
               <Trash2 size={16} />
@@ -144,7 +146,7 @@ export function PlacesPanel({
         <button
           type="button"
           className="grid size-10 place-items-center rounded-full bg-card"
-          aria-label="Zurück"
+          aria-label={t('Zurück', 'Back')}
           onClick={back}
         >
           <ArrowLeft size={18} />

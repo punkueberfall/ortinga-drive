@@ -60,6 +60,7 @@ describe('OCPDB live status for Germany', () => {
       outOfService: 1,
       unknown: 1,
       updatedAt: ago(40),
+      source: 'MobiData BW',
     });
     const url = fetchMock.mock.calls[0][0];
     expect(url).toContain('lat=48.70000&lon=9.03000&radius=150');

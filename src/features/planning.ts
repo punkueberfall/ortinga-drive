@@ -8,6 +8,7 @@ import type { TripOptions, VehicleProfile } from '../../shared/types';
 import { DEFAULT_VEHICLES } from '../../shared/vehicles';
 import { pushRecentPlace } from '../lib/storage';
 import { type SelectedPlace, isSameCoords } from '../lib/places';
+import { localized } from '../lib/i18n';
 import { effectiveOptions } from '../lib/tripOptions';
 import { useFields } from '../state/planner';
 
@@ -164,7 +165,12 @@ export function usePlanning(sheet: ReturnType<typeof useSheet>) {
     });
 
     if (!payload || !useOrigin || !useDest) {
-      setError('Bitte wähle Start, Ziel und alle Zwischenstopps aus der Vorschlagsliste aus.');
+      setError(
+        localized(
+          'Bitte wähle Start, Ziel und alle Zwischenstopps aus der Vorschlagsliste aus.',
+          'Please pick the start, destination and all waypoints from the suggestion list.',
+        ),
+      );
       return;
     }
 

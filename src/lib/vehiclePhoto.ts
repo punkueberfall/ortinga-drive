@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { localized } from './i18n';
 
 /**
  * Own vehicle photos. Kept per vehicle on this device only: they are not part of the synced
@@ -9,6 +10,13 @@ const CHANGE_EVENT = 'sbrp-vehicle-photo';
 /** Output size limit; the card shows the photo at about 180 × 72 CSS px. */
 const MAX_W = 520;
 const MAX_H = 260;
+
+function imageEditingUnsupported(): string {
+  return localized(
+    'Bildbearbeitung wird von diesem Browser nicht unterstützt.',
+    'Image editing is not supported by this browser.',
+  );
+}
 
 export function loadVehiclePhoto(vehicleId: string): string | null {
   try {
@@ -143,7 +151,7 @@ export async function prepareVehiclePhoto(file: Blob): Promise<string> {
   work.width = w;
   work.height = h;
   const ctx = work.getContext('2d', { willReadFrequently: true });
-  if (!ctx) throw new Error('Bildbearbeitung wird von diesem Browser nicht unterstützt.');
+  if (!ctx) throw new Error(imageEditingUnsupported());
   ctx.drawImage(bitmap, 0, 0, w, h);
   bitmap.close();
 
@@ -157,7 +165,7 @@ export async function prepareVehiclePhoto(file: Blob): Promise<string> {
   out.width = Math.max(1, Math.round(box.w * fit));
   out.height = Math.max(1, Math.round(box.h * fit));
   const octx = out.getContext('2d');
-  if (!octx) throw new Error('Bildbearbeitung wird von diesem Browser nicht unterstützt.');
+  if (!octx) throw new Error(imageEditingUnsupported());
   octx.imageSmoothingQuality = 'high';
   octx.drawImage(work, box.x, box.y, box.w, box.h, 0, 0, out.width, out.height);
   const webp = out.toDataURL('image/webp', 0.86);

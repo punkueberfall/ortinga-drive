@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { localized } from '../lib/i18n';
 import { clearTripSession } from '../lib/tripSession';
 
 interface State {
@@ -30,10 +31,14 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
         className="flex h-full w-full items-center justify-center bg-app p-6 text-slate-100"
       >
         <div className="max-w-sm space-y-4 text-center">
-          <h1 className="text-lg font-bold">Da ist etwas schiefgelaufen</h1>
+          <h1 className="text-lg font-bold">
+            {localized('Da ist etwas schiefgelaufen', 'Something went wrong')}
+          </h1>
           <p className="text-sm text-slate-400">
-            Die Ansicht konnte nicht angezeigt werden. Deine gespeicherten Orte und Einstellungen
-            sind nicht betroffen.
+            {localized(
+              'Die Ansicht konnte nicht angezeigt werden. Deine gespeicherten Orte und Einstellungen sind nicht betroffen.',
+              'This view could not be displayed. Your saved places and settings are not affected.',
+            )}
           </p>
           <div className="flex flex-col gap-2">
             <button
@@ -41,7 +46,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
               onClick={() => window.location.reload()}
               className="min-h-11 rounded-xl bg-brand-fill px-4 font-bold text-on-brand-fill"
             >
-              Neu laden
+              {localized('Neu laden', 'Reload')}
             </button>
             <button
               type="button"
@@ -51,7 +56,10 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
               }}
               className="min-h-11 rounded-xl border border-white/15 px-4 font-semibold"
             >
-              Aktuelle Route verwerfen und neu laden
+              {localized(
+                'Aktuelle Route verwerfen und neu laden',
+                'Discard current route and reload',
+              )}
             </button>
           </div>
         </div>

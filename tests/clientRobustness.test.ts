@@ -3,9 +3,9 @@ import {
   ApiError,
   apiFetch,
   readJson,
-  SESSION_EXPIRED_MESSAGE,
-  UNAUTHORIZED_MESSAGE,
-  UNREACHABLE_MESSAGE,
+  sessionExpiredMessage,
+  unauthorizedMessage,
+  unreachableMessage,
 } from '../src/lib/apiClient.js';
 import {
   clearTripSession,
@@ -31,7 +31,7 @@ describe('#14: readJson turns failed responses into readable errors', () => {
 
   it('explains a missing access token', async () => {
     const res = new Response(JSON.stringify({ error: 'x' }), { status: 401 });
-    await expect(readJson(res)).rejects.toThrow(UNAUTHORIZED_MESSAGE);
+    await expect(readJson(res)).rejects.toThrow(unauthorizedMessage());
   });
 
   it('rejects a 200 response that is not JSON', async () => {
@@ -96,13 +96,13 @@ describe('apiFetch explains failures without an HTTP response', () => {
   it('reports an auth proxy redirect as an expired session', async () => {
     const fetchMock = vi.fn().mockResolvedValue({ type: 'opaqueredirect', status: 0 });
     vi.stubGlobal('fetch', fetchMock);
-    await expect(apiFetch('/api/geocode?q=graz')).rejects.toThrow(SESSION_EXPIRED_MESSAGE);
+    await expect(apiFetch('/api/geocode?q=graz')).rejects.toThrow(sessionExpiredMessage());
     expect(fetchMock.mock.calls[0][1].redirect).toBe('manual');
   });
 
   it('never shows the raw "Failed to fetch"', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
-    await expect(apiFetch('/api/route/plan')).rejects.toThrow(UNREACHABLE_MESSAGE);
+    await expect(apiFetch('/api/route/plan')).rejects.toThrow(unreachableMessage());
   });
 
   it('keeps aborts recognisable', async () => {
