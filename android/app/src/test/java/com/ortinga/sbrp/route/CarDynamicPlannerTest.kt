@@ -149,6 +149,7 @@ class CarDynamicPlannerTest {
         val charging = CarDynamicPlanner.evaluateChargingState(
             baseRoute.copy(
                 isCharging = true,
+                socIsLive = true,
                 currentSocPct = 42,
                 chargingPowerKw = 75.0,
             ),
@@ -162,6 +163,7 @@ class CarDynamicPlannerTest {
         val done = CarDynamicPlanner.evaluateChargingState(
             baseRoute.copy(
                 isCharging = true,
+                socIsLive = true,
                 currentSocPct = 76,
                 chargingPowerKw = 45.0,
             ),
