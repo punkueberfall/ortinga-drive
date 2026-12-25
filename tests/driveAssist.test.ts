@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   breakCharger,
+  chargersOnRoute,
   comparisonKm,
   estimateSoc,
   evaluateDynamicReplan,
@@ -105,7 +106,7 @@ describe('charging differently than planned', () => {
 
 describe('chargers ahead', () => {
   it('lists only chargers ahead, nearest first, with the current deviation', () => {
-    const list = upcomingChargers(plan, 100, -5);
+    const list = upcomingChargers(plan, chargers, 100, -5);
     expect(list[0].station.id).toBe('chg-120');
     expect(list[0].kmAhead).toBeCloseTo(20);
     expect(list[0].arrivalSocPct).toBeCloseTo(expectedSoc(plan.profile, 120)! - 5);
@@ -114,8 +115,24 @@ describe('chargers ahead', () => {
     expect(new Set(list.map((c) => c.station.id)).size).toBe(list.length);
   });
 
+  it('places chargers on the final route, on a round trip on both legs', () => {
+    // Out and back on one road; the final route is 40 km longer than the one searched.
+    const geometry = [0, 50, 100, 150, 200, 150, 100, 50, 0].map((km) => [15 + km / 76, 47]);
+    const round = {
+      ...plan,
+      roundTrip: true,
+      destination: { lat: 47, lng: 15 + 200 / 76, label: 'B' },
+      geometry,
+      chargingStops: [],
+      profile: geometry.map(([lng, lat], i) => ({ lat, lng, distanceKm: i * 55, socPct: 50 })),
+      corridorChargers: [{ ...chargers[0], lng: 15 + 100 / 76, routeKm: 100 }],
+      summary: { ...plan.summary, totalDistanceKm: 440 },
+    } as unknown as RoutePlanResponse;
+    expect(chargersOnRoute(round).map((c) => Math.round(c.routeKm))).toEqual([110, 330]);
+  });
+
   it('leaves out excluded chargers', () => {
-    expect(upcomingChargers(plan, 100, 0, ['chg-120'])[0].station.id).toBe('chg-160');
+    expect(upcomingChargers(plan, chargers, 100, 0, ['chg-120'])[0].station.id).toBe('chg-160');
   });
 
   it('prefers a service area nearby for a break and respects the reserve', () => {

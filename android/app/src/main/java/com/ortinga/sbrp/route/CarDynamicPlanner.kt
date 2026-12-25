@@ -128,16 +128,23 @@ object CarDynamicPlanner {
      */
     fun progressRoute(route: EvRouteSummary, drivenKm: Double, isCharging: Boolean): EvRouteSummary {
         val remaining = max(0.0, route.totalDistanceKm - drivenKm)
+        val passedAfterKm = if (isCharging) AT_STOP_KM else STOP_PASSED_KM
+        val ahead = route.chargingStops.filter { drivenKm - it.km <= passedAfterKm }
+        // etaMinutes is the whole trip: driving shrinks with the distance, charging with each stop.
+        val drivingMin = max(0, route.etaMinutes - route.chargingStops.sumOf { it.chargeMin })
+        val driveShare = if (route.totalDistanceKm > 0) (remaining / route.totalDistanceKm).coerceAtMost(1.0) else 0.0
+        val eta = (drivingMin * driveShare).roundToInt() + ahead.sumOf { it.chargeMin }
         if (route.chargingStops.isEmpty()) {
             return route.copy(
                 remainingDistanceKm = remaining,
+                etaMinutes = eta,
                 nextChargerDistanceKm = route.nextChargerDistanceKm?.let { max(0.0, it - drivenKm) },
             )
         }
-        val passedAfterKm = if (isCharging) AT_STOP_KM else STOP_PASSED_KM
-        val next = route.chargingStops.firstOrNull { drivenKm - it.km <= passedAfterKm }
+        val next = ahead.firstOrNull()
         return route.copy(
             remainingDistanceKm = remaining,
+            etaMinutes = eta,
             nextChargerName = next?.name,
             nextChargerPowerKw = next?.powerKw,
             nextChargerDistanceKm = next?.let { max(0.0, it.km - drivenKm) },

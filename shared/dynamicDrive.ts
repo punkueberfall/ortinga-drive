@@ -1,7 +1,7 @@
 import { itinerary, roundTripCandidates } from './journey.js';
 import { isLikelyRestHub } from './optimizer.js';
-import { simulateChargingSession } from './physics.js';
-import { expectedSoc } from './tracking.js';
+import { haversineDistanceM, simulateChargingSession } from './physics.js';
+import { expectedSoc, roadPoints } from './tracking.js';
 import type {
   ChargerStation,
   LiveSocReading,
@@ -76,21 +76,40 @@ export interface UpcomingCharger {
   planned: boolean;
 }
 
+/**
+ * Corridor chargers with their position on the final route. Their own routeKm belongs to the
+ * route before it was led through the charging stops, which can be many km shorter.
+ */
+export function chargersOnRoute(plan: RoutePlanResponse): ChargerStation[] {
+  const road = roadPoints(plan).map((p) => ({ ...p, distanceKm: p.km }));
+  if (!road.length) return plan.corridorChargers;
+  const placed = plan.corridorChargers.map((station) => {
+    let routeKm = station.routeKm;
+    let best = Infinity;
+    for (const point of road) {
+      const distance = haversineDistanceM(point, station);
+      if (distance < best) {
+        best = distance;
+        routeKm = point.km;
+      }
+    }
+    return { ...station, routeKm };
+  });
+  if (!plan.roundTrip) return placed;
+  const turn = itinerary(plan).find((v) => v.place === plan.destination);
+  return turn ? roundTripCandidates(placed, road, turn.km, []) : placed;
+}
+
 /** Chargers ahead in driving order; `socDelta` is the current deviation from the plan. */
 export function upcomingChargers(
   plan: RoutePlanResponse,
+  chargers: ChargerStation[],
   km: number,
   socDelta = 0,
   excludedIds: string[] = [],
 ): UpcomingCharger[] {
   const plannedIds = new Set(plan.chargingStops.map((s) => s.station.id));
-  const road = plan.profile.filter((p) => !p.isChargingStop);
-  const turnKm = plan.roundTrip
-    ? itinerary(plan).find((v) => v.stopIndex < 0 && v.place === plan.destination)?.km
-    : undefined;
-  const others = plan.corridorChargers.filter(
-    (c) => !plannedIds.has(c.id) && !excludedIds.includes(c.id),
-  );
+  const others = chargers.filter((c) => !plannedIds.has(c.id) && !excludedIds.includes(c.id));
   const nextPlannedKm = plan.chargingStops.find(
     (s) => s.distanceFromStartKm > km,
   )?.distanceFromStartKm;
@@ -101,7 +120,7 @@ export function upcomingChargers(
       soc: s.arrivalSocPct,
       planned: true,
     })),
-    ...(turnKm === undefined ? others : roundTripCandidates(others, road, turnKm, [])).map((c) => ({
+    ...others.map((c) => ({
       station: c,
       at: c.routeKm,
       soc: expectedSoc(plan.profile, c.routeKm) ?? 0,

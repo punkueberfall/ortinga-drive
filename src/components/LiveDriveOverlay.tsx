@@ -19,6 +19,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   breakCharger,
+  chargersOnRoute,
   comparisonKm,
   estimateSoc,
   evaluateDynamicReplan,
@@ -190,9 +191,13 @@ export function LiveDriveOverlay({
         change,
       );
   };
-  const ahead = useMemo(
-    () => upcomingChargers(plan, currentRouteKm, socDelta ?? 0, excludedChargerIds),
-    [plan, currentRouteKm, socDelta, excludedChargerIds],
+  const routeChargers = useMemo(() => chargersOnRoute(plan), [plan]);
+  const ahead = upcomingChargers(
+    plan,
+    routeChargers,
+    currentRouteKm,
+    socDelta ?? 0,
+    excludedChargerIds,
   );
   const nextBreak = breakCharger(
     ahead.filter(

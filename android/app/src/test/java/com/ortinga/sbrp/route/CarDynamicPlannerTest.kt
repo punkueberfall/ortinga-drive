@@ -224,6 +224,17 @@ class CarDynamicPlannerTest {
     }
 
     @Test
+    fun travelTimeCountsDownWithDistanceAndPassedStops() {
+        fun eta(route: EvRouteSummary, km: Double) = CarDynamicPlanner.progressRoute(route, km, false).etaMinutes
+        assertEquals(stopRoute.etaMinutes, eta(stopRoute, 0.0))
+        assertEquals(0, eta(stopRoute, stopRoute.totalDistanceKm))
+        val chargeA = stopRoute.chargingStops.first().chargeMin
+        assertTrue(chargeA > 0)
+        assertTrue(eta(stopRoute, 89.0) - eta(stopRoute, 92.0) in chargeA..chargeA + 3)
+        assertEquals(65, eta(baseRoute, 100.0))
+    }
+
+    @Test
     fun oldRouteFormatKeepsItsSingleCharger() {
         val at = CarDynamicPlanner.progressRoute(baseRoute, 120.0, isCharging = false)
         assertEquals("IONITY Pinggau", at.nextChargerName)
