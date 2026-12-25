@@ -46,16 +46,31 @@ export async function planTrip(
   if (!rawRoutes.length) throw new NoRouteError('Keine befahrbare Route gefunden.');
   const context = { ...config, req, env, providers, baseRoutePoints, useLiveTraffic };
   const evaluate = (route: (typeof rawRoutes)[number]) => evaluateRoute(route, context);
-  const response = await evaluate(rawRoutes[0]);
-  const others: Array<RoutePlanResponse | null> = [];
+  const results = [await evaluate(rawRoutes[0])];
   for (const altRoute of rawRoutes.slice(1, 2)) {
-    others.push(await evaluate(altRoute).catch(() => null));
+    const result = await evaluate(altRoute).catch(() => null);
+    if (result) results.push(result);
   }
+
+  const status = (r: RoutePlanResponse) => routeStatus(r, req.options, req.lockedChargerIds);
+  const rank = (r: RoutePlanResponse) => ({ ready: 0, reserve: 1 })[status(r) as string] ?? 2;
+  const goal = req.options.routeOptimizationGoal;
+  // Stable sort: ties, and the whole scenic goal, keep the provider's order.
+  const [response, ...others] = [...results].sort((a, b) => {
+    const byStatus = rank(a) - rank(b);
+    if (byStatus || goal === 'scenic') return byStatus;
+    const byCost =
+      goal === 'cheapest'
+        ? a.summary.estimatedChargingCostEur - b.summary.estimatedChargingCostEur
+        : 0;
+    return byCost || a.summary.totalTripTimeMin - b.summary.totalTripTimeMin;
+  });
+  // Provider fallback notes are attached to its first route only and apply to the whole plan.
+  response.warnings = [...new Set([...rawRoutes[0].warnings, ...response.warnings])];
+
   const alternatives: RouteAlternativeOption[] = [];
   for (const candidate of others) {
-    if (!candidate) continue;
-    const status = routeStatus(candidate, req.options, req.lockedChargerIds);
-    if (status === 'incomplete' || status === 'unreachable') continue;
+    if (rank(candidate) === 2) continue;
     const number = alternatives.length + 1;
     alternatives.push({ ...candidate, id: 'alt-' + number, label: 'Alternative ' + number });
   }
