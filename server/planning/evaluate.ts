@@ -72,6 +72,8 @@ export async function evaluateRoute(rawRoute: RawRouteResult, context: PlanningC
   let finalDistanceKm = opt.totalDistanceKm;
   let finalDrivingTimeMin = opt.drivingTimeMin;
   let reroutedThroughChargers = false;
+  let tollsNotAvoided = rawRoute.tollsNotAvoided;
+  let roadWarnings: string[] = [];
   const rerouteWarnings: string[] = [];
 
   // 4. Real Re-Routing through chosen charging stops (+ opposite-carriageway detection!)
@@ -161,6 +163,8 @@ export async function evaluateRoute(rawRoute: RawRouteResult, context: PlanningC
       finalDistanceKm = Number(rerouted.totalDistanceKm.toFixed(1));
       finalDrivingTimeMin = opt.drivingTimeMin;
       reroutedThroughChargers = true;
+      roadWarnings = rerouted.warnings;
+      tollsNotAvoided = rerouted.tollsNotAvoided;
     } catch (err) {
       logEvent('warn', 'reroute_through_chargers_failed', { error: errorName(err) });
       rerouteWarnings.push(
@@ -189,7 +193,10 @@ export async function evaluateRoute(rawRoute: RawRouteResult, context: PlanningC
       ? Number(((opt.totalEnergyConsumedKwh / finalDistanceKm) * 100).toFixed(1))
       : req.vehicle.referenceConsumption110Kwh100;
 
-  const tollAdvisories = detectTollAdvisories(finalGeometry, req.options.avoid?.tolls);
+  const tollAdvisories = detectTollAdvisories(
+    finalGeometry,
+    req.options.avoid?.tolls && !tollsNotAvoided,
+  );
   const subscriptionAdvice = evaluateSubscriptionSavings(opt.chargingStops);
 
   const response: RoutePlanResponse = {
@@ -230,13 +237,17 @@ export async function evaluateRoute(rawRoute: RawRouteResult, context: PlanningC
     },
     energyBreakdown: opt.energyBreakdown,
     weather: enriched.weather,
+    // The reroute asks the same routing service again, so its notes repeat those of the base route.
     warnings: [
-      ...rawRoute.warnings,
-      ...enriched.warnings,
-      ...chargerRes.warnings,
-      ...econtrolWarnings,
-      ...rerouteWarnings,
-      ...opt.warnings,
+      ...new Set([
+        ...rawRoute.warnings,
+        ...roadWarnings,
+        ...enriched.warnings,
+        ...chargerRes.warnings,
+        ...econtrolWarnings,
+        ...rerouteWarnings,
+        ...opt.warnings,
+      ]),
     ],
     computedAt: new Date().toISOString(),
   };

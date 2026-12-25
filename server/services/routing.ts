@@ -17,6 +17,8 @@ export interface RawRouteResult {
   travelTimeMin: number;
   trafficDelayMin: number;
   warnings: string[];
+  /** The routing server could not honour "avoid tolls", so toll hints are still needed. */
+  tollsNotAvoided?: boolean;
 }
 
 const FETCH_TIMEOUT_MS = 14000;
@@ -204,13 +206,31 @@ async function fetchOsrmRoutes(
   if (avoid?.tolls) excludes.push('toll');
   if (avoid?.highways || scenic) excludes.push('motorway');
   if (avoid?.ferriesAndCarTrains) excludes.push('ferry');
-  const excludeParam = excludes.length > 0 ? `&exclude=${excludes.join(',')}` : '';
   const altParam = includeAlternatives && points.length === 2 ? '&alternatives=true' : '';
-  const url = `https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson&annotations=distance,duration,speed${excludeParam}${altParam}`;
+  const request = (exclude: string[]) => {
+    const excludeParam = exclude.length > 0 ? `&exclude=${exclude.join(',')}` : '';
+    return fetchWithTimeout(
+      `https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson&annotations=distance,duration,speed${excludeParam}${altParam}`,
+      { headers: { 'User-Agent': 'OrtingaDrive/1.0' } },
+    );
+  };
 
-  const res = await fetchWithTimeout(url, {
-    headers: { 'User-Agent': 'OrtingaDrive/1.0' },
-  });
+  let res = await request(excludes);
+  const excludeWarnings: string[] = [];
+  // The public OSRM server answers any `exclude` with HTTP 400; other servers may support it.
+  const dropped = res.status === 400 && excludes.length > 0;
+  if (dropped) {
+    res = await request([]);
+    const wishes = [
+      avoid?.tolls && 'Mautstraßen meiden',
+      avoid?.highways && 'Autobahnen meiden',
+      avoid?.ferriesAndCarTrains && 'Fähren meiden',
+      scenic && 'Scenic-Route',
+    ].filter(Boolean);
+    excludeWarnings.push(
+      `Der Routingdienst OSRM kann folgende Vorgaben nicht umsetzen: ${wishes.join(', ')}. Die Route wurde ohne sie berechnet.`,
+    );
+  }
   if (!res.ok) {
     throw new Error(`OSRM Routing HTTP ${res.status}`);
   }
@@ -279,7 +299,8 @@ async function fetchOsrmRoutes(
       totalDistanceKm: route.distance / 1000,
       travelTimeMin: route.duration / 60,
       trafficDelayMin: 0,
-      warnings: [],
+      warnings: [...excludeWarnings],
+      tollsNotAvoided: dropped && avoid?.tolls,
     };
   });
 }
