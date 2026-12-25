@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  backupChargers,
   breakCharger,
   chargersOnRoute,
   comparisonKm,
@@ -26,6 +27,7 @@ import {
   evaluateLiveChargingSession,
   projectArrivalSocPct,
   skippedStop,
+  SWAP_RANGE_KM,
   upcomingChargers,
   type DynamicReplanDecision,
   type ManualSoc,
@@ -54,6 +56,31 @@ interface ChargerChange {
   lock?: string;
   exclude?: string;
 }
+
+/** Live occupancy of one charger, null when nobody reports it. */
+async function fetchAvailability(
+  station: ChargerStation,
+  tomtomKey: string | undefined,
+  signal: AbortSignal,
+): Promise<ChargerAvailability | null> {
+  const res = await apiFetch('/api/chargers/availability', {
+    signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      availabilityId: station.availabilityId,
+      lat: station.lat,
+      lng: station.lng,
+      operator: station.operator,
+      tomtomApiKey: tomtomKey || undefined,
+    }),
+  });
+  const data = await readJson<{ ok: boolean; availability?: ChargerAvailability | null }>(res);
+  return (data.ok && data.availability) || null;
+}
+
+/** Backups whose occupancy is checked every minute; each one is a request to the provider. */
+const CHECKED_BACKUPS = 5;
 
 type AutoReplan = Extract<DynamicReplanDecision, { action: 'auto_replan' }>;
 
@@ -195,12 +222,10 @@ export function LiveDriveOverlay({
     socDelta ?? 0,
     excludedChargerIds,
   );
-  const nextBreak = breakCharger(
-    ahead.filter(
-      ({ station }) => tripOptions.networkPreferences[station.networkId ?? ''] !== 'avoid',
-    ),
-    tripOptions.minChargerArrivalSocPct,
+  const wanted = ahead.filter(
+    ({ station }) => tripOptions.networkPreferences[station.networkId ?? ''] !== 'avoid',
   );
+  const nextBreak = breakCharger(wanted, tripOptions.minChargerArrivalSocPct);
   const skipped = skippedStop(plan, currentRouteKm, actualSoc);
   // Without a reading only the driver knows whether the last planned stop was used.
   const passedStop =
@@ -217,6 +242,31 @@ export function LiveDriveOverlay({
     return info && ` · ${info.text} (${info.detail})`;
   };
   const nextStopFull = Boolean(currentAvail?.full);
+  const swapStop =
+    nextStop &&
+    nextStopFull &&
+    kmToNextStop !== null &&
+    kmToNextStop <= SWAP_RANGE_KM &&
+    !pending &&
+    !reading?.isCharging
+      ? nextStop
+      : null;
+  // Waiting only helps where cars are charging, not where every stall is out of order.
+  const outOfOrder = availability?.data.occupied === 0;
+  const backups = swapStop
+    ? backupChargers(plan, wanted, swapStop, currentRouteKm, socDelta ?? 0, {
+        minArrivalSocPct: tripOptions.minChargerArrivalSocPct,
+        maxDcPowerKw: vehicleProfile.maxDcPowerKw,
+      }).slice(0, CHECKED_BACKUPS)
+    : [];
+  const [backupLive, setBackupLive] = useState<Record<string, ChargerAvailability | null>>({});
+  const checkingBackups = backups.some((c) => backupLive[c.station.id] === undefined);
+  const offers = backups
+    .filter((c) => backupLive[c.station.id] !== undefined)
+    .map((c) => ({ ...c, live: availabilityInfo(backupLive[c.station.id], now) }))
+    .filter((c) => !c.live?.full)
+    .sort((a, b) => Number(Boolean(b.live)) - Number(Boolean(a.live)))
+    .slice(0, 3);
   const liveCharging = evaluateLiveChargingSession({
     reading,
     plan,
@@ -239,6 +289,7 @@ export function LiveDriveOverlay({
     nextStop,
     kmToNextStop,
     nextStopFull,
+    backup: offers[0]?.station,
     planArrivalSocPct: plan.summary.arrivalSocPct,
     hasPlannedStops: plan.chargingStops.length > 0,
     minChargerArrivalSocPct: tripOptions.minChargerArrivalSocPct,
@@ -296,26 +347,10 @@ export function LiveDriveOverlay({
     setAvailabilityError(false);
     setCheckingAvail(true);
     try {
-      const res = await apiFetch('/api/chargers/availability', {
-        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          availabilityId: station.availabilityId,
-          lat: station.lat,
-          lng: station.lng,
-          operator: station.operator,
-          tomtomApiKey: tomtomKey || undefined,
-        }),
-      });
-      const data = await readJson<{
-        ok: boolean;
-        availability?: ChargerAvailability | null;
-      }>(res);
+      const data = await fetchAvailability(station, tomtomKey, controller.signal);
       if (controller.signal.aborted) return;
-      if (data.ok && data.availability) {
-        setAvailability({ id: station.id, data: data.availability });
-      } else setAvailabilityError(true);
+      if (data) setAvailability({ id: station.id, data });
+      else setAvailabilityError(true);
     } catch {
       if (!controller.signal.aborted) setAvailabilityError(true);
     } finally {
@@ -345,6 +380,33 @@ export function LiveDriveOverlay({
       availabilityRequest.current?.abort();
     };
   }, [stationId, checkNextStopAvailability]);
+
+  const backupStations = useRef<ChargerStation[]>([]);
+  backupStations.current = backups.map((c) => c.station);
+  const backupKey = backups
+    .map((c) => c.station.id)
+    .sort()
+    .join();
+  useEffect(() => {
+    if (!backupKey) return;
+    const controller = new AbortController();
+    const check = async () => {
+      // One after another: TomTom allows only a few requests per second.
+      for (const station of backupStations.current) {
+        const live = await fetchAvailability(station, tomtomKey, controller.signal).catch(
+          () => null,
+        );
+        if (controller.signal.aborted) return;
+        setBackupLive((prev) => ({ ...prev, [station.id]: live }));
+      }
+    };
+    void check();
+    const timer = setInterval(check, 60000);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+    };
+  }, [backupKey, tomtomKey]);
 
   return (
     <div className="space-y-3">
@@ -499,36 +561,49 @@ export function LiveDriveOverlay({
         </div>
       )}
 
-      {/* Proactive 1-Tap Swap Banner when next charger reports 0 free stalls */}
-      {dynamicDecision.action === 'suggest_swap' && (
+      {/* The next charger reports 0 free stalls: offer others or advise to wait */}
+      {swapStop && (
         <div
           role="alert"
           className="rounded-2xl border border-rose-500/50 bg-rose-500/15 p-3 space-y-2 text-xs"
         >
           <div className="font-extrabold text-rose-200">
-            {t(
-              `${serverText(nextStop?.station.name ?? '')} ist voll`,
-              `${serverText(nextStop?.station.name ?? '')} is full`,
-            )}
+            {serverText(swapStop.station.name)}{' '}
+            {outOfOrder ? t('ist außer Betrieb', 'is out of order') : t('ist voll', 'is full')}
           </div>
           <div className="text-rose-100/90">
-            {t('Empfohlene Alternative:', 'Suggested alternative:')}{' '}
-            {dynamicDecision.toStation.name} ({dynamicDecision.toStation.maxPowerKw} kW)
+            {offers.length > 0
+              ? t('Stattdessen laden bei:', 'Charge here instead:')
+              : checkingBackups
+                ? t('Suche freie Lader in Reichweite …', 'Looking for free chargers in reach …')
+                : outOfOrder
+                  ? t(
+                      'Kein freier Lader in Reichweite bekannt. Such früh nach einer anderen Lademöglichkeit, notfalls einer langsameren.',
+                      'No free charger known in reach. Look early for another place to charge, a slower one if need be.',
+                    )
+                  : t(
+                      'Kein freier Lader in Reichweite bekannt. Fahr hin und warte dort. Eine Warteschlange kann die App nicht sehen.',
+                      'No free charger known in reach. Drive there and wait. The app cannot see a queue.',
+                    )}
           </div>
-          <button
-            type="button"
-            disabled={!canReplan}
-            onClick={() =>
-              replan({
-                lock: dynamicDecision.toStation.id,
-                exclude: dynamicDecision.fromStationId,
-              })
-            }
-            className="w-full rounded-xl bg-inverse py-2.5 text-xs font-extrabold text-on-inverse hover:bg-inverse-hover disabled:opacity-50 cursor-pointer"
-          >
-            {t('Umplanen auf', 'Switch to')} {dynamicDecision.toStation.operator} (
-            {dynamicDecision.toStation.maxPowerKw} kW)
-          </button>
+          {offers.map(({ station, kmAhead, arrivalSocPct, live }) => (
+            <button
+              key={station.id}
+              type="button"
+              disabled={!canReplan}
+              onClick={() => replan({ lock: station.id, exclude: swapStop.station.id })}
+              className="min-h-11 w-full rounded-xl bg-inverse px-3 py-2 text-left text-on-inverse hover:bg-inverse-hover disabled:opacity-50 cursor-pointer"
+            >
+              <span className="block truncate text-sm font-extrabold">
+                {serverText(station.name)}
+              </span>
+              <span className="block font-semibold num">
+                {Math.round(kmAhead)} km · {t('Ankunft', 'arrive')} ≈{Math.round(arrivalSocPct)}% ·{' '}
+                {station.maxPowerKw} kW ·{' '}
+                {live ? live.text : t('Belegung unbekannt', 'occupancy unknown')}
+              </span>
+            </button>
+          ))}
         </div>
       )}
 
@@ -785,33 +860,15 @@ export function LiveDriveOverlay({
             >
               <span>
                 {nextStopFull
-                  ? t('⚠️ Alle Säulen aktuell belegt!', '⚠️ All stalls currently occupied!')
+                  ? outOfOrder
+                    ? t('⚠️ Alle Säulen außer Betrieb!', '⚠️ All stalls out of order!')
+                    : t('⚠️ Alle Säulen aktuell belegt!', '⚠️ All stalls currently occupied!')
                   : `✓ CCS: ${currentAvail.text}`}
               </span>
               <span className="text-[11px] font-medium opacity-90">{currentAvail.detail}</span>
             </div>
           )}
 
-          {nextStopFull && nextStop.alternatives.length > 0 && (
-            <div className="space-y-1.5">
-              <div className="text-[11px] font-semibold text-rose-200">
-                {t('Schnelle Ausweich-Stationen:', 'Quick backup stations:')}
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {nextStop.alternatives.slice(0, 2).map((alt) => (
-                  <button
-                    key={alt.id}
-                    type="button"
-                    disabled={!canReplan}
-                    onClick={() => replan({ lock: alt.id, exclude: nextStop.station.id })}
-                    className="rounded-xl bg-inverse px-3 py-1.5 text-xs font-bold text-on-inverse hover:bg-inverse-hover cursor-pointer"
-                  >
-                    {t('Wechseln', 'Switch')} → {alt.operator} ({alt.maxPowerKw} kW)
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
           <button
             type="button"
             disabled={!canReplan}

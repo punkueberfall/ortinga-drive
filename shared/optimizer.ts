@@ -1042,7 +1042,8 @@ export function optimizeChargingStops(
 
   const availableChargers = corridorChargers
     .filter((c) => !excludedSet.has(c.id))
-    .filter((c) => c.routeKm > 5 && c.routeKm < totalDistanceKm - 2)
+    // Too close to the start or destination to be worth a stop, unless the driver chose it.
+    .filter((c) => lockedSet.has(c.id) || (c.routeKm > 5 && c.routeKm < totalDistanceKm - 2))
     .sort((a, b) => a.routeKm - b.routeKm);
 
   const directEnergy = maxEnergyBetweenKm(evaluated, 0, totalDistanceKm);
