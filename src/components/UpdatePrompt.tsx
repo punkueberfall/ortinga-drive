@@ -1,4 +1,5 @@
 import { useRegisterSW } from 'virtual:pwa-register/react';
+import { applyUpdate } from '../lib/applyUpdate';
 import { useI18n } from '../lib/i18n';
 import { useFields } from '../state/planner';
 
@@ -12,7 +13,6 @@ export function UpdatePrompt() {
   const { cardView } = useFields('cardView');
   const {
     needRefresh: [needRefresh, setNeedRefresh],
-    updateServiceWorker,
   } = useRegisterSW();
   if (!needRefresh || cardView === 'drive') return null;
   return (
@@ -23,7 +23,7 @@ export function UpdatePrompt() {
       <span>{t('Neue Version verfügbar', 'New version available')}</span>
       <button
         type="button"
-        onClick={() => void updateServiceWorker(true)}
+        onClick={() => void applyUpdate()}
         className="min-h-11 shrink-0 rounded-xl bg-brand-fill px-4 font-bold text-on-brand-fill hover:bg-brand-fill-hover cursor-pointer"
       >
         {t('Aktualisieren', 'Update')}
