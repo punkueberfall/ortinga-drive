@@ -143,6 +143,19 @@ class CarDynamicPlannerTest {
     }
 
     @Test
+    fun rejectsStaleFutureAndUnparsableReadings() {
+        val now = java.time.Instant.parse("2026-12-25T10:00:00.000Z").toEpochMilli()
+        fun time(updatedAt: String) = CarDynamicPlanner.freshReadingTimeMs(updatedAt, now)
+        assertEquals(now - 180_000L, time("2026-12-25T09:57:00.000Z"))
+        assertEquals(now + 30_000L, time("2026-12-25T10:00:30.000Z"))
+        assertNull(time("2026-12-25T09:56:59.000Z"))
+        assertNull(time("2026-12-22T10:00:00.000Z"))
+        assertNull(time("2026-12-25T10:00:31.000Z"))
+        assertNull(time(""))
+        assertNull(time("yesterday"))
+    }
+
+    @Test
     fun evaluatesLiveChargingProgressAndReadyToContinue() {
         assertNull(CarDynamicPlanner.evaluateChargingState(baseRoute.copy(isCharging = false)))
 

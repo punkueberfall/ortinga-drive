@@ -16,6 +16,7 @@ import org.json.JSONObject
 
 data class LiveTelemetrySnapshot(
     val socPct: Int,
+    val updatedAtMs: Long,
     val isCharging: Boolean = false,
     val chargingPowerKw: Double? = null,
     val batteryTempC: Double? = null,
@@ -51,6 +52,10 @@ class SbrpApiClient(private val prefs: AppPreferences) {
                 val json = JSONObject(res.body?.string() ?: return@use null)
                 val reading = json.optJSONObject("reading") ?: return@use null
                 val soc = reading.optInt("socPct", -1).takeIf { it in 0..100 } ?: return@use null
+                val updatedAtMs = CarDynamicPlanner.freshReadingTimeMs(
+                    reading.optString("updatedAt"),
+                    System.currentTimeMillis(),
+                ) ?: return@use null
                 val charging = reading.optBoolean("isCharging", false)
                 val power = if (reading.has("chargingPowerKw") && !reading.isNull("chargingPowerKw")) {
                     reading.optDouble("chargingPowerKw").takeIf { it.isFinite() }
@@ -64,6 +69,7 @@ class SbrpApiClient(private val prefs: AppPreferences) {
                 }
                 LiveTelemetrySnapshot(
                     socPct = soc,
+                    updatedAtMs = updatedAtMs,
                     isCharging = charging,
                     chargingPowerKw = power,
                     batteryTempC = temp,

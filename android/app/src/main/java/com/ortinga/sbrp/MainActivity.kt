@@ -174,7 +174,8 @@ private fun CompanionSetupScreen(prefs: AppPreferences) {
                 Text(
                     text = if (obdReading != null) {
                         val tempStr = obdReading!!.batteryTempC?.let { String.format(" • HV-Akku %.1f °C", it) } ?: ""
-                        "Status: $obdStatus • Live SoC ${obdReading!!.socPct}%$tempStr"
+                        val socLabel = if (obdReading!!.isFresh()) "Live SoC" else "Letzter SoC (veraltet)"
+                        "Status: $obdStatus • $socLabel ${obdReading!!.socPct}%$tempStr"
                     } else {
                         "Status: $obdStatus"
                     },

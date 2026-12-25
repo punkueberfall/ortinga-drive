@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.Looper
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import com.ortinga.sbrp.route.CarDynamicPlanner
 import java.util.ArrayDeque
 import java.util.UUID
 
@@ -22,8 +23,8 @@ data class ObdTelemetryReading(
     val batteryTempC: Double? = null,
     val timestampMs: Long = System.currentTimeMillis(),
 ) {
-    fun ageMinutes(nowMs: Long = System.currentTimeMillis()): Int =
-        ((nowMs - timestampMs).coerceAtLeast(0L) / 60_000L).toInt()
+    fun isFresh(nowMs: Long = System.currentTimeMillis()): Boolean =
+        CarDynamicPlanner.isFresh(timestampMs, nowMs)
 }
 
 /**
@@ -201,6 +202,8 @@ class BleObd2Client(private val context: Context) {
             _reading.value = ObdTelemetryReading(
                 socPct = soc ?: prev?.socPct ?: return,
                 batteryTempC = temp ?: prev?.batteryTempC,
+                // The time belongs to the SoC: a temperature-only frame must not make it look fresh.
+                timestampMs = if (soc != null) System.currentTimeMillis() else prev!!.timestampMs,
             )
         }
     }

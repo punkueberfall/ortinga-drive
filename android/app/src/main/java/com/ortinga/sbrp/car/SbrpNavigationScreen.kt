@@ -277,7 +277,7 @@ class SbrpNavigationScreen(carContext: CarContext) : Screen(carContext) {
         // Observe live BLE OBD2 (WiCAN Pro / OBDLink CX) SoC & HV battery temp
         scope.launch {
             ObdRepository.reading.collect { obd ->
-                if (obd == null) return@collect
+                if (obd == null || !obd.isFresh()) return@collect
 
                 // Local charging detection when parked and SoC rises >= 2%
                 val prevSoc = lastObdSocForChargeDetect
@@ -345,7 +345,7 @@ class SbrpNavigationScreen(carContext: CarContext) : Screen(carContext) {
                     GlucoseRepository.pollNightscout(prefs)
                 }
                 val activeRoute = apiClient.fetchActiveRoute()
-                val freshObd = ObdRepository.reading.value?.takeIf { it.ageMinutes() <= 5 }
+                val freshObd = ObdRepository.reading.value?.takeIf { it.isFresh() }
                 val remoteTelemetry = apiClient.fetchLatestTelemetry()
                 val liveSoc = freshObd?.socPct ?: remoteTelemetry?.socPct
                 val liveTemp = freshObd?.batteryTempC ?: remoteTelemetry?.batteryTempC
@@ -523,7 +523,7 @@ class SbrpNavigationScreen(carContext: CarContext) : Screen(carContext) {
                                 CarToast.LENGTH_SHORT,
                             ).show()
                         } else {
-                            val obd = ObdRepository.reading.value?.takeIf { it.ageMinutes() <= 5 }
+                            val obd = ObdRepository.reading.value?.takeIf { it.isFresh() }
                             triggerDynamicReplan(
                                 lat = lat,
                                 lng = lng,
@@ -545,7 +545,7 @@ class SbrpNavigationScreen(carContext: CarContext) : Screen(carContext) {
                                 GlucoseRepository.pollNightscout(prefs)
                             }
                             val activeRoute = apiClient.fetchActiveRoute()
-                            val freshObd = ObdRepository.reading.value?.takeIf { it.ageMinutes() <= 5 }
+                            val freshObd = ObdRepository.reading.value?.takeIf { it.isFresh() }
                             val remoteTelemetry = apiClient.fetchLatestTelemetry()
                             val liveSoc = freshObd?.socPct ?: remoteTelemetry?.socPct
                             val isCharging = locallyDetectedCharging || (remoteTelemetry?.isCharging == true)

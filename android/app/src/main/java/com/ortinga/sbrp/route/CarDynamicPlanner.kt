@@ -1,6 +1,7 @@
 package com.ortinga.sbrp.route
 
 import com.ortinga.sbrp.model.EvRouteSummary
+import java.time.Instant
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.max
@@ -27,6 +28,13 @@ object CarDynamicPlanner {
     const val SOC_LOW_COOLDOWN_MS = 4 * 60_000L
     const val SOC_SURPLUS_COOLDOWN_MS = 5 * 60_000L
     private const val EARTH_RADIUS_KM = 6371.0
+
+    /** Same window as freshReading in shared/tracking.ts: the server keeps readings for days. */
+    fun isFresh(timestampMs: Long, nowMs: Long): Boolean = nowMs - timestampMs in -30_000L..180_000L
+
+    /** Time of a server reading if it is still usable, null if stale, from the future or unparsable. */
+    fun freshReadingTimeMs(updatedAt: String, nowMs: Long): Long? =
+        runCatching { Instant.parse(updatedAt).toEpochMilli() }.getOrNull()?.takeIf { isFresh(it, nowMs) }
 
     fun haversineKm(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
         val dLat = Math.toRadians(lat2 - lat1)
