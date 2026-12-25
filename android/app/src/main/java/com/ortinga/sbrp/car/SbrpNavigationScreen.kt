@@ -39,6 +39,7 @@ import com.ortinga.sbrp.model.GlucoseReading
 import com.ortinga.sbrp.model.GlucoseTrend
 import com.ortinga.sbrp.obd.ObdRepository
 import com.ortinga.sbrp.route.CarDynamicPlanner
+import com.ortinga.sbrp.route.LiveTelemetrySnapshot
 import com.ortinga.sbrp.route.SbrpApiClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,7 +49,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.TimeZone
-import kotlin.math.max
 
 class SbrpNavigationScreen(carContext: CarContext) : Screen(carContext) {
 
@@ -61,7 +61,12 @@ class SbrpNavigationScreen(carContext: CarContext) : Screen(carContext) {
 
     private var latestGlucose: GlucoseReading? = GlucoseRepository.latestGlucose.value
     /** The active route from the planner; null until one is started there (no demo data). */
+    private var plannedRoute: EvRouteSummary? = null
+    /** [plannedRoute] as of now (progress, SoC, charging), rebuilt by [refreshRoute]. */
     private var routeSummary: EvRouteSummary? = null
+    private var track: CarDynamicPlanner.Track? = null
+    private var lastFix: Location? = null
+    private var remoteTelemetry: LiveTelemetrySnapshot? = null
     private var navigationActive = false
     private var lastGlucoseAlertMs = 0L
     private var lastObdTelemetryPushMs = 0L
@@ -80,11 +85,14 @@ class SbrpNavigationScreen(carContext: CarContext) : Screen(carContext) {
         override fun onLocationChanged(location: Location) {
             lastLat = location.latitude
             lastLng = location.longitude
+            lastFix = location
             lastSpeedKmh = if (location.hasSpeed()) (location.speed * 3.6) else 0.0
             if (lastSpeedKmh >= 5.0) {
                 locallyDetectedCharging = false
             }
-            updateRemainingDistanceFromGps()
+            advanceTrack(location)
+            refreshRoute()
+            renderer.updateState(latestGlucose, routeSummary)
         }
     }
 
@@ -140,6 +148,8 @@ class SbrpNavigationScreen(carContext: CarContext) : Screen(carContext) {
             lm.getLastKnownLocation(provider)?.let {
                 lastLat = it.latitude
                 lastLng = it.longitude
+                // An old position would anchor the forward-only progress at the wrong place.
+                if (System.currentTimeMillis() - it.time < 2 * 60_000L) lastFix = it
             }
             lm.requestLocationUpdates(provider, 5_000L, 25f, locationListener)
         }
@@ -151,19 +161,68 @@ class SbrpNavigationScreen(carContext: CarContext) : Screen(carContext) {
         }
     }
 
-    private fun updateRemainingDistanceFromGps() {
-        val route = routeSummary ?: return
-        val lat = lastLat ?: return
-        val lng = lastLng ?: return
-        if (route.destinationLat == null || route.destinationLng == null) return
-        val driven = CarDynamicPlanner.estimateDrivenKm(lat, lng, route)
-        val remaining = max(0.0, route.totalDistanceKm - driven)
-        val nextDist = route.nextChargerDistanceKm?.let { max(0.0, it - driven) }
-        routeSummary = route.copy(
-            remainingDistanceKm = remaining,
-            nextChargerDistanceKm = nextDist ?: route.nextChargerDistanceKm,
+    private fun advanceTrack(fix: Location) {
+        val path = plannedRoute?.path ?: return
+        track = CarDynamicPlanner.advanceTrack(
+            path = path,
+            lat = fix.latitude,
+            lng = fix.longitude,
+            accuracyM = fix.accuracy.toDouble(),
+            timeMs = fix.time,
+            last = track,
         )
+    }
+
+    private fun drivenKm(route: EvRouteSummary): Double {
+        if (route.path.isNotEmpty()) return track?.km ?: 0.0
+        val lat = lastLat ?: return 0.0
+        val lng = lastLng ?: return 0.0
+        return CarDynamicPlanner.estimateDrivenKm(lat, lng, route)
+    }
+
+    private fun freshObd() = ObdRepository.reading.value?.takeIf { it.isFresh() }
+
+    private fun freshTelemetry() = remoteTelemetry?.takeIf {
+        CarDynamicPlanner.isFresh(it.updatedAtMs, System.currentTimeMillis())
+    }
+
+    private fun liveSoc(): Int? = freshObd()?.socPct ?: freshTelemetry()?.socPct
+
+    private fun refreshRoute() {
+        val planned = plannedRoute ?: return
+        val driven = drivenKm(planned)
+        val telemetry = freshTelemetry()
+        val charging = locallyDetectedCharging || telemetry?.isCharging == true
+        val soc = liveSoc()
+        routeSummary = CarDynamicPlanner.progressRoute(planned, driven, charging).copy(
+            currentSocPct = soc
+                ?: CarDynamicPlanner.interpolateExpectedSoc(planned.expectedSocProfile, driven)
+                ?: planned.currentSocPct,
+            socIsLive = soc != null,
+            isCharging = charging,
+            chargingPowerKw = telemetry?.chargingPowerKw,
+        )
+    }
+
+    private fun setPlannedRoute(route: EvRouteSummary) {
+        // Every poll returns the same route again: only a new or changed one restarts the progress.
+        if (route != plannedRoute) {
+            plannedRoute = route
+            track = null
+            lastFix?.let(::advanceTrack)
+        }
+        refreshRoute()
+    }
+
+    private suspend fun syncFromServer() {
+        val activeRoute = apiClient.fetchActiveRoute()
+        // A failed request keeps the previous reading until it goes stale.
+        remoteTelemetry = apiClient.fetchLatestTelemetry() ?: remoteTelemetry
+        if (activeRoute != null) setPlannedRoute(activeRoute) else refreshRoute()
+        routeSummary?.let { maybeNotifyChargeReady(it) }
         renderer.updateState(latestGlucose, routeSummary)
+        pushClusterHudUpdate()
+        invalidate()
     }
 
     private fun showCarAlert(alertId: Int, title: String, subtitle: String) {
@@ -193,7 +252,9 @@ class SbrpNavigationScreen(carContext: CarContext) : Screen(carContext) {
         val lng = lastLng ?: return
         if (replanning) return
 
-        val drivenKm = CarDynamicPlanner.estimateDrivenKm(lat, lng, route)
+        // With a route line but no match yet, the position on the route is unknown.
+        if (route.path.isNotEmpty() && track == null) return
+        val drivenKm = drivenKm(route)
         val reason = CarDynamicPlanner.shouldAutoReplan(
             nowMs = System.currentTimeMillis(),
             lastReplanMs = lastDynamicReplanMs,
@@ -235,13 +296,10 @@ class SbrpNavigationScreen(carContext: CarContext) : Screen(carContext) {
                     destinationLat = route.destinationLat,
                     destinationLng = route.destinationLng,
                     destinationLabel = route.destinationLabel,
+                    drivenKm = track?.km,
                 )
                 if (updated != null) {
-                    routeSummary = updated.copy(
-                        currentSocPct = socPct,
-                        isCharging = route.isCharging,
-                        chargingPowerKw = route.chargingPowerKw,
-                    )
+                    setPlannedRoute(updated)
                     renderer.updateState(latestGlucose, routeSummary)
                     pushClusterHudUpdate()
                     invalidate()
@@ -286,14 +344,8 @@ class SbrpNavigationScreen(carContext: CarContext) : Screen(carContext) {
                 }
                 lastObdSocForChargeDetect = obd.socPct
 
-                val updatedRoute = routeSummary?.copy(
-                    currentSocPct = obd.socPct,
-                    isCharging = locallyDetectedCharging || (routeSummary?.isCharging == true),
-                )
-                routeSummary = updatedRoute
-                if (updatedRoute != null) {
-                    maybeNotifyChargeReady(updatedRoute)
-                }
+                refreshRoute()
+                routeSummary?.let { maybeNotifyChargeReady(it) }
                 renderer.updateState(latestGlucose, routeSummary)
                 pushClusterHudUpdate()
                 invalidate()
@@ -344,39 +396,9 @@ class SbrpNavigationScreen(carContext: CarContext) : Screen(carContext) {
                 if (ageMin >= 4 && prefs.nightscoutUrl.isNotBlank()) {
                     GlucoseRepository.pollNightscout(prefs)
                 }
-                val activeRoute = apiClient.fetchActiveRoute()
-                val freshObd = ObdRepository.reading.value?.takeIf { it.isFresh() }
-                val remoteTelemetry = apiClient.fetchLatestTelemetry()
-                val liveSoc = freshObd?.socPct ?: remoteTelemetry?.socPct
-                val liveTemp = freshObd?.batteryTempC ?: remoteTelemetry?.batteryTempC
-                val isCharging = locallyDetectedCharging || (remoteTelemetry?.isCharging == true)
-                val chargeKw = remoteTelemetry?.chargingPowerKw
-
-                var changed = false
-                if (activeRoute != null) {
-                    routeSummary = activeRoute.copy(
-                        currentSocPct = liveSoc ?: activeRoute.currentSocPct,
-                        isCharging = isCharging,
-                        chargingPowerKw = chargeKw,
-                    )
-                    changed = true
-                } else if (liveSoc != null && routeSummary != null) {
-                    routeSummary = routeSummary?.copy(
-                        currentSocPct = liveSoc,
-                        isCharging = isCharging,
-                        chargingPowerKw = chargeKw,
-                    )
-                    changed = true
-                }
-                if (changed) {
-                    updateRemainingDistanceFromGps()
-                    routeSummary?.let { maybeNotifyChargeReady(it) }
-                    renderer.updateState(latestGlucose, routeSummary)
-                    pushClusterHudUpdate()
-                    invalidate()
-                }
-                if (liveSoc != null) {
-                    maybeTriggerDynamicReplan(liveSoc, liveTemp)
+                syncFromServer()
+                liveSoc()?.let {
+                    maybeTriggerDynamicReplan(it, freshObd()?.batteryTempC ?: freshTelemetry()?.batteryTempC)
                 }
                 delay(45_000L)
             }
@@ -523,12 +545,21 @@ class SbrpNavigationScreen(carContext: CarContext) : Screen(carContext) {
                                 CarToast.LENGTH_SHORT,
                             ).show()
                         } else {
-                            val obd = ObdRepository.reading.value?.takeIf { it.isFresh() }
+                            // Rebuilt first: the SoC on screen may have gone stale since.
+                            refreshRoute()
+                            val current = routeSummary ?: route
+                            if (!current.socIsLive) {
+                                CarToast.makeText(
+                                    carContext,
+                                    "Kein Live-SoC: Planung mit geplantem Ladestand",
+                                    CarToast.LENGTH_LONG,
+                                ).show()
+                            }
                             triggerDynamicReplan(
                                 lat = lat,
                                 lng = lng,
-                                socPct = obd?.socPct ?: route.currentSocPct,
-                                batteryTempC = obd?.batteryTempC,
+                                socPct = current.currentSocPct,
+                                batteryTempC = freshObd()?.batteryTempC,
                                 reason = "manual",
                                 manual = true,
                             )
@@ -544,27 +575,7 @@ class SbrpNavigationScreen(carContext: CarContext) : Screen(carContext) {
                             if (prefs.nightscoutUrl.isNotBlank()) {
                                 GlucoseRepository.pollNightscout(prefs)
                             }
-                            val activeRoute = apiClient.fetchActiveRoute()
-                            val freshObd = ObdRepository.reading.value?.takeIf { it.isFresh() }
-                            val remoteTelemetry = apiClient.fetchLatestTelemetry()
-                            val liveSoc = freshObd?.socPct ?: remoteTelemetry?.socPct
-                            val isCharging = locallyDetectedCharging || (remoteTelemetry?.isCharging == true)
-                            if (activeRoute != null) {
-                                routeSummary = activeRoute.copy(
-                                    currentSocPct = liveSoc ?: activeRoute.currentSocPct,
-                                    isCharging = isCharging,
-                                    chargingPowerKw = remoteTelemetry?.chargingPowerKw,
-                                )
-                            } else if (liveSoc != null) {
-                                routeSummary = routeSummary?.copy(
-                                    currentSocPct = liveSoc,
-                                    isCharging = isCharging,
-                                    chargingPowerKw = remoteTelemetry?.chargingPowerKw,
-                                )
-                            }
-                            renderer.updateState(latestGlucose, routeSummary)
-                            pushClusterHudUpdate()
-                            invalidate()
+                            syncFromServer()
                         }
                     }
                     .build(),

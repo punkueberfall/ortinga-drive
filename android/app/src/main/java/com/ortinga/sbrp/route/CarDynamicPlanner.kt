@@ -159,7 +159,7 @@ object CarDynamicPlanner {
     fun expectedSocAt(route: EvRouteSummary, drivenKm: Double, actualSocPct: Int): Int? {
         chargedStopAt(route, drivenKm, actualSocPct)?.let { return it.departureSocPct }
         // Just arrived and not plugged in yet: GPS noise must not flip to the departure side.
-        route.chargingStops.firstOrNull { drivenKm - it.km in 0.0..STOP_PASSED_KM }
+        route.chargingStops.firstOrNull { drivenKm - it.km in 0.0..AT_STOP_KM }
             ?.let { return it.arrivalSocPct }
         return interpolateExpectedSoc(route.expectedSocProfile, drivenKm)
     }

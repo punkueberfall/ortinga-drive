@@ -113,6 +113,7 @@ class SbrpApiClient(private val prefs: AppPreferences) {
         destinationLat: Double? = null,
         destinationLng: Double? = null,
         destinationLabel: String? = null,
+        drivenKm: Double? = null,
     ): EvRouteSummary? = withContext(Dispatchers.IO) {
         val base = validatedBackendUrl() ?: return@withContext null
         runCatching {
@@ -126,6 +127,7 @@ class SbrpApiClient(private val prefs: AppPreferences) {
                     put("destinationLng", destinationLng)
                 }
                 if (!destinationLabel.isNullOrBlank()) put("destinationLabel", destinationLabel)
+                if (drivenKm != null) put("drivenKm", drivenKm)
             }
             val req = Request.Builder()
                 .url("$base/api/active-route/replan")

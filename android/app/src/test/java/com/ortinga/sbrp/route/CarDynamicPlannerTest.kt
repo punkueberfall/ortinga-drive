@@ -239,6 +239,7 @@ class CarDynamicPlannerTest {
         assertEquals(19, expected(89.0, 19))
         assertEquals(18, expected(90.0, 18))
         assertEquals(18, expected(90.5, 18)) // arrived, not plugged in yet
+        assertEquals(18, expected(91.4, 18))
         assertEquals(76, expected(89.0, 75)) // unplugged, GPS slightly short of the stop
         assertEquals(76, expected(91.4, 75))
         fun replan(km: Double, soc: Int) = CarDynamicPlanner.shouldAutoReplan(
