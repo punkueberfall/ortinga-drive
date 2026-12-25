@@ -58,7 +58,7 @@ export function Toolbar({
           ) : (
             <Moon size={17} />
           )}
-          <span className="hidden sm:inline">
+          <span className="hidden min-[1000px]:inline">
             {mode === 'system'
               ? 'System'
               : mode === 'light'
@@ -77,7 +77,7 @@ export function Toolbar({
             }
           >
             <CloudOff className="h-3.5 w-3.5 text-rose-400" />
-            <span className="hidden md:inline">Sync-Fehler · Retry</span>
+            <span className="hidden min-[1000px]:inline">Sync-Fehler · Retry</span>
           </button>
         ) : (
           <span
@@ -127,7 +127,7 @@ export function Toolbar({
           ) : (
             <Radio className="h-3.5 w-3.5 text-brand" />
           )}
-          <span className="hidden sm:inline num">
+          <span className="hidden min-[1000px]:inline num">
             {liveSocReading ? `Live ${liveSocReading.socPct}%` : 'Live-SoC'}
           </span>
         </button>
@@ -142,7 +142,7 @@ export function Toolbar({
           )}
         >
           <Zap className="h-3.5 w-3.5 text-amber-400" />
-          <span className="hidden md:inline">{t('Laden', 'Charging')}</span>
+          <span className="hidden min-[1000px]:inline">{t('Laden', 'Charging')}</span>
         </button>
 
         {devMode && (

@@ -36,7 +36,7 @@ export default defineConfig({
         theme_color: '#0b1120',
         background_color: '#0b1120',
         display: 'standalone',
-        orientation: 'portrait-primary',
+        orientation: 'any',
         lang: 'de',
         icons: [
           {

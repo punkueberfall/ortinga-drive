@@ -15,6 +15,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { RoutePlanResponse } from '../../shared/types';
 import { apiFetch, readJson } from '../lib/apiClient';
 import { escapeHtml } from '../lib/html';
+import { hasSidePanel } from '../lib/sidePanel';
 import { useI18n } from '../lib/i18n';
 import { expectedSoc, roadPoints } from '../../shared/tracking';
 import { haversineDistanceM } from '../../shared/physics';
@@ -134,7 +135,7 @@ export function RouteMap({
     for (const [lng, lat] of targetPlan.geometry) {
       bounds.extend([lng, lat]);
     }
-    const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 1024;
+    const isDesktop = hasSidePanel();
     map.fitBounds(bounds, {
       padding: {
         top: 84,
@@ -314,8 +315,8 @@ export function RouteMap({
       zoom: Math.max(13, map.getZoom()),
       padding: {
         top: 65,
-        bottom: window.innerWidth < 1024 ? (sheetLevel === 0 ? 85 : window.innerHeight * 0.48) : 30,
-        left: window.innerWidth >= 1024 && panelOpen ? 430 : 0,
+        bottom: hasSidePanel() ? 30 : sheetLevel === 0 ? 85 : window.innerHeight * 0.48,
+        left: hasSidePanel() && panelOpen ? 430 : 0,
         right: 0,
       },
       duration: 600,
@@ -832,7 +833,7 @@ export function RouteMap({
         </button>
       )}
       <div
-        className={`absolute right-4 top-20 lg:top-auto lg:bottom-40 z-10 flex-col gap-2 ${sheetLevel === 2 ? 'hidden lg:flex' : 'flex'}`}
+        className={`absolute right-4 top-20 lg:top-auto lg:bottom-48 z-10 flex-col gap-2 ${sheetLevel === 2 ? 'hidden lg:flex' : 'flex'}`}
       >
         {driving && (
           <button
@@ -985,7 +986,7 @@ export function RouteMap({
 
       {/* Subtle Floating SoC Legend (Bottom Center-Right, clear of floating sidebar) */}
       {plan && (
-        <div className="pointer-events-none absolute bottom-4 right-16 z-10 hidden md:flex items-center gap-3 rounded-full border border-slate-700/70 bg-slate-950/85 px-3.5 py-1.5 text-[11px] font-medium text-slate-200 shadow-lg backdrop-blur-md">
+        <div className="pointer-events-none absolute bottom-14 right-20 z-10 hidden min-[1000px]:flex items-center gap-3 rounded-full border border-slate-700/70 bg-slate-950/85 px-3.5 py-1.5 text-[11px] font-medium text-slate-200 shadow-lg backdrop-blur-md">
           <span className="text-slate-400">SoC</span>
           <span className="flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-emerald-500" /> &gt;45%

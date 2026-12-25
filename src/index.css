@@ -1,6 +1,13 @@
 @import "tailwindcss";
 @import "maplibre-gl/dist/maplibre-gl.css";
 
+/* Panel beside the map: wide windows and phones in landscape. Keep in sync with lib/sidePanel.ts. */
+@custom-variant lg {
+  @media (min-width: 1024px), (min-width: 640px) and (max-height: 600px) and (orientation: landscape) {
+    @slot;
+  }
+}
+
 /*
  * Semantic colour tokens. Components use bg-surface, bg-card, text-brand, ... and the values
  * switch with [data-theme] below, so light mode needs no per-class overrides.
@@ -184,10 +191,12 @@
 .planner[data-theme=light] .maplibregl-marker { color:white; }
 .planner :focus-visible { outline:3px solid #0ea5e9; outline-offset:3px; }
 .planner [class~="text-[10px]"], .planner [class~="text-[11px]"] { font-size:0.75rem; }
-@media (max-width: 1023px) {
+@media not all and (min-width: 1024px) {
+  .planner input:not([type=range]) { font-size:16px; }
+}
+@media (max-width: 639px), (max-width: 1023px) and (min-height: 600.02px), (max-width: 1023px) and (orientation: portrait) {
   .planner .maplibregl-ctrl-bottom-right { bottom:var(--map-inset) !important; }
   .planner .maplibregl-ctrl-group { display:none; }
-  .planner input:not([type=range]) { font-size:16px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .planner *, .planner *::before, .planner *::after { transition-duration:0s !important; animation-duration:0s !important; }

@@ -89,7 +89,7 @@ export default function App() {
       <aside
         style={sheet.style}
         className={`fixed z-20 flex flex-col border border-white/10 bg-surface/96 shadow-2xl backdrop-blur-2xl transition-all duration-300
-          inset-x-0 bottom-0 pb-[env(safe-area-inset-bottom)] lg:pb-0 rounded-t-[28px] lg:rounded-[28px] lg:inset-auto lg:left-4 lg:top-4 lg:max-h-[calc(100vh-32px)] lg:w-[412px]
+          inset-x-0 bottom-0 pb-[env(safe-area-inset-bottom)] lg:pb-0 rounded-t-[28px] lg:rounded-[28px] lg:inset-auto lg:left-[max(1rem,env(safe-area-inset-left))] lg:top-4 lg:max-h-[calc(100vh-32px)] lg:w-[412px]
           ${sheet.size}
           ${panelOpen ? 'lg:translate-x-0 lg:opacity-100' : 'lg:-translate-x-[440px] lg:opacity-0 lg:pointer-events-none'}
         `}
