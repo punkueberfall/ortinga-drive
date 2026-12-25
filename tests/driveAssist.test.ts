@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  backupChargers,
   breakCharger,
   chargersOnRoute,
   comparisonKm,
@@ -133,6 +134,38 @@ describe('chargers ahead', () => {
 
   it('leaves out excluded chargers', () => {
     expect(upcomingChargers(plan, chargers, 100, 0, ['chg-120'])[0].station.id).toBe('chg-160');
+  });
+
+  it('offers backups for a full stop only ahead and within reach', () => {
+    const limits = { minArrivalSocPct: 12, maxDcPowerKw: 100 };
+    const offers = (km: number, delta = 0, list = chargers) =>
+      backupChargers(plan, upcomingChargers(plan, list, km, delta), first, km, delta, limits);
+    const km = stopKm - 45;
+    const found = offers(km);
+    expect(found.length).toBeGreaterThan(0);
+    for (const c of found) {
+      expect(c.station.id).not.toBe(first.station.id);
+      expect(c.kmAhead).toBeGreaterThan(0);
+      expect(Math.abs(c.station.routeKm - stopKm)).toBeLessThanOrEqual(50);
+      expect(c.arrivalSocPct).toBeGreaterThanOrEqual(12);
+    }
+    // Behind the full stop the battery lacks the charge the plan counts on.
+    const behind = { ...chargers[0], id: 'behind', routeKm: stopKm + 10 };
+    const [later] = backupChargers(plan, upcomingChargers(plan, [behind], km), first, km, 0, {
+      ...limits,
+      minArrivalSocPct: 0,
+    });
+    expect(later.arrivalSocPct).toBeLessThan(first.arrivalSocPct);
+    expect(offers(km, -40)).toEqual([]);
+  });
+
+  it('keeps a charger the driver picked, even right ahead', () => {
+    const near = { ...chargers[0], id: 'near', routeKm: 2, lng: 15 + 2 / 76 };
+    const options = { ...DEFAULT_TRIP_OPTIONS, startSocPct: 30 };
+    const planned = (locked: string[]) =>
+      optimizeChargingStops(samples, [near, ...chargers], DEFAULT_VEHICLES[0], options, locked);
+    expect(planned(['near']).chargingStops[0].station.id).toBe('near');
+    expect(planned([]).chargingStops[0].station.id).not.toBe('near');
   });
 
   it('prefers a service area nearby for a break and respects the reserve', () => {

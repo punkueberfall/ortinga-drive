@@ -135,6 +135,7 @@ describe('Dynamic charging stop replanning engine', () => {
       ...baseInput,
       autoReplanEnabled: false,
       nextStopFull: true,
+      backup: altStation,
       kmToNextStop: 32,
     });
     expect(decision.action).toBe('suggest_swap');

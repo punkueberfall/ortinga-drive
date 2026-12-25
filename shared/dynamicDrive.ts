@@ -58,16 +58,19 @@ export function estimateSoc(
     if (km <= from) return clampSoc(manual.socPct);
     if (!charged) shift = manual.socPct - (expectedSoc(plan.profile, from) ?? manual.socPct);
   }
-  const { startSocPct, arrivalSocPct, totalDistanceKm } = plan.summary;
-  const charged = plan.chargingStops.reduce(
-    (sum, s) => sum + s.departureSocPct - s.arrivalSocPct,
-    0,
-  );
-  const socPerKm = (startSocPct + charged - arrivalSocPct) / Math.max(1, totalDistanceKm);
-  return clampSoc(planned + shift - offRouteKm * Math.max(0, socPerKm));
+  return clampSoc(planned + shift - offRouteKm * averageSocPerKm(plan));
 }
 
 const clampSoc = (soc: number) => Math.max(0, Math.min(100, soc));
+
+const chargedSoc = (stops: PlannedChargingStop[]) =>
+  stops.reduce((sum, s) => sum + s.departureSocPct - s.arrivalSocPct, 0);
+
+function averageSocPerKm(plan: RoutePlanResponse): number {
+  const { startSocPct, arrivalSocPct, totalDistanceKm } = plan.summary;
+  const used = startSocPct + chargedSoc(plan.chargingStops) - arrivalSocPct;
+  return Math.max(0, used / Math.max(1, totalDistanceKm));
+}
 
 export interface UpcomingCharger {
   station: ChargerStation;
@@ -155,6 +158,50 @@ export function breakCharger(
   );
 }
 
+/** Distance to a full stop from which other chargers are offered. */
+export const SWAP_RANGE_KM = 60;
+/** How far before or behind the full stop they may lie. */
+const BACKUP_RANGE_KM = 50;
+
+/**
+ * Chargers to use instead of a full next stop, best first: ahead of the car and within reach
+ * without charging at that stop. `ahead` comes from `upcomingChargers` with the same `socDelta`.
+ */
+export function backupChargers(
+  plan: RoutePlanResponse,
+  ahead: UpcomingCharger[],
+  fullStop: PlannedChargingStop,
+  km: number,
+  socDelta: number,
+  limits: { minArrivalSocPct: number; maxDcPowerKw: number },
+): UpcomingCharger[] {
+  const stopAhead = fullStop.distanceFromStartKm - km;
+  const socPerKm = averageSocPerKm(plan);
+  const score = (c: UpcomingCharger) =>
+    Math.min(c.station.maxPowerKw, limits.maxDcPowerKw) -
+    c.station.distanceFromRouteKm * 18 -
+    Math.abs(c.kmAhead - stopAhead) * 0.5;
+  return ahead
+    .filter((c) => !c.planned && Math.abs(c.kmAhead - stopAhead) <= BACKUP_RANGE_KM)
+    .map((c) => {
+      // The plan counts on the charge at the full stop, which is missing behind it.
+      const missing = plan.chargingStops.filter(
+        (s) =>
+          s.distanceFromStartKm >= fullStop.distanceFromStartKm &&
+          s.distanceFromStartKm - km < c.kmAhead,
+      );
+      const soc = missing.length
+        ? c.arrivalSocPct - chargedSoc(missing) + socDelta
+        : c.arrivalSocPct;
+      return {
+        ...c,
+        arrivalSocPct: clampSoc(soc - c.station.distanceFromRouteKm * socPerKm),
+      };
+    })
+    .filter((c) => c.arrivalSocPct >= limits.minArrivalSocPct)
+    .sort((a, b) => score(b) - score(a));
+}
+
 export interface DynamicDriveInput {
   nowMs: number;
   lastReplanMs: number;
@@ -171,6 +218,8 @@ export interface DynamicDriveInput {
   skippedStopId?: string;
   kmToNextStop: number | null;
   nextStopFull: boolean;
+  /** Best charger to use instead of a full next stop, see `backupChargers`. */
+  backup?: ChargerStation;
   planArrivalSocPct: number;
   hasPlannedStops: boolean;
   minChargerArrivalSocPct: number;
@@ -234,15 +283,14 @@ export function evaluateDynamicReplan(input: DynamicDriveInput): DynamicReplanDe
     input.nextStop &&
     input.nextStopFull &&
     input.kmToNextStop !== null &&
-    input.kmToNextStop <= 60 &&
-    input.nextStop.alternatives.length > 0
+    input.kmToNextStop <= SWAP_RANGE_KM &&
+    input.backup
   ) {
-    const bestAlt = input.nextStop.alternatives[0];
     return {
       action: 'suggest_swap',
       reason: 'charger_full',
       fromStationId: input.nextStop.station.id,
-      toStation: bestAlt,
+      toStation: input.backup,
     };
   }
 
