@@ -52,7 +52,7 @@ export function VehicleCard({ planner }: { planner: Pick<Planner, 'activeVehicle
             type="button"
             onClick={() => setShowVehicleModal(true)}
             className="mb-0.5 flex h-8 w-8 items-center justify-center rounded-full text-slate-300 hover:bg-white/10 hover:text-white transition cursor-pointer"
-            title="Fahrzeug & Ladekurve konfigurieren"
+            title={t('Fahrzeug & Ladekurve konfigurieren', 'Configure vehicle & charging curve')}
           >
             <Settings className="h-4 w-4" />
           </button>
@@ -60,7 +60,10 @@ export function VehicleCard({ planner }: { planner: Pick<Planner, 'activeVehicle
             type="button"
             onClick={() => setShowVehicleModal(true)}
             className="cursor-pointer focus:outline-none"
-            aria-label="Fahrzeug wechseln oder EV-Katalog öffnen"
+            aria-label={t(
+              'Fahrzeug wechseln oder EV-Katalog öffnen',
+              'Switch vehicle or open EV catalog',
+            )}
           >
             {photo ? (
               <div className="-mt-1 h-[74px] w-[144px] overflow-hidden rounded-2xl border border-white/10 bg-slate-900 shadow-md">

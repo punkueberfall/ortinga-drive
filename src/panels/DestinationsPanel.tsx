@@ -18,7 +18,7 @@ import { useRef } from 'react';
 import { PlaceInput } from '../components/PlaceInput';
 import { isSameCoords } from '../lib/places';
 import { useFields } from '../state/planner';
-import { useI18n } from '../lib/i18n';
+import { localeTag, useI18n } from '../lib/i18n';
 import { type Planner } from '../features/usePlanner';
 import { VehicleCard } from './VehicleCard';
 
@@ -131,7 +131,7 @@ export function DestinationsPanel({
             setCardView(plan && !stale ? 'result' : 'home');
           }}
           className="flex h-10 w-10 items-center justify-center rounded-full bg-card-hover text-white hover:bg-raised transition cursor-pointer"
-          title="Zurück"
+          title={t('Zurück', 'Back')}
         >
           <ArrowLeft className="h-5 w-5" />
         </button>
@@ -176,7 +176,11 @@ export function DestinationsPanel({
             className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition cursor-pointer ${
               isFavorite(origin) ? 'text-amber-400' : 'text-slate-500 hover:text-amber-300'
             }`}
-            title={isFavorite(origin) ? 'Aus Favoriten entfernen' : 'Als Favorit speichern'}
+            title={
+              isFavorite(origin)
+                ? t('Aus Favoriten entfernen', 'Remove from favorites')
+                : t('Als Favorit speichern', 'Save as favorite')
+            }
           >
             <Star className={`h-4 w-4 ${isFavorite(origin) ? 'fill-amber-400' : ''}`} />
           </button>
@@ -190,7 +194,11 @@ export function DestinationsPanel({
                   <button
                     type="button"
                     key={delta}
-                    aria-label={delta < 0 ? 'Zwischenstopp nach oben' : 'Zwischenstopp nach unten'}
+                    aria-label={
+                      delta < 0
+                        ? t('Zwischenstopp nach oben', 'Move waypoint up')
+                        : t('Zwischenstopp nach unten', 'Move waypoint down')
+                    }
                     disabled={!(idx + delta in waypoints)}
                     className="flex h-11 w-9 items-center justify-center disabled:opacity-20"
                     onClick={() => {
@@ -231,7 +239,7 @@ export function DestinationsPanel({
                   waypointKeys.current.filter((_, i) => i !== idx),
                 )
               }
-              aria-label={`Zwischenstopp ${idx + 1} entfernen`}
+              aria-label={t(`Zwischenstopp ${idx + 1} entfernen`, `Remove stop ${idx + 1}`)}
               className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-400 hover:text-rose-300 cursor-pointer"
             >
               <X className="h-4 w-4" />
@@ -266,7 +274,11 @@ export function DestinationsPanel({
             className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition cursor-pointer ${
               isFavorite(destination) ? 'text-amber-400' : 'text-slate-500 hover:text-amber-300'
             }`}
-            title={isFavorite(destination) ? 'Aus Favoriten entfernen' : 'Als Favorit speichern'}
+            title={
+              isFavorite(destination)
+                ? t('Aus Favoriten entfernen', 'Remove from favorites')
+                : t('Als Favorit speichern', 'Save as favorite')
+            }
           >
             <Star className={`h-4 w-4 ${isFavorite(destination) ? 'fill-amber-400' : ''}`} />
           </button>
@@ -473,12 +485,15 @@ export function DestinationsPanel({
               ? 'bg-sky-400/15 text-sky-300'
               : 'bg-card text-slate-300 hover:text-white'
           }`}
-          title="Abfahrtszeit für stündliche Wetterprognose wählen"
+          title={t(
+            'Abfahrtszeit für stündliche Wetterprognose wählen',
+            'Pick departure time for hourly weather forecast',
+          )}
         >
           <CalendarClock className="h-3.5 w-3.5" />
           <span>
             {options.departureTimeIso
-              ? new Date(options.departureTimeIso).toLocaleString('de-AT', {
+              ? new Date(options.departureTimeIso).toLocaleString(localeTag(), {
                   day: '2-digit',
                   month: '2-digit',
                   hour: '2-digit',

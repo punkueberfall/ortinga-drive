@@ -70,26 +70,47 @@ export function Toolbar({
           <button
             type="button"
             onClick={() => void retryProfileSync()}
-            aria-label="Synchronisierung fehlgeschlagen, erneut versuchen"
+            aria-label={t(
+              'Synchronisierung fehlgeschlagen, erneut versuchen',
+              'Sync failed, try again',
+            )}
             className="pointer-events-auto flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-full border border-rose-500/45 bg-rose-950/85 px-3 text-[11px] font-semibold text-rose-200 shadow-xl backdrop-blur-xl hover:bg-rose-900/80 transition cursor-pointer"
             title={
-              cloudSyncError || 'Cloudflare KV Sync fehlgeschlagen — klicken für erneuten Versuch'
+              cloudSyncError ||
+              t(
+                'Cloudflare KV Sync fehlgeschlagen — klicken für erneuten Versuch',
+                'Cloudflare KV sync failed — click to retry',
+              )
             }
           >
             <CloudOff className="h-3.5 w-3.5 text-rose-400" />
-            <span className="hidden md:inline">Sync-Fehler · Retry</span>
+            <span className="hidden md:inline">
+              {t('Sync-Fehler · Retry', 'Sync error · Retry')}
+            </span>
           </button>
         ) : (
           <span
             className="pointer-events-auto hidden md:flex h-10 items-center gap-1.5 rounded-full border border-white/10 bg-surface/90 px-3 text-[11px] font-semibold text-slate-300 shadow-xl backdrop-blur-xl"
             title={
               cloudSyncStatus === 'synced'
-                ? 'In Cloudflare KV bestätigt gespeichert (PC ↔ Handy)'
+                ? t(
+                    'In Cloudflare KV bestätigt gespeichert (PC ↔ Handy)',
+                    'Saved and confirmed in Cloudflare KV (PC ↔ phone)',
+                  )
                 : cloudSyncStatus === 'saving'
-                  ? 'Änderungen werden in Cloudflare KV geschrieben...'
+                  ? t(
+                      'Änderungen werden in Cloudflare KV geschrieben...',
+                      'Writing changes to Cloudflare KV...',
+                    )
                   : cloudSyncStatus === 'pending'
-                    ? 'Lokale Änderungen vorgemerkt — Cloud-Sync startet gleich'
-                    : 'Nur lokal im Browser gespeichert (kein aktives Cloudflare KV)'
+                    ? t(
+                        'Lokale Änderungen vorgemerkt — Cloud-Sync startet gleich',
+                        'Local changes queued — cloud sync starts shortly',
+                      )
+                    : t(
+                        'Nur lokal im Browser gespeichert (kein aktives Cloudflare KV)',
+                        'Stored locally in the browser only (no active Cloudflare KV)',
+                      )
             }
           >
             <Cloud
@@ -103,9 +124,9 @@ export function Toolbar({
             />
             <span>
               {cloudSyncStatus === 'synced'
-                ? 'KV Sync'
+                ? t('KV Sync', 'KV sync')
                 : cloudSyncStatus === 'saving'
-                  ? 'Sync...'
+                  ? t('Sync...', 'Syncing...')
                   : cloudSyncStatus === 'pending'
                     ? t('Ausstehend', 'Pending')
                     : t('Lokal', 'Local')}
@@ -120,7 +141,7 @@ export function Toolbar({
               ? 'border-brand/50 bg-card/95 text-brand'
               : 'border-white/10 bg-surface/90 text-slate-200 hover:bg-field'
           }`}
-          title="Live-Akkustand vom Auto abrufen"
+          title={t('Live-Akkustand vom Auto abrufen', 'Fetch live battery level from the car')}
         >
           {fetchingSoc ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin text-brand" />
@@ -150,7 +171,10 @@ export function Toolbar({
             type="button"
             onClick={() => setShowAutoDemoModal(true)}
             className="pointer-events-auto flex h-10 items-center gap-1.5 rounded-full border border-brand/35 bg-surface/90 px-3.5 text-xs font-semibold text-brand shadow-xl backdrop-blur-xl hover:bg-field transition cursor-pointer"
-            title="Android Auto & AAPS Bolus-Wizard Simulator"
+            title={t(
+              'Android Auto & AAPS Bolus-Wizard Simulator',
+              'Android Auto & AAPS bolus wizard simulator',
+            )}
           >
             <MonitorSmartphone className="h-3.5 w-3.5" />
             <span className="hidden lg:inline">Auto Demo</span>

@@ -120,7 +120,7 @@ export function PlanOptionsModal({
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        aria-label="Routenoptionen"
+        aria-label={t('Routenoptionen', 'Route options')}
         tabIndex={-1}
         className="max-h-[calc(92dvh-env(safe-area-inset-top))] w-full sm:max-w-[460px] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] border border-white/10 bg-surface shadow-2xl"
       >
@@ -130,8 +130,8 @@ export function PlanOptionsModal({
             type="button"
             onClick={onClose}
             className="flex h-10 w-10 items-center justify-center rounded-full bg-card-hover text-slate-200 hover:bg-raised transition cursor-pointer"
-            title="Zurück"
-            aria-label="Zurück"
+            title={t('Zurück', 'Back')}
+            aria-label={t('Zurück', 'Back')}
           >
             <ArrowLeft aria-hidden="true" className="h-5 w-5" />
           </button>
@@ -144,8 +144,8 @@ export function PlanOptionsModal({
             type="button"
             onClick={handleSave}
             className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-fill text-on-brand-fill hover:bg-brand-fill-hover transition cursor-pointer shadow-lg"
-            title="Übernehmen"
-            aria-label="Übernehmen"
+            title={t('Übernehmen', 'Apply')}
+            aria-label={t('Übernehmen', 'Apply')}
           >
             <Check aria-hidden="true" className="h-5 w-5 stroke-[2.5]" />
           </button>
@@ -617,7 +617,7 @@ export function PlanOptionsModal({
                   </label>
                   <label className="space-y-1">
                     <span className="flex items-center gap-1 text-slate-300">
-                      <Wind className="h-3.5 w-3.5" /> Wind (km/h)
+                      <Wind className="h-3.5 w-3.5" /> {t('Wind (km/h)', 'Wind (km/h)')}
                     </span>
                     <input
                       type="number"

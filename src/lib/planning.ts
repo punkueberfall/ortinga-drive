@@ -9,6 +9,7 @@ import type {
   TripOptions,
   VehicleProfile,
 } from '../../shared/types';
+import { localized } from './i18n';
 import type { SelectedPlace } from './places';
 import { effectiveOptions } from './tripOptions';
 
@@ -134,7 +135,7 @@ export function selectRoute(plan: RoutePlanResponse, id: string): RoutePlanRespo
   return {
     ...next,
     alternatives: alternatives.map((a) =>
-      a === chosen ? { ...previous, id, label: 'Vorherige Route' } : a,
+      a === chosen ? { ...previous, id, label: localized('Vorherige Route', 'Previous route') } : a,
     ),
   };
 }

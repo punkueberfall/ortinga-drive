@@ -111,7 +111,7 @@ export function VehicleModal({
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        aria-label="Fahrzeuge"
+        aria-label={t('Fahrzeuge', 'Vehicles')}
         tabIndex={-1}
         className="max-h-[calc(92dvh-env(safe-area-inset-top))] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-700/80 bg-slate-900 shadow-2xl"
       >
@@ -137,7 +137,7 @@ export function VehicleModal({
             type="button"
             onClick={onClose}
             className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
-            aria-label="Schließen"
+            aria-label={t('Schließen', 'Close')}
           >
             <X aria-hidden="true" className="h-5 w-5" />
           </button>
@@ -285,8 +285,10 @@ export function VehicleModal({
                 })}
                 {catalogMatches.length === 0 && (
                   <p className="col-span-full py-6 text-center text-xs text-slate-400">
-                    Kein Modell gefunden. Nutze „+ Eigenes“, um jedes beliebige E-Auto manuell
-                    anzulegen.
+                    {t(
+                      'Kein Modell gefunden. Nutze „+ Eigenes“, um jedes beliebige E-Auto manuell anzulegen.',
+                      'No model found. Use “+ Custom” to add any EV manually.',
+                    )}
                   </p>
                 )}
               </div>
@@ -336,8 +338,11 @@ export function VehicleModal({
                             }
                           }}
                           className="absolute bottom-2 right-2 rounded p-1 text-slate-500 hover:bg-rose-500/15 hover:text-rose-300"
-                          aria-label={`${v.name} aus Garage entfernen`}
-                          title="Aus Garage entfernen"
+                          aria-label={t(
+                            `${v.name} aus Garage entfernen`,
+                            `Remove ${v.name} from garage`,
+                          )}
+                          title={t('Aus Garage entfernen', 'Remove from garage')}
                         >
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
@@ -721,7 +726,7 @@ function VehiclePhotoSection({ vehicle }: { vehicle: VehicleProfile }) {
               className="flex h-9 items-center gap-1.5 rounded-lg px-3 font-semibold text-slate-300 hover:bg-rose-500/15 hover:text-rose-200"
             >
               <Trash2 className="h-4 w-4" aria-hidden="true" />
-              Entfernen
+              {t('Entfernen', 'Remove')}
             </button>
           )}
         </div>

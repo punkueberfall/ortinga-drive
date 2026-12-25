@@ -1,5 +1,6 @@
 import type { TripLog } from '../../shared/tripLog';
 import type { ActiveCarRoute, SyncedUserProfile } from '../../shared/types';
+import { localized } from './i18n';
 
 export type ProfileLoadResult =
   | { status: 'loaded'; profile: SyncedUserProfile | null; kvEnabled: boolean }
@@ -35,13 +36,35 @@ export function setApiToken(token: string): void {
   }
 }
 
-export const UNAUTHORIZED_MESSAGE =
-  'Server verlangt einen Zugangstoken. Bitte in den Einstellungen unter „Server-Zugang“ eintragen.';
+export function unauthorizedMessage(): string {
+  return localized(
+    'Server verlangt einen Zugangstoken. Bitte in den Einstellungen unter „Server-Zugang“ eintragen.',
+    'The server requires an access token. Enter it in Settings under “Server access”.',
+  );
+}
 
-export const SESSION_EXPIRED_MESSAGE = 'Anmeldung abgelaufen. Bitte neu anmelden.';
-export const OFFLINE_MESSAGE = 'Keine Internetverbindung.';
-export const UNREACHABLE_MESSAGE =
-  'Server nicht erreichbar. Bitte Verbindung und Anmeldung prüfen.';
+const SESSION_EXPIRED_DE = 'Anmeldung abgelaufen. Bitte neu anmelden.';
+const SESSION_EXPIRED_EN = 'Sign-in expired. Please sign in again.';
+
+export function sessionExpiredMessage(): string {
+  return localized(SESSION_EXPIRED_DE, SESSION_EXPIRED_EN);
+}
+
+/** True for the session-expired message in either language. */
+export function isSessionExpiredMessage(message: string | null | undefined): boolean {
+  return message === SESSION_EXPIRED_DE || message === SESSION_EXPIRED_EN;
+}
+
+export function offlineMessage(): string {
+  return localized('Keine Internetverbindung.', 'No internet connection.');
+}
+
+export function unreachableMessage(): string {
+  return localized(
+    'Server nicht erreichbar. Bitte Verbindung und Anmeldung prüfen.',
+    'Server unreachable. Please check your connection and sign-in.',
+  );
+}
 
 /** Full page navigation that bypasses the service worker, so an auth proxy can show its login. */
 export const LOGIN_PATH = '/api/auth/login';
@@ -76,9 +99,9 @@ export async function apiFetch(input: string, init: RequestInit = {}): Promise<R
     // Aborts and timeouts keep their identity; fetch() reports network failures as TypeError.
     if (init.signal?.aborted || !(err instanceof TypeError)) throw err;
     const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
-    throw new ApiError(offline ? OFFLINE_MESSAGE : UNREACHABLE_MESSAGE, 0);
+    throw new ApiError(offline ? offlineMessage() : unreachableMessage(), 0);
   }
-  if (res.type === 'opaqueredirect') throw new ApiError(SESSION_EXPIRED_MESSAGE, 401);
+  if (res.type === 'opaqueredirect') throw new ApiError(sessionExpiredMessage(), 401);
   return res;
 }
 
@@ -106,16 +129,26 @@ export async function readJson<T>(res: Response): Promise<T> {
         : typeof body.message === 'string'
           ? body.message
           : null;
-    if (res.status === 401) throw new ApiError(UNAUTHORIZED_MESSAGE, 401);
+    if (res.status === 401) throw new ApiError(unauthorizedMessage(), 401);
     throw new ApiError(
       serverMessage ??
         (res.status >= 500
-          ? `Server vorübergehend nicht erreichbar (HTTP ${res.status}).`
-          : `Anfrage abgelehnt (HTTP ${res.status}).`),
+          ? localized(
+              `Server vorübergehend nicht erreichbar (HTTP ${res.status}).`,
+              `Server temporarily unreachable (HTTP ${res.status}).`,
+            )
+          : localized(
+              `Anfrage abgelehnt (HTTP ${res.status}).`,
+              `Request rejected (HTTP ${res.status}).`,
+            )),
       res.status,
     );
   }
-  if (data === null) throw new ApiError('Ungültige Antwort vom Server.', res.status);
+  if (data === null)
+    throw new ApiError(
+      localized('Ungültige Antwort vom Server.', 'Invalid response from the server.'),
+      res.status,
+    );
   return data as T;
 }
 
@@ -138,7 +171,12 @@ export async function fetchSyncedProfile(
     if (!res.ok || !data) {
       return {
         status: 'error',
-        error: data?.error || `Profil konnte nicht geladen werden (HTTP ${res.status}).`,
+        error:
+          data?.error ||
+          localized(
+            `Profil konnte nicht geladen werden (HTTP ${res.status}).`,
+            `Profile could not be loaded (HTTP ${res.status}).`,
+          ),
       };
     }
     return {
@@ -149,7 +187,13 @@ export async function fetchSyncedProfile(
   } catch (err) {
     return {
       status: 'error',
-      error: err instanceof Error ? err.message : 'Netzwerkfehler beim Profilabruf.',
+      error:
+        err instanceof Error
+          ? err.message
+          : localized(
+              'Netzwerkfehler beim Profilabruf.',
+              'Network error while loading the profile.',
+            ),
     };
   }
 }
@@ -197,12 +241,20 @@ export async function saveSyncedProfileApi(
     }
     return {
       status: 'error',
-      error: data.error || 'Cloudflare KV Schreibvorgang wurde nicht bestätigt.',
+      error:
+        data.error ||
+        localized(
+          'Cloudflare KV Schreibvorgang wurde nicht bestätigt.',
+          'Cloudflare KV write was not confirmed.',
+        ),
     };
   } catch (err) {
     return {
       status: 'error',
-      error: err instanceof Error ? err.message : 'Netzwerkfehler bei der Synchronisierung.',
+      error:
+        err instanceof Error
+          ? err.message
+          : localized('Netzwerkfehler bei der Synchronisierung.', 'Network error during sync.'),
     };
   }
 }
@@ -250,7 +302,12 @@ export async function sendActiveRouteApi(
     if (!res.ok || !data || data.ok === false) {
       return {
         status: 'error',
-        error: data?.error || `Server-Übergabe fehlgeschlagen (HTTP ${res.status}).`,
+        error:
+          data?.error ||
+          localized(
+            `Server-Übergabe fehlgeschlagen (HTTP ${res.status}).`,
+            `Server handoff failed (HTTP ${res.status}).`,
+          ),
       };
     }
     if (data.persistedToKv === true) {
@@ -267,12 +324,23 @@ export async function sendActiveRouteApi(
     }
     return {
       status: 'error',
-      error: data.error || 'Cloudflare KV Speicherung für Android Auto nicht bestätigt.',
+      error:
+        data.error ||
+        localized(
+          'Cloudflare KV Speicherung für Android Auto nicht bestätigt.',
+          'Cloudflare KV storage for Android Auto was not confirmed.',
+        ),
     };
   } catch (err) {
     return {
       status: 'error',
-      error: err instanceof Error ? err.message : 'Netzwerkfehler bei der Server-Übergabe.',
+      error:
+        err instanceof Error
+          ? err.message
+          : localized(
+              'Netzwerkfehler bei der Server-Übergabe.',
+              'Network error during server handoff.',
+            ),
     };
   }
 }

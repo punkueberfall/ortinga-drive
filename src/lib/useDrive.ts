@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { advanceTrack, expectedSoc, roadPoints, type Fix, type Track } from '../../shared/tracking';
 import type { LatLng, RoutePlanResponse } from '../../shared/types';
+import { localized } from './i18n';
 
 export function useDrive(plan: RoutePlanResponse, onGpsUpdate: (p: LatLng | null) => void) {
   const road = useMemo(() => roadPoints(plan), [plan]);
@@ -18,7 +19,7 @@ export function useDrive(plan: RoutePlanResponse, onGpsUpdate: (p: LatLng | null
     setTrack(undefined);
     setFix(undefined);
     if (!navigator.geolocation) {
-      setError('GPS nicht verfügbar');
+      setError(localized('GPS nicht verfügbar', 'GPS not available'));
       return;
     }
     const id = navigator.geolocation.watchPosition(
@@ -40,7 +41,7 @@ export function useDrive(plan: RoutePlanResponse, onGpsUpdate: (p: LatLng | null
         setError('');
         report.current({ lat: next.lat, lng: next.lng });
       },
-      () => setError('Kein GPS-Signal'),
+      () => setError(localized('Kein GPS-Signal', 'No GPS signal')),
       { enableHighAccuracy: true, maximumAge: 5000, timeout: 12000 },
     );
     return () => {

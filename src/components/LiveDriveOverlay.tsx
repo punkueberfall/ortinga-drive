@@ -44,7 +44,7 @@ import type {
 } from '../../shared/types';
 import { buildGoogleMapsUrl } from '../lib/exportRoute';
 import { apiFetch, readJson } from '../lib/apiClient';
-import { useI18n } from '../lib/i18n';
+import { localeTag, useI18n } from '../lib/i18n';
 
 /** Charger to add to and to leave out of the new plan. */
 interface ChargerChange {
@@ -270,7 +270,7 @@ export function LiveDriveOverlay({
         setDynamicBanner({
           decision: dynamicDecision,
           failed: updated === null,
-          at: new Date().toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' }),
+          at: new Date().toLocaleTimeString(localeTag(), { hour: '2-digit', minute: '2-digit' }),
         });
       });
   }, [dynamicDecision, gpsPos, pending, currentSoc, skipped, now, currentRouteKm]);

@@ -2,9 +2,10 @@ import { ChevronRight } from 'lucide-react';
 import type { RoutePlanResponse } from '../../shared/types';
 import { routeStatus } from '../../shared/journey';
 import { formatDuration } from '../lib/exportRoute';
-import { useI18n } from '../lib/i18n';
+import { localeTag, useI18n } from '../lib/i18n';
 
-const euro = new Intl.NumberFormat('de-AT', { style: 'currency', currency: 'EUR' });
+const euro = (value: number) =>
+  new Intl.NumberFormat(localeTag(), { style: 'currency', currency: 'EUR' }).format(value);
 
 interface Props {
   plan: RoutePlanResponse;
@@ -66,7 +67,7 @@ export function RouteComparison({ plan, select, ...limits }: Props) {
                 {r.chargingStops.length}× {t('Laden', 'Charging')} · {Math.round(s.chargingTimeMin)}{' '}
                 min
               </span>
-              <span>{euro.format(s.estimatedChargingCostEur)}</span>
+              <span>{euro(s.estimatedChargingCostEur)}</span>
               <span>
                 {t('Ziel', 'Arrival')} {Math.round(s.arrivalSocPct)} %
               </span>
@@ -78,7 +79,7 @@ export function RouteComparison({ plan, select, ...limits }: Props) {
               {' · '}
               {cost === 0
                 ? t('gleiche Ladekosten', 'same charging cost')
-                : `${euro.format(Math.abs(cost))} ${cost < 0 ? t('günstiger', 'cheaper') : t('teurer', 'more')}`}
+                : `${euro(Math.abs(cost))} ${cost < 0 ? t('günstiger', 'cheaper') : t('teurer', 'more')}`}
             </span>
           </button>
         );

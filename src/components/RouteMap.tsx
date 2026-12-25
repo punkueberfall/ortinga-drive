@@ -557,27 +557,27 @@ export function RouteMap({
             avail.available > 0
               ? 'bg-emerald-500/20 text-emerald-300'
               : 'bg-rose-500/20 text-rose-300'
-          }">Live: ${escapeHtml(avail.available)}/${escapeHtml(avail.total)} frei</span>`
+          }">Live: ${escapeHtml(avail.available)}/${escapeHtml(avail.total)} ${en ? 'free' : 'frei'}</span>`
         : '';
 
       const popupEl = document.createElement('div');
       popupEl.className = 'text-xs w-[248px] max-w-full space-y-1.5';
       popupEl.innerHTML = `
         <div class="flex items-center justify-between gap-2 pr-5">
-          <span class="font-bold text-amber-400">Ladestopp #${idx + 1}</span>
+          <span class="font-bold text-amber-400">${en ? 'Charging stop' : 'Ladestopp'} #${idx + 1}</span>
           ${availBadge}
         </div>
         <div class="font-bold text-white text-sm leading-snug">${escapeHtml(stop.station.name)}</div>
         <div class="text-slate-300">${escapeHtml(stop.station.operator)} • max. ${escapeHtml(stop.station.maxPowerKw)} kW</div>
         <div class="grid grid-cols-2 gap-2 pt-1 text-[11px]">
           <div class="min-w-0 rounded-xl bg-slate-800/90 px-2.5 py-1.5">
-            <div class="text-slate-400">Akku</div>
+            <div class="text-slate-400">${en ? 'Battery' : 'Akku'}</div>
             <div class="font-bold text-emerald-300">${Math.round(stop.arrivalSocPct)}% → ${Math.round(stop.departureSocPct)}%</div>
           </div>
           <div class="min-w-0 rounded-xl bg-slate-800/90 px-2.5 py-1.5">
-            <div class="text-slate-400">Ladedauer</div>
-            <div class="font-bold text-amber-300">~${Math.round(stop.chargeTimeMin)} Min</div>
-            <div class="text-slate-300">~${stop.estimatedCostEur.toFixed(2).replace('.', ',')} €</div>
+            <div class="text-slate-400">${en ? 'Charging time' : 'Ladedauer'}</div>
+            <div class="font-bold text-amber-300">~${Math.round(stop.chargeTimeMin)} ${en ? 'min' : 'Min'}</div>
+            <div class="text-slate-300">~${en ? `€${stop.estimatedCostEur.toFixed(2)}` : `${stop.estimatedCostEur.toFixed(2).replace('.', ',')} €`}</div>
           </div>
         </div>
       `;

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useI18n } from '../lib/i18n';
+import { localeTag, useI18n } from '../lib/i18n';
 import {
   assessTrip,
   BAND_LABELS,
@@ -18,7 +18,7 @@ import {
   type SegmentFit,
 } from '../../shared/segmentModel';
 
-const factor = (n: number) => '×' + n.toLocaleString('de-AT', { minimumFractionDigits: 2 });
+const factor = (n: number) => '×' + n.toLocaleString(localeTag(), { minimumFractionDigits: 2 });
 
 /** What the app has learned from recorded drives, or how much is still missing. */
 export function LearnedModel({ fit }: { fit: SegmentFit }) {
@@ -50,7 +50,7 @@ export function LearnedModel({ fit }: { fit: SegmentFit }) {
   );
 }
 
-const decimal = (n: number) => n.toLocaleString('de-AT', { maximumFractionDigits: 1 });
+const decimal = (n: number) => n.toLocaleString(localeTag(), { maximumFractionDigits: 1 });
 const parse = (s: string) => (/^\d{1,3}([.,]\d+)?$/.test(s) ? Number(s.replace(',', '.')) : NaN);
 
 interface Props {

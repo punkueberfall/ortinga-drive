@@ -13,7 +13,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { useState } from 'react';
-import { useI18n } from '../lib/i18n';
+import { localized, useI18n } from '../lib/i18n';
 import { CHARGING_NETWORKS } from '../../shared/networks';
 import type {
   ChargingCard,
@@ -104,7 +104,10 @@ export function SettingsModal({
     } catch (e) {
       setKeyResult({
         ok: false,
-        message: e instanceof Error ? e.message : 'Server nicht erreichbar.',
+        message:
+          e instanceof Error
+            ? e.message
+            : localized('Server nicht erreichbar.', 'Server unreachable.'),
       });
     } finally {
       setTestingKey(false);
@@ -128,7 +131,10 @@ export function SettingsModal({
     } catch (e) {
       setEcResult({
         ok: false,
-        message: e instanceof Error ? e.message : 'Server nicht erreichbar.',
+        message:
+          e instanceof Error
+            ? e.message
+            : localized('Server nicht erreichbar.', 'Server unreachable.'),
       });
     } finally {
       setTestingEc(false);
@@ -157,7 +163,10 @@ export function SettingsModal({
         });
         onApplyLiveSoc(data.reading);
       } else {
-        setSocResult({ ok: false, message: data.error || 'Kein Wert empfangen.' });
+        setSocResult({
+          ok: false,
+          message: data.error || localized('Kein Wert empfangen.', 'No value received.'),
+        });
       }
     } catch {
       setSocResult({ ok: false, message: 'Abruf fehlgeschlagen.' });
@@ -188,13 +197,16 @@ export function SettingsModal({
   const addCustomCard = () => {
     const custom: ChargingCard = {
       id: `custom-${Date.now()}`,
-      name: 'Meine Ladekarte',
+      name: localized('Meine Ladekarte', 'My charging card'),
       enabled: true,
       color: '#6ed684',
       partnerNetworkIds: [],
       billingMode: 'kwh',
       ownRateEur: 0.52,
-      notes: 'Gilt überall (eigenes Tarif-Profil)',
+      notes: localized(
+        'Gilt überall (eigenes Tarif-Profil)',
+        'Applies everywhere (own tariff profile)',
+      ),
     };
     onUpdateOptions({
       ...options,

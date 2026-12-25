@@ -53,7 +53,7 @@ import {
 } from '../lib/exportRoute';
 import { ElevationSocChart } from './ElevationSocChart';
 import { apiFetch, readJson } from '../lib/apiClient';
-import { useI18n } from '../lib/i18n';
+import { localeTag, localized, useI18n } from '../lib/i18n';
 
 interface TripSummaryProps {
   status: ReturnType<typeof routeStatus>;
@@ -183,7 +183,12 @@ export function TripSummary({
     } catch (e) {
       // An error must not read as "no chargers nearby".
       setDestChargersError(
-        e instanceof Error ? e.message : 'Ladestationen konnten nicht geladen werden.',
+        e instanceof Error
+          ? e.message
+          : localized(
+              'Ladestationen konnten nicht geladen werden.',
+              'Could not load charging stations.',
+            ),
       );
       setDestChargers(null);
     } finally {
@@ -202,7 +207,7 @@ export function TripSummary({
       setShareCopied(true);
       setTimeout(() => setShareCopied(false), 2200);
     } catch {
-      window.prompt('Routen-Link kopieren:', url);
+      window.prompt(t('Routen-Link kopieren:', 'Copy route link:'), url);
     }
   };
 
@@ -225,7 +230,7 @@ export function TripSummary({
   const departure = Date.parse(departureTimeIso || plan.computedAt);
   const eta = new Date(departure + summary.totalTripTimeMin * 60000);
   const arrivalLabel = Number.isFinite(eta.getTime())
-    ? eta.toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' })
+    ? eta.toLocaleTimeString(localeTag(), { hour: '2-digit', minute: '2-digit' })
     : '';
   return (
     <div className="space-y-4">
@@ -335,7 +340,10 @@ export function TripSummary({
             {arrivalBand && summary.arrivalSocPct >= 0 && (
               <span
                 className="text-[10px] font-semibold opacity-80"
-                title="In 8 von 10 Fahrten liegt der Ankunfts-Akkustand in diesem Bereich (P10–P90)."
+                title={t(
+                  'In 8 von 10 Fahrten liegt der Ankunfts-Akkustand in diesem Bereich (P10–P90).',
+                  'In 8 of 10 trips the arrival SoC falls within this range (P10–P90).',
+                )}
               >
                 {Math.round(arrivalBand.p10)}–{Math.round(arrivalBand.p90)} %
               </span>
@@ -364,7 +372,10 @@ export function TripSummary({
             type="button"
             onClick={() => setActiveTab('physics')}
             className="flex items-center gap-1 rounded-lg bg-slate-950/70 px-2 py-1 hover:bg-slate-800 transition cursor-pointer"
-            title="Details zu Wetter, Wind & Physik anzeigen"
+            title={t(
+              'Details zu Wetter, Wind & Physik anzeigen',
+              'Show weather, wind & physics details',
+            )}
           >
             <CloudSun className="h-3.5 w-3.5 text-sky-400" />
             <span>{weather.avgTempC.toFixed(0)} °C</span>
@@ -407,7 +418,7 @@ export function TripSummary({
                   checked={accepted === plan}
                   onChange={(e) => setAccepted(e.target.checked ? plan : null)}
                 />
-                Mit reduzierter Reserve fortfahren
+                {t('Mit reduzierter Reserve fortfahren', 'Continue with reduced reserve')}
               </label>
             )}
             <div className="flex gap-2 text-sm font-bold">
@@ -416,7 +427,7 @@ export function TripSummary({
                 className="flex-1 rounded-xl p-3 bg-white text-slate-950"
                 onClick={onAdjust}
               >
-                Ladefilter ändern
+                {t('Ladefilter ändern', 'Change charger filters')}
               </button>
               {!missingChargers && (
                 <button
@@ -424,7 +435,7 @@ export function TripSummary({
                   className="flex-1 rounded-xl bg-slate-800 p-3"
                   onClick={onRetry}
                 >
-                  Neu berechnen
+                  {t('Neu berechnen', 'Recalculate')}
                 </button>
               )}
             </div>
@@ -455,7 +466,10 @@ export function TripSummary({
                         ? 'border-amber-500/50 bg-amber-500/15 text-amber-200'
                         : 'border-sky-500/40 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25'
                   }`}
-                  title="Route auf dem Server (Cloudflare KV) ablegen — Android Auto holt sie beim nächsten Sync ab"
+                  title={t(
+                    'Route auf dem Server (Cloudflare KV) ablegen — Android Auto holt sie beim nächsten Sync ab',
+                    'Store route on the server (Cloudflare KV) — Android Auto fetches it on the next sync',
+                  )}
                 >
                   {sendingToCar ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -476,19 +490,23 @@ export function TripSummary({
             </div>
             {carHandoff?.status === 'stored_in_kv' && (
               <p role="status" className="text-xs text-emerald-200/90">
-                In Cloudflare KV gespeichert — Android Auto übernimmt die Route beim nächsten Sync
-                (noch nicht vom Fahrzeug bestätigt).
+                {t(
+                  'In Cloudflare KV gespeichert — Android Auto übernimmt die Route beim nächsten Sync (noch nicht vom Fahrzeug bestätigt).',
+                  'Saved in Cloudflare KV — Android Auto takes over the route on the next sync (not yet confirmed by the car).',
+                )}
               </p>
             )}
             {carHandoff?.status === 'stored_in_memory' && (
               <p role="status" className="text-xs text-amber-200/90">
-                Nur im lokalen Server-Speicher abgelegt (Cloudflare KV ist in dieser Umgebung nicht
-                aktiv).
+                {t(
+                  'Nur im lokalen Server-Speicher abgelegt (Cloudflare KV ist in dieser Umgebung nicht aktiv).',
+                  'Stored in local server memory only (Cloudflare KV is not active in this environment).',
+                )}
               </p>
             )}
             {carHandoff?.status === 'error' && (
               <p role="alert" className="text-xs text-rose-200">
-                Übergabe fehlgeschlagen: {carHandoff.error}
+                {t('Übergabe fehlgeschlagen:', 'Handoff failed:')} {carHandoff.error}
               </p>
             )}
             <details>
@@ -498,7 +516,10 @@ export function TripSummary({
               <div className="flex items-center gap-2">
                 {visits.length > 9 ? (
                   <span className="text-xs text-amber-200">
-                    Zu viele Stopps für Google Maps. GPX verwenden.
+                    {t(
+                      'Zu viele Stopps für Google Maps. GPX verwenden.',
+                      'Too many stops for Google Maps. Use GPX instead.',
+                    )}
                   </span>
                 ) : (
                   <a
@@ -517,7 +538,7 @@ export function TripSummary({
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex h-10 items-center justify-center rounded-xl border border-slate-700/80 bg-slate-800/80 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-700 transition"
-                  title="In Apple Maps öffnen"
+                  title={t('In Apple Maps öffnen', 'Open in Apple Maps')}
                 >
                   Apple
                 </a>
@@ -537,7 +558,7 @@ export function TripSummary({
                   type="button"
                   onClick={() => downloadGpxFile(plan)}
                   className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-700/80 bg-slate-800/80 text-slate-200 hover:bg-slate-700 transition cursor-pointer"
-                  title="Route als GPX herunterladen"
+                  title={t('Route als GPX herunterladen', 'Download route as GPX')}
                 >
                   <Download className="h-4 w-4" />
                 </button>
@@ -584,7 +605,9 @@ export function TripSummary({
         <div className="flex items-start gap-2 rounded-2xl border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-200">
           <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
           <div>
-            <div className="font-bold text-emerald-100">Urlaubs-Abo-Tipp</div>
+            <div className="font-bold text-emerald-100">
+              {t('Urlaubs-Abo-Tipp', 'Holiday subscription tip')}
+            </div>
             <div className="text-[11px] text-emerald-200/90">
               {plan.subscriptionAdvice[0].summary}
             </div>
@@ -774,7 +797,7 @@ export function TripSummary({
                     </div>
                     <div className="flex items-center gap-2.5">
                       <span className="font-bold text-amber-300">
-                        ~{Math.round(stop.chargeTimeMin)} Min
+                        ~{Math.round(stop.chargeTimeMin)} {t('Min', 'min')}
                       </span>
                       <span className="font-semibold text-emerald-300">
                         ~{stop.estimatedCostEur.toFixed(2).replace('.', ',')} €
@@ -810,7 +833,10 @@ export function TripSummary({
                       <Flame className="mt-0.5 h-3.5 w-3.5 shrink-0 text-orange-400" />
                       <span>
                         {stop.coldBatteryWarning ||
-                          `Winter-Tipp: Akku ca. ${stop.preconditioningRecommendedMinBefore} Min vorher vorheizen${stop.preconditioningEnergyKwh ? ` (~${stop.preconditioningEnergyKwh.toFixed(1)} kWh)` : ''}.`}
+                          t(
+                            `Winter-Tipp: Akku ca. ${stop.preconditioningRecommendedMinBefore} Min vorher vorheizen${stop.preconditioningEnergyKwh ? ` (~${stop.preconditioningEnergyKwh.toFixed(1)} kWh)` : ''}.`,
+                            `Winter tip: precondition the battery for about ${stop.preconditioningRecommendedMinBefore} min beforehand${stop.preconditioningEnergyKwh ? ` (~${stop.preconditioningEnergyKwh.toFixed(1)} kWh)` : ''}.`,
+                          )}
                       </span>
                     </div>
                   )}
@@ -856,7 +882,10 @@ export function TripSummary({
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-0.5 text-slate-300 hover:text-white font-semibold"
-                        title="Google Maps Bewertungen & StreetView prüfen"
+                        title={t(
+                          'Google Maps Bewertungen & StreetView prüfen',
+                          'Check Google Maps reviews & Street View',
+                        )}
                       >
                         Reviews <ExternalLink className="h-2.5 w-2.5" />
                       </a>
@@ -865,7 +894,7 @@ export function TripSummary({
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-0.5 text-emerald-400 hover:text-emerald-300 font-semibold"
-                        title="Station auf PlugShare prüfen"
+                        title={t('Station auf PlugShare prüfen', 'Check station on PlugShare')}
                       >
                         PlugShare <ExternalLink className="h-2.5 w-2.5" />
                       </a>
@@ -891,7 +920,10 @@ export function TripSummary({
                               type="text"
                               value={noteDraft}
                               onChange={(e) => setNoteDraft(e.target.value)}
-                              placeholder="z. B. Gute Bäckerei, gut mit Fahrradträger..."
+                              placeholder={t(
+                                'z. B. Gute Bäckerei, gut mit Fahrradträger...',
+                                'e.g. good bakery, fits with bike rack...',
+                              )}
                               className="h-8 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-xs text-white outline-none focus:border-emerald-400"
                             />
                             <button
@@ -1212,12 +1244,18 @@ export function TripSummary({
               <div
                 style={{ width: `${pct(Math.max(0, energyBreakdown.elevationNetKwh))}%` }}
                 className="bg-amber-400"
-                title={`Höhenprofil (netto): ${energyBreakdown.elevationNetKwh.toFixed(1)} kWh`}
+                title={t(
+                  `Höhenprofil (netto): ${energyBreakdown.elevationNetKwh.toFixed(1)} kWh`,
+                  `Elevation profile (net): ${energyBreakdown.elevationNetKwh.toFixed(1)} kWh`,
+                )}
               />
               <div
                 style={{ width: `${pct(energyBreakdown.hvacAndAuxKwh)}%` }}
                 className="bg-rose-400"
-                title={`Wärmepumpe / Klima / Bordelektronik: ${energyBreakdown.hvacAndAuxKwh.toFixed(1)} kWh`}
+                title={t(
+                  `Wärmepumpe / Klima / Bordelektronik: ${energyBreakdown.hvacAndAuxKwh.toFixed(1)} kWh`,
+                  `Heat pump / HVAC / auxiliaries: ${energyBreakdown.hvacAndAuxKwh.toFixed(1)} kWh`,
+                )}
               />
             </div>
 
