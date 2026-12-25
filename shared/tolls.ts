@@ -1,3 +1,4 @@
+import { isInAustria } from './austria.js';
 import { haversineDistanceM } from './physics.js';
 import type { LatLng, TollAdvisory } from './types.js';
 
@@ -124,7 +125,7 @@ export function detectTollAdvisories(
   let inHR = false;
 
   for (const pt of sampled) {
-    if (pt.lat >= 46.5 && pt.lat <= 49.0 && pt.lng >= 9.6 && pt.lng <= 17.1) inAT = true;
+    if (!inAT) inAT = isInAustria(pt);
     if (pt.lat >= 45.45 && pt.lat < 46.62 && pt.lng >= 13.45 && pt.lng <= 16.55) inSI = true;
     if (pt.lat < 46.65 && pt.lng >= 6.8 && pt.lng <= 13.85) inIT = true;
     if (pt.lat >= 45.8 && pt.lat <= 47.8 && pt.lng >= 6.0 && pt.lng < 9.55) inCH = true;

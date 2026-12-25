@@ -36,4 +36,18 @@ describe('AT / EU Toll, Section-Toll & IG-L Detector', () => {
     const adv = detectTollAdvisories(geom, true);
     expect(adv.some((a) => a.kind === 'section-toll' || a.kind === 'vignette')).toBe(false);
   });
+
+  it('asks for the Austrian vignette only on routes through Austria', () => {
+    const vignette = (...geom: Array<[number, number]>) =>
+      detectTollAdvisories(geom).some((a) => a.id === 'at-vignette');
+    // Munich - Ingolstadt - Nuremberg - Frankfurt
+    expect(vignette([11.576, 48.137], [11.43, 48.77], [11.08, 49.45], [8.68, 50.11])).toBe(false);
+    // Swiss A13 beside the border, Bratislava, Sopron, Maribor
+    expect(vignette([9.638, 47.4548], [9.548, 47.2847], [9.54, 47.279])).toBe(false);
+    expect(vignette([17.11, 48.15], [16.6, 47.68], [15.65, 46.55])).toBe(false);
+    // Lindau - Bregenz - St. Margrethen, Munich - Salzburg, Vienna
+    expect(vignette([9.69, 47.55], [9.74, 47.49], [9.63, 47.45])).toBe(true);
+    expect(vignette([11.576, 48.137], [13.04, 47.8])).toBe(true);
+    expect(vignette([16.37, 48.21], [16.4, 48.2])).toBe(true);
+  });
 });
