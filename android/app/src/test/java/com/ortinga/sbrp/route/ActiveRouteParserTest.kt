@@ -1,0 +1,40 @@
+package com.ortinga.sbrp.route
+
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ActiveRouteParserTest {
+
+    private val oldFormat = """{"originLabel":"Graz","destinationLabel":"Wien","totalDistanceKm":200,
+        "nextChargerName":"IONITY","nextChargerDistanceKm":90}"""
+
+    @Test
+    fun parsesOldRouteWithoutNewFields() {
+        val route = parseActiveRouteJson(JSONObject(oldFormat))!!
+        assertEquals(90.0, route.nextChargerDistanceKm!!, 0.0)
+        assertTrue(route.chargingStops.isEmpty() && route.waypoints.isEmpty() && route.path.isEmpty())
+    }
+
+    @Test
+    fun parsesStopsWaypointsAndPath() {
+        val json = JSONObject(oldFormat)
+            .put("sentAt", "2026-12-25T10:00:00.000Z")
+            .put(
+                "chargingStops",
+                org.json.JSONArray(
+                    """[{"id":"a","name":"IONITY","powerKw":350,"km":90.5,"lat":47.4,"lng":16.0,
+                        "arrivalSocPct":18,"departureSocPct":76,"chargeMin":21,"preconditionAtKm":null}]""",
+                ),
+            )
+            .put("waypoints", org.json.JSONArray("""[{"label":"Wien","lat":48.2,"lng":16.3,"km":100}]"""))
+            .put("path", org.json.JSONArray("""[[47.0,15.4,0],[48.2,16.3,200]]"""))
+        val route = parseActiveRouteJson(json)!!
+        assertEquals(76, route.chargingStops.single().departureSocPct)
+        assertEquals(null, route.chargingStops.single().preconditionAtKm)
+        assertEquals(100.0, route.waypoints.single().km, 0.0)
+        assertEquals(200.0, route.path.last().km, 0.0)
+        assertEquals("2026-12-25T10:00:00.000Z", route.sentAt)
+    }
+}

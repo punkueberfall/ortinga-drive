@@ -239,7 +239,7 @@ class CarHudSurfaceRenderer(
         val bottomEdge = if (visibleArea.bottom > 0) visibleArea.bottom.toFloat() else height.toFloat()
 
         val charging = CarDynamicPlanner.evaluateChargingState(route)
-        val cardW = if (charging != null) 380f else 310f
+        val cardW = if (charging != null) 380f else if (route.socIsLive) 310f else 410f
         val cardH = 88f
         val margin = 24f
         val rect = RectF(
@@ -291,7 +291,7 @@ class CarHudSurfaceRenderer(
         }
 
         canvas.drawText(
-            "ID.3 Akku: ${route.currentSocPct}% → Ziel ${route.arrivalSocPct}%",
+            "ID.3 Akku: ${route.currentSocPct}%${if (route.socIsLive) "" else " (Plan)"} → Ziel ${route.arrivalSocPct}%",
             rect.left + 18f,
             rect.top + 38f,
             mainPaint,
