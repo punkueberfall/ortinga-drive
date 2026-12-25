@@ -28,7 +28,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
     return (
       <div
         role="alert"
-        className="flex h-full w-full items-center justify-center bg-app p-6 text-slate-100"
+        className="planner flex h-full w-full items-center justify-center bg-app p-6 text-slate-100"
       >
         <div className="max-w-sm space-y-4 text-center">
           <h1 className="text-lg font-bold">

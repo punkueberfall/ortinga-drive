@@ -2,6 +2,7 @@ import { PlacesPanel } from './components/PlacesPanel';
 import { ChevronDown, ChevronRight, ChevronUp, Loader2, Zap } from 'lucide-react';
 import { isSessionExpiredMessage, LOGIN_PATH } from './lib/apiClient';
 import { formatDuration } from './lib/exportRoute';
+import { UpdatePrompt } from './components/UpdatePrompt';
 import { useI18n } from './lib/i18n';
 import { recordProfileDeletion, recordRecentCleared, saveRecentPlaces } from './lib/storage';
 import { useFields } from './state/planner';
@@ -226,6 +227,7 @@ export default function App() {
         </div>
       </aside>
       <Dialogs planner={planner} />
+      <UpdatePrompt />
     </div>
   );
 }
