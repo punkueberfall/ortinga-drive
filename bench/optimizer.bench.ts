@@ -1,4 +1,4 @@
-import { bench, describe } from 'vitest';
+import { describe, test } from 'vitest';
 import { optimizeChargingStops } from '../shared/optimizer';
 import { DEFAULT_VEHICLES } from '../shared/vehicles';
 import { DEFAULT_TRIP_OPTIONS } from '../src/lib/storage';
@@ -16,8 +16,10 @@ describe('optimizeChargingStops', () => {
   for (const c of cases) {
     const samples = syntheticSamples(c.km, { stepKm: 4 });
     const chargers = syntheticChargers(c.km, c.every);
-    bench(c.name, () => {
-      optimizeChargingStops(samples, chargers, vehicle, DEFAULT_TRIP_OPTIONS);
+    test(c.name, async ({ bench }) => {
+      await bench(c.name, () => {
+        optimizeChargingStops(samples, chargers, vehicle, DEFAULT_TRIP_OPTIONS);
+      }).run();
     });
   }
 });
