@@ -1,34 +1,35 @@
 import {
   ArrowLeft,
-  Baby,
   Bike,
   CalendarClock,
-  Caravan,
   Check,
   ChevronRight,
   CircleDollarSign,
-  Dog,
   Gauge,
   Globe,
+  PlugZap,
   RouteOff,
   Ship,
   Thermometer,
   TrafficCone,
-  Users,
   Utensils,
   Wind,
   X,
+  type LucideIcon,
 } from 'lucide-react';
 import { useState } from 'react';
 import { CHARGING_NETWORKS } from '../../shared/networks';
-import type { ChargeStopStrategy, TripOptions, WeatherMode } from '../../shared/types';
+import type { ChargeStopStrategy, LatLng, TripOptions, WeatherMode } from '../../shared/types';
 import { PillSlider, Switch } from './Controls';
 import { useDialog } from '../lib/useDialog';
 import { useI18n } from '../lib/i18n';
+import { CHARGE_AT_DESTINATION_SOC_PCT, placeKey } from '../lib/tripOptions';
 
 interface PlanOptionsModalProps {
   initialSection?: 'routing' | 'charging';
   options: TripOptions;
+  origin: LatLng | null;
+  destination: LatLng | null;
   excludedChargerCount: number;
   onClearExcludedChargers: () => void;
   onApply: (next: TripOptions) => void;
@@ -47,6 +48,8 @@ function toDatetimeLocalValue(iso?: string): string {
 export function PlanOptionsModal({
   initialSection = 'routing',
   options,
+  origin,
+  destination,
   excludedChargerCount,
   onClearExcludedChargers,
   onApply,
@@ -62,6 +65,9 @@ export function PlanOptionsModal({
     amenities: { ...options.amenities },
   });
 
+  const tripEnd = draft.roundTrip ? origin : destination;
+  const chargeAtDestination = Boolean(tripEnd && draft.chargeAtDestination === placeKey(tripEnd));
+  const preferServiceAreas = Object.values(draft.amenities).some(Boolean);
   const preferredCount = CHARGING_NETWORKS.filter(
     (n) => draft.networkPreferences[n.id] === 'prefer',
   ).length;
@@ -114,7 +120,7 @@ export function PlanOptionsModal({
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        aria-label="Routenoptionen"
+        aria-label={t('Routenoptionen', 'Route options')}
         tabIndex={-1}
         className="max-h-[calc(92dvh-env(safe-area-inset-top))] w-full sm:max-w-[460px] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] border border-white/10 bg-surface shadow-2xl"
       >
@@ -124,8 +130,8 @@ export function PlanOptionsModal({
             type="button"
             onClick={onClose}
             className="flex h-10 w-10 items-center justify-center rounded-full bg-card-hover text-slate-200 hover:bg-raised transition cursor-pointer"
-            title="Zurück"
-            aria-label="Zurück"
+            title={t('Zurück', 'Back')}
+            aria-label={t('Zurück', 'Back')}
           >
             <ArrowLeft aria-hidden="true" className="h-5 w-5" />
           </button>
@@ -138,8 +144,8 @@ export function PlanOptionsModal({
             type="button"
             onClick={handleSave}
             className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-fill text-on-brand-fill hover:bg-brand-fill-hover transition cursor-pointer shadow-lg"
-            title="Übernehmen"
-            aria-label="Übernehmen"
+            title={t('Übernehmen', 'Apply')}
+            aria-label={t('Übernehmen', 'Apply')}
           >
             <Check aria-hidden="true" className="h-5 w-5 stroke-[2.5]" />
           </button>
@@ -611,7 +617,7 @@ export function PlanOptionsModal({
                   </label>
                   <label className="space-y-1">
                     <span className="flex items-center gap-1 text-slate-300">
-                      <Wind className="h-3.5 w-3.5" /> Wind (km/h)
+                      <Wind className="h-3.5 w-3.5" /> {t('Wind (km/h)', 'Wind (km/h)')}
                     </span>
                     <input
                       type="number"
@@ -755,48 +761,27 @@ export function PlanOptionsModal({
               </div>
             </div>
 
-            {/* Charger Amenities Switches */}
-            <div className="divide-y divide-white/8 rounded-2xl bg-card px-4">
-              {(
-                [
-                  {
-                    key: 'restroom',
-                    label: t('WC / Raststätte verfügbar', 'Restroom available'),
-                    icon: Users,
-                  },
-                  {
-                    key: 'trailerFriendly',
-                    label: t('Gespann- / Trägerfreundlich', 'Trailer / rack friendly'),
-                    icon: Caravan,
-                  },
-                  { key: 'dogFriendly', label: t('Hundefreundlich', 'Dog friendly'), icon: Dog },
-                  {
-                    key: 'familyFriendly',
-                    label: t('Familienfreundlich', 'Family friendly'),
-                    icon: Baby,
-                  },
-                ] as const
-              ).map(({ key, label, icon: Icon }) => (
-                <div
-                  key={key}
-                  className="flex min-h-[54px] items-center justify-between gap-3 py-2"
-                >
-                  <span className="flex items-center gap-3 text-sm font-medium text-slate-100">
-                    <Icon className="h-5 w-5 text-slate-300" />
-                    {label}
-                  </span>
-                  <Switch
-                    checked={draft.amenities[key]}
-                    ariaLabel={label}
-                    onChange={(checked) =>
-                      setDraft({
-                        ...draft,
-                        amenities: { ...draft.amenities, [key]: checked },
-                      })
-                    }
-                  />
-                </div>
-              ))}
+            <div className="rounded-2xl bg-card px-4">
+              <SwitchRow
+                icon={Utensils}
+                label={t('Raststätten bevorzugen', 'Prefer service areas')}
+                hint={t(
+                  'Wahrscheinlich mit WC und Essen. Durchfahrt mit Anhänger wird nicht geprüft.',
+                  'Likely with restrooms and food. Drive-through with a trailer is not checked.',
+                )}
+                checked={preferServiceAreas}
+                onChange={(restroom) =>
+                  setDraft({
+                    ...draft,
+                    amenities: {
+                      restroom,
+                      trailerFriendly: false,
+                      dogFriendly: false,
+                      familyFriendly: false,
+                    },
+                  })
+                }
+              />
             </div>
 
             {/* Preferred min. arrival battery (Charger & Destination) */}
@@ -817,6 +802,26 @@ export function PlanOptionsModal({
                     onChange={(val) => setDraft({ ...draft, minChargerArrivalSocPct: val })}
                   />
                 </div>
+                <SwitchRow
+                  icon={PlugZap}
+                  label={t('Ich lade am Ziel', 'I charge at the destination')}
+                  hint={
+                    tripEnd
+                      ? t(
+                          `Nur für dieses Ziel: Ankunft ab ${CHARGE_AT_DESTINATION_SOC_PCT} % reicht.`,
+                          `This destination only: arriving with ${CHARGE_AT_DESTINATION_SOC_PCT}% is enough.`,
+                        )
+                      : t('Zuerst ein Ziel wählen.', 'Choose a destination first.')
+                  }
+                  checked={chargeAtDestination}
+                  disabled={!tripEnd}
+                  onChange={(on) =>
+                    setDraft({
+                      ...draft,
+                      chargeAtDestination: on && tripEnd ? placeKey(tripEnd) : undefined,
+                    })
+                  }
+                />
                 <div className="py-3.5 space-y-2.5">
                   <PillSlider
                     label={t('Am Ziel', 'At destination')}
@@ -857,6 +862,35 @@ export function PlanOptionsModal({
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+function SwitchRow({
+  icon: Icon,
+  label,
+  hint,
+  checked,
+  disabled = false,
+  onChange,
+}: {
+  icon: LucideIcon;
+  label: string;
+  hint: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <div className="flex min-h-[54px] items-center justify-between gap-3 py-2">
+      <span className="flex items-center gap-3 text-sm font-medium text-slate-100">
+        <Icon className="h-5 w-5 shrink-0 text-slate-300" />
+        <span>
+          {label}
+          <span className="block text-xs text-slate-400">{hint}</span>
+        </span>
+      </span>
+      <Switch checked={checked} disabled={disabled} ariaLabel={label} onChange={onChange} />
     </div>
   );
 }

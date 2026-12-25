@@ -9,7 +9,9 @@ import type {
   TripOptions,
   VehicleProfile,
 } from '../../shared/types';
+import { localized } from './i18n';
 import type { SelectedPlace } from './places';
+import { effectiveOptions } from './tripOptions';
 
 export class LatestRequest {
   private request?: AbortController;
@@ -71,12 +73,17 @@ export function buildEffectivePlanRequest(input: PlanRequestInput): {
   ).sort();
   const includeAlternatives = validWaypoints.length === 0 && !input.options.roundTrip;
 
+  const options = effectiveOptions(
+    input.options,
+    input.options.roundTrip ? input.origin : input.destination,
+  );
+
   const core = {
     origin: input.origin,
     destination: input.destination,
     waypoints: hasIncompleteWaypoints ? input.waypoints : validWaypoints,
     vehicle: effectiveVehicle,
-    options: input.options,
+    options,
     includeAlternatives,
     lockedChargerIds,
     excludedChargerIds,
@@ -94,7 +101,7 @@ export function buildEffectivePlanRequest(input: PlanRequestInput): {
     destination: input.destination,
     waypoints: validWaypoints,
     vehicle: effectiveVehicle,
-    options: input.options,
+    options,
     tomtomApiKey: input.tomtomKey || undefined,
     econtrolApiKey: input.econtrolKey || undefined,
     ocmApiKey: input.ocmKey || undefined,
@@ -128,7 +135,7 @@ export function selectRoute(plan: RoutePlanResponse, id: string): RoutePlanRespo
   return {
     ...next,
     alternatives: alternatives.map((a) =>
-      a === chosen ? { ...previous, id, label: 'Vorherige Route' } : a,
+      a === chosen ? { ...previous, id, label: localized('Vorherige Route', 'Previous route') } : a,
     ),
   };
 }

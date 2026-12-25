@@ -204,7 +204,7 @@ function maxEnergyBetweenKm(
   };
 }
 
-function isLikelyRestHub(station: ChargerStation): boolean {
+export function isLikelyRestHub(station: ChargerStation): boolean {
   const labelLower =
     `${station.name} ${station.operator} ${station.address ?? ''} ${station.amenitiesText ?? ''}`.toLowerCase();
   return (

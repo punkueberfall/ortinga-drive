@@ -10,6 +10,7 @@ import {
   saveOcmKey,
   saveTomTomKey,
 } from '../lib/storage';
+import { localized } from '../lib/i18n';
 import { useFields } from '../state/planner';
 import { type Planner } from '../features/usePlanner';
 const AndroidAutoDemoModal = lazy(() =>
@@ -131,7 +132,9 @@ export function Dialogs({
       )}
 
       {showAutoDemoModal && (
-        <Suspense fallback={<div role="status">Lade Vorschau …</div>}>
+        <Suspense
+          fallback={<div role="status">{localized('Lade Vorschau …', 'Loading preview …')}</div>}
+        >
           <AndroidAutoDemoModal
             plan={plan}
             vehicleName={activeVehicle.name}
@@ -148,6 +151,8 @@ export function Dialogs({
           <PlanOptionsModal
             initialSection={planOptionsSection}
             options={options}
+            origin={origin}
+            destination={destination}
             excludedChargerCount={excludedChargerIds.length}
             onClearExcludedChargers={() => setExcludedChargerIds([])}
             onApply={(next) => {

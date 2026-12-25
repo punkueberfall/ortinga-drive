@@ -3,19 +3,31 @@ import {
   DEFAULT_CHARGING_CARDS,
   evaluateStopPricing,
   evaluateSubscriptionSavings,
+  PRICES_AS_OF,
 } from '../shared/pricing.js';
+import { DEFAULT_NETWORK_PRICES_EUR } from '../shared/networks.js';
 import type { PlannedChargingStop } from '../shared/types.js';
 
 describe('Charging Card Wallet & E-Control Pricing Engine', () => {
+  it('prices IONITY without a subscription by default and offers the subscription off', () => {
+    const card = (id: string) => DEFAULT_CHARGING_CARDS.find((c) => c.id === id);
+    expect(card('ionity-passport')).toMatchObject({ enabled: true, ownRateEur: 0.69 });
+    expect(card('ionity-motion')).toMatchObject({ enabled: false, ownRateEur: 0.49 });
+    expect(DEFAULT_NETWORK_PRICES_EUR.ionity).toBe(0.69);
+    expect(PRICES_AS_OF).toMatch(/^\d{4}-\d{2}$/);
+  });
+
   it('picks cheapest enabled card for IONITY over roaming cards and expensive ad-hoc', () => {
     const res = evaluateStopPricing({
       networkId: 'ionity',
       energyAddedKwh: 30,
       chargeTimeMin: 21,
       adHocPrice: { pricePerKwhEur: 0.79, source: 'e-control' },
-      chargingCards: DEFAULT_CHARGING_CARDS,
+      chargingCards: DEFAULT_CHARGING_CARDS.map((c) =>
+        c.id === 'ionity-motion' ? { ...c, enabled: true } : c,
+      ),
     });
-    expect(res.bestQuote.cardId).toBe('ionity-passport');
+    expect(res.bestQuote.cardId).toBe('ionity-motion');
     expect(res.adHocQuote?.estimatedCostEur).toBeGreaterThan(res.bestQuote.estimatedCostEur);
   });
 

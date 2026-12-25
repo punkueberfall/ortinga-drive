@@ -54,6 +54,24 @@ data class GlucoseReading(
         ((nowMs - timestampMs).coerceAtLeast(0L) / 60_000L).toInt()
 }
 
+data class ChargingStop(
+    val id: String,
+    val name: String,
+    val powerKw: Int,
+    /** Counted from the start of the sent route, like [PathPoint.km]. */
+    val km: Double,
+    val lat: Double,
+    val lng: Double,
+    val arrivalSocPct: Int,
+    val departureSocPct: Int,
+    val chargeMin: Int,
+    val preconditionAtKm: Double? = null,
+)
+
+data class Waypoint(val label: String, val lat: Double, val lng: Double, val km: Double)
+
+data class PathPoint(val lat: Double, val lng: Double, val km: Double)
+
 data class EvRouteSummary(
     val originLabel: String,
     val destinationLabel: String,
@@ -78,6 +96,13 @@ data class EvRouteSummary(
     val expectedSocProfile: List<Pair<Double, Int>> = emptyList(),
     val isCharging: Boolean = false,
     val chargingPowerKw: Double? = null,
+    /** False while [currentSocPct] is only the planned value. */
+    val socIsLive: Boolean = false,
+    // Empty for routes stored by older planner versions.
+    val chargingStops: List<ChargingStop> = emptyList(),
+    val waypoints: List<Waypoint> = emptyList(),
+    val path: List<PathPoint> = emptyList(),
+    val sentAt: String = "",
 )
 
 class AppPreferences(context: Context) {

@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_TRIP_OPTIONS, loadTripOptions, saveTripOptions } from '../src/lib/storage.js';
 import {
+  CHARGE_AT_DESTINATION_SOC_PCT,
+  effectiveOptions,
   futureDepartureOrUndefined,
+  placeKey,
   preferencesOf,
   withPreferences,
 } from '../src/lib/tripOptions.js';
@@ -63,6 +66,20 @@ describe('#19: trip draft is kept apart from preferences', () => {
     expect(loaded.departureTimeIso).toBeUndefined();
     expect(loaded.roundTrip).toBe(DEFAULT_TRIP_OPTIONS.roundTrip);
     expect(loaded.liveBatteryTempC).toBeUndefined();
+  });
+
+  it('lowers the arrival reserve only for the destination with a charger', () => {
+    const hotel = { lat: 47.8095, lng: 13.055 };
+    const options = { ...draft, chargeAtDestination: placeKey(hotel) };
+    expect(effectiveOptions(options, hotel).minDestinationSocPct).toBe(
+      CHARGE_AT_DESTINATION_SOC_PCT,
+    );
+    expect(effectiveOptions(options, { lat: 47, lng: 15 }).minDestinationSocPct).toBe(25);
+    expect(effectiveOptions({ ...options, minDestinationSocPct: 5 }, hotel)).toMatchObject({
+      minDestinationSocPct: 5,
+    });
+    expect(options.minDestinationSocPct).toBe(25);
+    expect(preferencesOf(options)).not.toHaveProperty('chargeAtDestination');
   });
 
   it('drops a departure time that already passed', () => {

@@ -3,6 +3,7 @@ import { itinerary } from '../../shared/journey';
 import { LiveDriveOverlay } from '../components/LiveDriveOverlay';
 import { sendActiveRouteApi } from '../lib/apiClient';
 import { useFields } from '../state/planner';
+import { effectiveOptions } from '../lib/tripOptions';
 import { useWakeLock } from '../lib/useWakeLock';
 import { endTripLog, takeTripSegments } from '../lib/tripRecorder';
 import { intervalModel, mergeSegments } from '../../shared/segmentModel';
@@ -58,6 +59,7 @@ export function DrivePanel({
   );
   const { plan, planning, cancel, runPlan, handleFetchLiveSoc, activeVehicle } = planner;
   if (!plan) return null;
+  const end = plan.roundTrip ? plan.origin : plan.destination;
   return (
     <LiveDriveOverlay
       plan={plan}
@@ -72,10 +74,11 @@ export function DrivePanel({
         bikeRackMounted: options.bikeRackMounted,
       }}
       vehicleProfile={activeVehicle}
-      tripOptions={options}
+      tripOptions={effectiveOptions(options, end)}
+      excludedChargerIds={excludedChargerIds}
       model={(prev, next) => intervalModel(prev, next, plan, activeVehicle, options)}
       onGpsUpdate={setLiveGpsPos}
-      onReplanFromHere={(pos, currentSocPct, km, swap) => {
+      onReplanFromHere={async (pos, currentSocPct, km, { lock, exclude } = {}) => {
         const nextOrigin = { label: 'Aktuelle Position', lat: pos.lat, lng: pos.lng };
         const nextOpts = {
           ...options,
@@ -87,27 +90,24 @@ export function DrivePanel({
               ? liveSocReading.batteryTempC
               : options.liveBatteryTempC,
         };
-        const end = plan.roundTrip ? plan.origin : plan.destination;
         const remaining = itinerary(plan)
           .filter((v) => v.stopIndex < 0 && v.km > km)
           .map((v) => v.place);
         const locked = lockedChargerIds.filter(
           (id) =>
-            id !== swap?.[0] &&
+            id !== exclude &&
             plan.chargingStops.some((s) => s.station.id === id && s.distanceFromStartKm > km),
         );
-        const excluded = excludedChargerIds.filter((id) => id !== swap?.[1]);
-        if (swap) {
-          if (!locked.includes(swap[1])) locked.push(swap[1]);
-          if (!excluded.includes(swap[0])) excluded.push(swap[0]);
-        }
+        const excluded = excludedChargerIds.filter((id) => id !== lock);
+        if (lock && !locked.includes(lock)) locked.push(lock);
+        if (exclude && !excluded.includes(exclude)) excluded.push(exclude);
         setExcludedChargerIds(excluded);
         setOrigin(nextOrigin);
         setDestination(end);
         setOptions(nextOpts);
         setWaypoints(remaining);
         setLockedChargerIds(locked);
-        void runPlan({
+        const updated = await runPlan({
           origin: nextOrigin,
           destination: end,
           waypoints: remaining,
@@ -115,11 +115,11 @@ export function DrivePanel({
           locked,
           excluded,
           stayInDrive: true,
-        }).then((updated) => {
-          if (updated) {
-            void sendActiveRouteApi(buildActiveCarRoute(updated, nextOpts));
-          }
         });
+        if (updated) {
+          void sendActiveRouteApi(buildActiveCarRoute(updated, effectiveOptions(nextOpts, end)));
+        }
+        return updated;
       }}
       onClose={() => {
         endTripLog();

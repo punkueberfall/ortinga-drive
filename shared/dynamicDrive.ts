@@ -1,4 +1,7 @@
-import { simulateChargingSession } from './physics.js';
+import { itinerary, roundTripCandidates } from './journey.js';
+import { isLikelyRestHub } from './optimizer.js';
+import { haversineDistanceM, simulateChargingSession } from './physics.js';
+import { expectedSoc, roadPoints } from './tracking.js';
 import type {
   ChargerStation,
   LiveSocReading,
@@ -12,6 +15,146 @@ export const AUTO_REPLAN_SOC_COOLDOWN_MS = 4 * 60_000;
 export const AUTO_REPLAN_SURPLUS_COOLDOWN_MS = 5 * 60_000;
 export const AUTO_REPLAN_OFF_ROUTE_COOLDOWN_MS = 90_000;
 
+/** Distance to a charging stop within which the car counts as standing there. */
+const AT_STOP_KM = 1.5;
+
+/** Battery level typed in by the driver, with the route position where it was entered. */
+export interface ManualSoc {
+  socPct: number;
+  km: number;
+}
+
+/**
+ * Position to compare a battery reading with. A car that stands at a planned stop and is closer
+ * to the departure than to the arrival level has charged, so it counts as just past the stop.
+ */
+export function comparisonKm(plan: RoutePlanResponse, km: number, socPct?: number): number {
+  const stop = plan.chargingStops.find((s) => Math.abs(s.distanceFromStartKm - km) <= AT_STOP_KM);
+  if (!stop || socPct === undefined) return km;
+  return socPct > (stop.arrivalSocPct + stop.departureSocPct) / 2
+    ? Math.max(km, stop.distanceFromStartKm + 0.01)
+    : km;
+}
+
+/**
+ * Battery level without a live reading: the plan, shifted by what the driver last typed in and
+ * reduced by the way off the route. A typed value says nothing about later charging, so after
+ * the next stop the plan counts again.
+ */
+export function estimateSoc(
+  plan: RoutePlanResponse,
+  km: number,
+  offRouteKm = 0,
+  manual?: ManualSoc,
+): number | undefined {
+  const planned = expectedSoc(plan.profile, km);
+  if (planned === undefined) return undefined;
+  let shift = 0;
+  if (manual) {
+    const from = comparisonKm(plan, manual.km, manual.socPct);
+    const charged = plan.chargingStops.some(
+      (s) => s.distanceFromStartKm > from && s.distanceFromStartKm < km,
+    );
+    if (km <= from) return clampSoc(manual.socPct);
+    if (!charged) shift = manual.socPct - (expectedSoc(plan.profile, from) ?? manual.socPct);
+  }
+  const { startSocPct, arrivalSocPct, totalDistanceKm } = plan.summary;
+  const charged = plan.chargingStops.reduce(
+    (sum, s) => sum + s.departureSocPct - s.arrivalSocPct,
+    0,
+  );
+  const socPerKm = (startSocPct + charged - arrivalSocPct) / Math.max(1, totalDistanceKm);
+  return clampSoc(planned + shift - offRouteKm * Math.max(0, socPerKm));
+}
+
+const clampSoc = (soc: number) => Math.max(0, Math.min(100, soc));
+
+export interface UpcomingCharger {
+  station: ChargerStation;
+  kmAhead: number;
+  arrivalSocPct: number;
+  planned: boolean;
+}
+
+/**
+ * Corridor chargers with their position on the final route. Their own routeKm belongs to the
+ * route before it was led through the charging stops, which can be many km shorter.
+ */
+export function chargersOnRoute(plan: RoutePlanResponse): ChargerStation[] {
+  const road = roadPoints(plan).map((p) => ({ ...p, distanceKm: p.km }));
+  if (!road.length) return plan.corridorChargers;
+  const placed = plan.corridorChargers.map((station) => {
+    let routeKm = station.routeKm;
+    let best = Infinity;
+    for (const point of road) {
+      const distance = haversineDistanceM(point, station);
+      if (distance < best) {
+        best = distance;
+        routeKm = point.km;
+      }
+    }
+    return { ...station, routeKm };
+  });
+  if (!plan.roundTrip) return placed;
+  const turn = itinerary(plan).find((v) => v.place === plan.destination);
+  return turn ? roundTripCandidates(placed, road, turn.km, []) : placed;
+}
+
+/** Chargers ahead in driving order; `socDelta` is the current deviation from the plan. */
+export function upcomingChargers(
+  plan: RoutePlanResponse,
+  chargers: ChargerStation[],
+  km: number,
+  socDelta = 0,
+  excludedIds: string[] = [],
+): UpcomingCharger[] {
+  const plannedIds = new Set(plan.chargingStops.map((s) => s.station.id));
+  const others = chargers.filter((c) => !plannedIds.has(c.id) && !excludedIds.includes(c.id));
+  const nextPlannedKm = plan.chargingStops.find(
+    (s) => s.distanceFromStartKm > km,
+  )?.distanceFromStartKm;
+  return [
+    ...plan.chargingStops.map((s) => ({
+      station: s.station,
+      at: s.distanceFromStartKm,
+      soc: s.arrivalSocPct,
+      planned: true,
+    })),
+    ...others.map((c) => ({
+      station: c,
+      at: c.routeKm,
+      soc: expectedSoc(plan.profile, c.routeKm) ?? 0,
+      planned: false,
+    })),
+  ]
+    .filter((c) => c.at > km + 1)
+    .sort((a, b) => a.at - b.at)
+    .map(({ station, at, soc, planned }) => ({
+      station,
+      planned,
+      kmAhead: at - km,
+      // Behind the next planned stop the battery follows the plan again.
+      arrivalSocPct: clampSoc(
+        soc + (nextPlannedKm === undefined || at <= nextPlannedKm ? socDelta : 0),
+      ),
+    }));
+}
+
+/** How far ahead a service area is still preferred over the very next charger. */
+const BREAK_SEARCH_KM = 40;
+
+/** Next charger for an unplanned break: a likely service area soon, otherwise the nearest one. */
+export function breakCharger(
+  ahead: UpcomingCharger[],
+  minArrivalSocPct: number,
+): UpcomingCharger | undefined {
+  const reachable = ahead.filter((c) => c.kmAhead >= 2 && c.arrivalSocPct >= minArrivalSocPct);
+  return (
+    reachable.find((c) => c.kmAhead <= BREAK_SEARCH_KM && isLikelyRestHub(c.station)) ??
+    reachable[0]
+  );
+}
+
 export interface DynamicDriveInput {
   nowMs: number;
   lastReplanMs: number;
@@ -24,6 +167,8 @@ export interface DynamicDriveInput {
   expectedSocPct?: number;
   isCharging: boolean;
   nextStop: PlannedChargingStop | null;
+  /** Stop the car has just driven past without charging, see `skippedStop`. */
+  skippedStopId?: string;
   kmToNextStop: number | null;
   nextStopFull: boolean;
   planArrivalSocPct: number;
@@ -36,18 +181,28 @@ export type DynamicReplanDecision =
   | { action: 'none' }
   | {
       action: 'auto_replan';
-      reason: 'soc_low' | 'soc_surplus' | 'off_route';
-      headline: string;
-      detail: string;
+      reason: 'soc_low' | 'soc_surplus' | 'off_route' | 'stop_skipped';
+      /** Actual minus expected battery level, where both are known. */
+      socDeltaPct?: number;
     }
   | {
       action: 'suggest_swap';
       reason: 'charger_full';
       fromStationId: string;
       toStation: ChargerStation;
-      headline: string;
-      detail: string;
     };
+
+/** A planned stop up to 20 km behind the car whose charge is missing in the live reading. */
+export function skippedStop(
+  plan: RoutePlanResponse,
+  km: number,
+  liveSocPct?: number,
+): PlannedChargingStop | undefined {
+  if (liveSocPct === undefined) return undefined;
+  const passed = plan.chargingStops.filter((s) => s.distanceFromStartKm < km - AT_STOP_KM).at(-1);
+  if (!passed || km - passed.distanceFromStartKm > 20) return undefined;
+  return liveSocPct < (passed.arrivalSocPct + passed.departureSocPct) / 2 ? passed : undefined;
+}
 
 /**
  * Computes the projected arrival SoC at the next stop (or destination) by shifting the planned
@@ -88,8 +243,6 @@ export function evaluateDynamicReplan(input: DynamicDriveInput): DynamicReplanDe
       reason: 'charger_full',
       fromStationId: input.nextStop.station.id,
       toStation: bestAlt,
-      headline: `${input.nextStop.station.name} ist voll`,
-      detail: `Empfohlene Alternative: ${bestAlt.name} (${bestAlt.maxPowerKw} kW)`,
     };
   }
 
@@ -99,14 +252,17 @@ export function evaluateDynamicReplan(input: DynamicDriveInput): DynamicReplanDe
 
   const sinceLastMs = input.lastReplanMs > 0 ? input.nowMs - input.lastReplanMs : Infinity;
 
-  // 2. Off-route auto-replan (requires known SoC or fallback to expected SoC)
+  // 2. Off-route auto-replan; without a reading the caller falls back to estimateSoc
   if (input.offRoute && sinceLastMs >= AUTO_REPLAN_OFF_ROUTE_COOLDOWN_MS) {
     return {
       action: 'auto_replan',
       reason: 'off_route',
-      headline: 'Route dynamisch angepasst',
-      detail: 'Abseits der geplanten Strecke — neue Route ab aktueller Position berechnet.',
     };
+  }
+
+  // 3. The driver passed a planned stop on purpose: plan on without sending them back
+  if (input.skippedStopId && sinceLastMs >= AUTO_REPLAN_OFF_ROUTE_COOLDOWN_MS) {
+    return { action: 'auto_replan', reason: 'stop_skipped' };
   }
 
   if (input.actualSocPct === undefined || input.expectedSocPct === undefined) {
@@ -115,7 +271,7 @@ export function evaluateDynamicReplan(input: DynamicDriveInput): DynamicReplanDe
 
   const socDelta = input.actualSocPct - input.expectedSocPct;
 
-  // 3. Battery below plan or projected reserve breach
+  // 4. Battery below plan or projected reserve breach
   const projectedNextStopSoc = input.nextStop
     ? projectArrivalSocPct(input.nextStop.arrivalSocPct, input.actualSocPct, input.expectedSocPct)
     : null;
@@ -137,12 +293,11 @@ export function evaluateDynamicReplan(input: DynamicDriveInput): DynamicReplanDe
     return {
       action: 'auto_replan',
       reason: 'soc_low',
-      headline: 'Ladestopps dynamisch angepasst',
-      detail: `Ist-Akku liegt ${Math.abs(Math.round(socDelta))} % unter Plan — aktualisiert für ${Math.round(input.actualSocPct)} %.`,
+      socDeltaPct: Math.round(socDelta),
     };
   }
 
-  // 4. Significant positive SoC surplus -> shorten or skip upcoming charging stop
+  // 5. Significant positive SoC surplus -> shorten or skip upcoming charging stop
   if (
     socDelta >= 7 &&
     input.hasPlannedStops &&
@@ -152,8 +307,7 @@ export function evaluateDynamicReplan(input: DynamicDriveInput): DynamicReplanDe
     return {
       action: 'auto_replan',
       reason: 'soc_surplus',
-      headline: 'Ladezeit dynamisch verkürzt',
-      detail: `Ist-Akku liegt +${Math.round(socDelta)} % über Plan — Stopps neu optimiert.`,
+      socDeltaPct: Math.round(socDelta),
     };
   }
 
@@ -171,7 +325,8 @@ export interface LiveChargingStatus {
   estimatedRemainingMin: number;
   readyToContinue: boolean;
   progressPct: number;
-  slowChargerWarning?: string;
+  /** The station delivers far less than it could at this battery level. */
+  slowCharger: boolean;
 }
 
 /**
@@ -246,17 +401,12 @@ export function evaluateLiveChargingSession(params: {
     ? 100
     : Math.max(0, Math.min(99, Math.round(((currentSocPct - arrivalSocPct) / span) * 100)));
 
-  let slowChargerWarning: string | undefined;
-  if (
+  const slowCharger =
     !readyToContinue &&
     livePowerKw !== null &&
-    matchedStop &&
-    matchedStop.station.maxPowerKw >= 100 &&
+    (matchedStop?.station.maxPowerKw ?? 0) >= 100 &&
     currentSocPct < 65 &&
-    livePowerKw < 48
-  ) {
-    slowChargerWarning = `Säule lädt aktuell nur mit ${livePowerKw} kW (erwartet > 60 kW) — kalter Akku oder gedrosselte Säule.`;
-  }
+    livePowerKw < 48;
 
   return {
     stationName: matchedStop?.station.name ?? 'Aktiver Ladestopp',
@@ -269,6 +419,6 @@ export function evaluateLiveChargingSession(params: {
     estimatedRemainingMin,
     readyToContinue,
     progressPct,
-    slowChargerWarning,
+    slowCharger,
   };
 }

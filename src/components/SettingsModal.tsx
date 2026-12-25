@@ -13,8 +13,10 @@ import {
   Zap,
 } from 'lucide-react';
 import { useState } from 'react';
-import { useI18n } from '../lib/i18n';
+import { localized, useI18n } from '../lib/i18n';
+import { serverText } from '../lib/serverTexts';
 import { CHARGING_NETWORKS } from '../../shared/networks';
+import { PRICES_AS_OF } from '../../shared/pricing';
 import type {
   ChargingCard,
   LiveSocConfig,
@@ -104,7 +106,10 @@ export function SettingsModal({
     } catch (e) {
       setKeyResult({
         ok: false,
-        message: e instanceof Error ? e.message : 'Server nicht erreichbar.',
+        message:
+          e instanceof Error
+            ? e.message
+            : localized('Server nicht erreichbar.', 'Server unreachable.'),
       });
     } finally {
       setTestingKey(false);
@@ -128,7 +133,10 @@ export function SettingsModal({
     } catch (e) {
       setEcResult({
         ok: false,
-        message: e instanceof Error ? e.message : 'Server nicht erreichbar.',
+        message:
+          e instanceof Error
+            ? e.message
+            : localized('Server nicht erreichbar.', 'Server unreachable.'),
       });
     } finally {
       setTestingEc(false);
@@ -148,19 +156,28 @@ export function SettingsModal({
       type SocResponse = { ok: boolean; reading?: LiveSocReading; error?: string };
       const data = await readJson<SocResponse>(res).catch((e: unknown): SocResponse => ({
         ok: false,
-        error: e instanceof Error ? e.message : 'Live-SoC Abruf fehlgeschlagen.',
+        error:
+          e instanceof Error
+            ? e.message
+            : localized('Live-SoC Abruf fehlgeschlagen.', 'Could not fetch the live charge.'),
       }));
       if (data.ok && data.reading) {
         setSocResult({
           ok: true,
-          message: `Verbunden! Aktueller SoC: ${data.reading.socPct}% (${data.reading.source})`,
+          message: localized(
+            `Verbunden! Aktueller SoC: ${data.reading.socPct}% (${data.reading.source})`,
+            `Connected. Current charge: ${data.reading.socPct}% (${data.reading.source})`,
+          ),
         });
         onApplyLiveSoc(data.reading);
       } else {
-        setSocResult({ ok: false, message: data.error || 'Kein Wert empfangen.' });
+        setSocResult({
+          ok: false,
+          message: data.error || localized('Kein Wert empfangen.', 'No value received.'),
+        });
       }
     } catch {
-      setSocResult({ ok: false, message: 'Abruf fehlgeschlagen.' });
+      setSocResult({ ok: false, message: localized('Abruf fehlgeschlagen.', 'Request failed.') });
     } finally {
       setTestingSoc(false);
     }
@@ -188,13 +205,16 @@ export function SettingsModal({
   const addCustomCard = () => {
     const custom: ChargingCard = {
       id: `custom-${Date.now()}`,
-      name: 'Meine Ladekarte',
+      name: localized('Meine Ladekarte', 'My charging card'),
       enabled: true,
       color: '#6ed684',
       partnerNetworkIds: [],
       billingMode: 'kwh',
       ownRateEur: 0.52,
-      notes: 'Gilt überall (eigenes Tarif-Profil)',
+      notes: localized(
+        'Gilt überall (eigenes Tarif-Profil)',
+        'Applies everywhere (own tariff profile)',
+      ),
     };
     onUpdateOptions({
       ...options,
@@ -407,7 +427,7 @@ export function SettingsModal({
                     ) : (
                       <XCircle className="h-4 w-4 shrink-0" />
                     )}
-                    <span>{keyResult.message}</span>
+                    <span>{serverText(keyResult.message)}</span>
                   </div>
                 )}
 
@@ -510,7 +530,7 @@ export function SettingsModal({
                     ) : (
                       <XCircle className="h-4 w-4 shrink-0" />
                     )}
-                    <span>{ecResult.message}</span>
+                    <span>{serverText(ecResult.message)}</span>
                   </div>
                 )}
 
@@ -622,6 +642,12 @@ export function SettingsModal({
                         'Enabled cards are automatically compared at every stop (kWh & per-minute tariffs using actual vehicle charge duration).',
                       )}
                     </p>
+                    <p className="text-slate-500">
+                      {t(
+                        `Zuletzt geprüft: IONITY ${PRICES_AS_OF}. Andere Tarife bitte selbst abgleichen.`,
+                        `Last checked: IONITY ${PRICES_AS_OF}. Please verify the other tariffs yourself.`,
+                      )}
+                    </p>
                   </div>
                   <button
                     type="button"
@@ -726,7 +752,9 @@ export function SettingsModal({
                         </label>
                       </div>
 
-                      {card.notes && <div className="text-[11px] text-slate-400">{card.notes}</div>}
+                      {card.notes && (
+                        <div className="text-[11px] text-slate-400">{serverText(card.notes)}</div>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -979,7 +1007,7 @@ Content-Type: application/json
                   ) : (
                     <XCircle className="h-4 w-4 shrink-0" />
                   )}
-                  <span>{socResult.message}</span>
+                  <span>{serverText(socResult.message)}</span>
                 </div>
               )}
             </div>

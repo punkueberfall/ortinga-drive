@@ -7,8 +7,6 @@ import type {
 } from '../../shared/types.js';
 import { mergeOcmStations, searchOcmAlongRoute } from './ocm.js';
 import type { RawRoutePoint } from './routing.js';
-import type { TelemetryKVLike } from './liveSoc.js';
-import { getCachedJson, setCachedJson } from './kvCache.js';
 import { providerFetch } from '../lib/http.js';
 import { errorName, logEvent } from '../lib/log.js';
 import { projectOntoRoute } from './routeGeometry.js';
@@ -191,7 +189,7 @@ export async function enrichStopsWithTomTomAvailability(
 /**
  * Queries TomTom Nearby Search (`nearbySearch/.json?categorySet=7309&minPowerKW=50`)
  * along evenly spaced anchor points across the route corridor.
- * Uses quantized geographic cell caching (memory + optional KV) so route drags and
+ * Uses quantized geographic cell caching (in memory) so route drags and
  * alternatives reuse 70–85% of corridor cells without hitting TomTom again, and paces
  * uncached calls in 2-wide batches (~460 ms apart, <= 4.3 QPS) to stay safely under
  * TomTom's 5 QPS free-tier ceiling.
@@ -199,7 +197,6 @@ export async function enrichStopsWithTomTomAvailability(
 async function searchTomTomAlongRoute(
   routePoints: RawRoutePoint[],
   apiKey: string,
-  kv?: TelemetryKVLike,
 ): Promise<{ stations: ChargerStation[]; debugError?: string; partialFailure: boolean }> {
   if (routePoints.length < 2) return { stations: [], partialFailure: false };
 
@@ -209,10 +206,7 @@ async function searchTomTomAlongRoute(
   const radiusM = Math.min(50000, Math.max(30000, Math.round((totalKm / anchorCount) * 750)));
   const quantizedRadiusM = Math.min(50000, Math.ceil(radiusM / 5000) * 5000);
 
-  const uniqueCells = new Map<
-    string,
-    { lat: number; lng: number; kvKey: string; memKey: string }
-  >();
+  const uniqueCells = new Map<string, { lat: number; lng: number; memKey: string }>();
 
   for (let i = 0; i < anchorCount; i++) {
     const targetKm = anchorCount === 1 ? totalKm / 2 : (i + 0.5) * (totalKm / anchorCount);
@@ -233,7 +227,6 @@ async function searchTomTomAlongRoute(
       uniqueCells.set(cellId, {
         lat: qLat,
         lng: qLng,
-        kvKey: `ttcell:v1:${cellId}`,
         memKey: `${apiKey.slice(0, 6)}:${cellId}`,
       });
     }
@@ -296,21 +289,13 @@ async function searchTomTomAlongRoute(
     }
   };
 
-  // 1. Resolve cached cells first (in-memory, then optional KV)
-  const uncachedCells: Array<{ lat: number; lng: number; kvKey: string; memKey: string }> = [];
+  // 1. Resolve cached cells first
+  const uncachedCells: Array<{ lat: number; lng: number; memKey: string }> = [];
   for (const cell of uniqueCells.values()) {
     const memHit = getMemoryCell(cell.memKey);
     if (memHit) {
       ingestResults(memHit);
       continue;
-    }
-    if (kv) {
-      const kvHit = await getCachedJson<TomTomSearchResult[]>(cell.kvKey, kv);
-      if (kvHit) {
-        setMemoryCell(cell.memKey, kvHit);
-        ingestResults(kvHit);
-        continue;
-      }
     }
     uncachedCells.push(cell);
   }
@@ -343,9 +328,6 @@ async function searchTomTomAlongRoute(
           const data = (await res.json()) as { results?: TomTomSearchResult[] };
           const results = data.results ?? [];
           setMemoryCell(cell.memKey, results);
-          if (kv) {
-            await setCachedJson(cell.kvKey, results, 1800, kv);
-          }
           ingestResults(results);
         } catch (err) {
           failedAnchors += 1;
@@ -539,7 +521,6 @@ export async function findCorridorChargers(
   _minPowerKw: number,
   tomtomApiKey?: string,
   ocmApiKey?: string,
-  kv?: TelemetryKVLike,
 ): Promise<{
   chargers: ChargerStation[];
   provider: 'tomtom' | 'overpass' | 'ocm' | 'mixed' | 'none';
@@ -551,9 +532,7 @@ export async function findCorridorChargers(
     ? searchOcmAlongRoute(routePoints, ocmApiKey)
     : Promise.resolve({ stations: [] as ChargerStation[], warning: undefined });
 
-  const tomtom = tomtomApiKey
-    ? await searchTomTomAlongRoute(routePoints, tomtomApiKey, kv)
-    : undefined;
+  const tomtom = tomtomApiKey ? await searchTomTomAlongRoute(routePoints, tomtomApiKey) : undefined;
   if (tomtom?.stations.length && !tomtom.partialFailure) {
     const ocm = await ocmPromise;
     return {

@@ -22,6 +22,7 @@ import {
   saveStationNotes,
   saveVehicles,
 } from '../lib/storage';
+import { localized } from '../lib/i18n';
 import { useFields } from '../state/planner';
 import type { usePlanning } from './planning';
 
@@ -29,7 +30,8 @@ export function useTripActions({
   plan,
   stale,
   activeVehicle,
-}: Pick<ReturnType<typeof usePlanning>, 'plan' | 'stale' | 'activeVehicle'>) {
+  tripOptions,
+}: Pick<ReturnType<typeof usePlanning>, 'plan' | 'stale' | 'activeVehicle' | 'tripOptions'>) {
   const {
     vehicles,
     setVehicles,
@@ -112,7 +114,7 @@ export function useTripActions({
     } else {
       const entry: SavedRoutePlan = {
         id: `plan-${Date.now()}`,
-        name: `${plan.origin.label.split(',')[0]} → ${plan.destination.label.split(',')[0]}${plan.roundTrip ? ' (Hin & Zurück)' : ''}`,
+        name: `${plan.origin.label.split(',')[0]} → ${plan.destination.label.split(',')[0]}${plan.roundTrip ? localized(' (Hin & Zurück)', ' (round trip)') : ''}`,
         origin: plan.origin,
         destination: plan.destination,
         waypoints: plan.waypoints ?? [],
@@ -184,12 +186,21 @@ export function useTripActions({
 
   const handleSendActiveRouteToCar = async (): Promise<CarHandoffResult> => {
     if (!plan) {
-      return { status: 'error', error: 'Keine aktive Route vorhanden.' };
+      return {
+        status: 'error',
+        error: localized('Keine aktive Route vorhanden.', 'No active route.'),
+      };
     }
     if (stale) {
-      return { status: 'error', error: 'Route ist veraltet — bitte zuerst neu berechnen.' };
+      return {
+        status: 'error',
+        error: localized(
+          'Route ist veraltet — bitte zuerst neu berechnen.',
+          'Route is outdated — please recalculate first.',
+        ),
+      };
     }
-    return sendActiveRouteApi(buildActiveCarRoute(plan, options));
+    return sendActiveRouteApi(buildActiveCarRoute(plan, tripOptions));
   };
 
   return {

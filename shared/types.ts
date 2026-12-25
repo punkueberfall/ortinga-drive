@@ -178,6 +178,20 @@ export interface MealBreakOption {
   durationMin: number; // e.g. 35 min
 }
 
+/** A charging stop as sent to the car; `km` counts from the start of the sent route. */
+export interface CarChargingStop {
+  id: string;
+  name: string;
+  powerKw: number;
+  km: number;
+  lat: number;
+  lng: number;
+  arrivalSocPct: number;
+  departureSocPct: number;
+  chargeMin: number;
+  preconditionAtKm: number | null;
+}
+
 export interface ActiveCarRoute {
   originLabel: string;
   destinationLabel: string;
@@ -199,7 +213,14 @@ export interface ActiveCarRoute {
   nextChargerLng?: number | null;
   preconditionAtKm: number | null;
   currentRoad: string;
+  /** Two points at the same km mark a charging stop: arrival first, then departure. */
   expectedSocProfile?: Array<{ km: number; socPct: number }>;
+  /** Places still to visit in driving order, including the turning point of a round trip. */
+  waypoints?: Array<LatLng & { label: string; km: number }>;
+  /** All charging stops; the nextCharger* fields repeat the first one for older app versions. */
+  chargingStops?: CarChargingStop[];
+  /** Thinned route line as [lat, lng, km], so the car can tell how far it has driven. */
+  path?: Array<[number, number, number]>;
   sentAt: string;
 }
 
@@ -241,6 +262,7 @@ export interface RouteAvoidOptions {
   borders: boolean;
 }
 
+/** Shown as one switch: any flag prefers likely service areas. The rest is kept for old profiles. */
 export interface ChargerAmenityPrefs {
   restroom: boolean;
   trailerFriendly: boolean;
@@ -304,6 +326,8 @@ export interface TripOptions {
   routeOptimizationGoal?: RouteOptimizationGoal;
   mealBreak?: MealBreakOption;
   liveBatteryTempC?: number;
+  /** Key of the trip end where the car can charge (see effectiveOptions in tripOptions.ts). */
+  chargeAtDestination?: string;
   avoid: RouteAvoidOptions;
   useLiveTraffic: boolean;
   allowSpeedAdjustment: boolean;
@@ -330,7 +354,8 @@ export interface TripOptions {
 }
 
 /** Fields that belong to one trip rather than to the user's standing preferences. */
-export type TripDraftField = 'startSocPct' | 'departureTimeIso' | 'roundTrip' | 'liveBatteryTempC';
+export type TripDraftField =
+  'startSocPct' | 'departureTimeIso' | 'roundTrip' | 'liveBatteryTempC' | 'chargeAtDestination';
 export type TripPreferences = Omit<TripOptions, TripDraftField> &
   Partial<Pick<TripOptions, TripDraftField>>;
 
@@ -356,6 +381,8 @@ export interface ChargerAvailability {
   outOfService: number;
   unknown: number;
   updatedAt?: string;
+  /** Open data source that has to be credited next to the numbers. */
+  source?: string;
 }
 
 export interface ChargerStation {

@@ -1,20 +1,23 @@
 import { useId } from 'react';
+import { useI18n } from '../lib/i18n';
 
 interface SwitchProps {
   checked: boolean;
   onChange: (checked: boolean) => void;
   ariaLabel?: string;
+  disabled?: boolean;
 }
 
-export function Switch({ checked, onChange, ariaLabel }: SwitchProps) {
+export function Switch({ checked, onChange, ariaLabel, disabled }: SwitchProps) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={checked}
       aria-label={ariaLabel}
+      disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
+      className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors cursor-pointer disabled:cursor-default disabled:opacity-40 ${
         checked ? 'border-emerald-400/50 bg-emerald-400' : 'border-white/10 bg-card-hover'
       }`}
     >
@@ -113,6 +116,7 @@ export function Id3CarIllustration({
   bikeRackMounted = false,
   className = 'w-40 h-20',
 }: Id3CarIllustrationProps) {
+  const { t } = useI18n();
   const uid = useId().replace(/:/g, '');
   const id = (name: string) => `${uid}-${name}`;
   const body =
@@ -149,7 +153,7 @@ export function Id3CarIllustration({
       xmlns="http://www.w3.org/2000/svg"
       className={className}
       role="img"
-      aria-label="Fahrzeug-Seitenansicht"
+      aria-label={t('Fahrzeug-Seitenansicht', 'Vehicle side view')}
     >
       <defs>
         <linearGradient

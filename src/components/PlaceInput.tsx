@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { PlaceSuggestion } from '../../shared/types';
 
 import { cleanPlaceLabel, type SelectedPlace, type LocalPlaceOption } from '../lib/places';
-import { apiFetch, LOGIN_PATH, readJson, SESSION_EXPIRED_MESSAGE } from '../lib/apiClient';
+import { apiFetch, isSessionExpiredMessage, LOGIN_PATH, readJson } from '../lib/apiClient';
 import { getLanguage, useI18n } from '../lib/i18n';
 export type { SelectedPlace, LocalPlaceOption } from '../lib/places';
 interface PlaceInputProps {
@@ -304,7 +304,7 @@ export function PlaceInput({
       {searchError && query.trim().length > 0 && !loading && (
         <p role="alert" className="mt-1 px-1 text-[11px] text-red-400">
           {t('Ortssuche fehlgeschlagen:', 'Search failed:')} {searchError}
-          {searchError === SESSION_EXPIRED_MESSAGE && (
+          {isSessionExpiredMessage(searchError) && (
             <a href={LOGIN_PATH} className="ml-1 font-bold underline">
               {t('Neu anmelden', 'Sign in again')}
             </a>

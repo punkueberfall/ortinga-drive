@@ -1,6 +1,6 @@
 import { itinerary } from '../../shared/journey';
 import type { RoutePlanResponse } from '../../shared/types';
-import { getLanguage } from './i18n';
+import { getLanguage, localized } from './i18n';
 
 function buildSortedIntermediateCoords(plan: RoutePlanResponse): string[] {
   return itinerary(plan).map(({ place }) => place.lat.toFixed(6) + ',' + place.lng.toFixed(6));
@@ -121,10 +121,12 @@ export function buildGpx(plan: RoutePlanResponse): string {
   const waypointsXml = itinerary(plan)
     .map(({ place, stopIndex, km }) => {
       const stop = plan.chargingStops[stopIndex];
-      const name = stop ? 'Ladestopp ' + (stopIndex + 1) + ': ' + place.label : place.label;
+      const name = stop
+        ? localized('Ladestopp ', 'Charging stop ') + (stopIndex + 1) + ': ' + place.label
+        : place.label;
       const description = stop
         ? `${stop.station.operator} (${stop.station.maxPowerKw} kW) • ${Math.round(stop.arrivalSocPct)}% → ${Math.round(stop.departureSocPct)}% (~${Math.round(stop.chargeTimeMin)} min)`
-        : 'Zwischenziel bei km ' + km.toFixed(1);
+        : localized('Zwischenziel bei km ', 'Waypoint at km ') + km.toFixed(1);
       return `  <wpt lat="${place.lat.toFixed(6)}" lon="${place.lng.toFixed(6)}">
     <name>${escapeXml(name)}</name>
     <desc>${escapeXml(description)}</desc>

@@ -8,6 +8,9 @@ import type {
 } from './types.js';
 import { DC_CHARGING_LOSS_FACTOR } from './physicsConstants.js';
 
+/** Month the IONITY prices were last checked, shown next to the cards. */
+export const PRICES_AS_OF = '2026-12';
+
 export const DEFAULT_CHARGING_CARDS: ChargingCard[] = [
   {
     id: 'oeamtc-epower',
@@ -37,15 +40,29 @@ export const DEFAULT_CHARGING_CARDS: ChargingCard[] = [
     notes: 'SMATRICS & EnBW HPC Netz in AT/DE (Standzeit ab 60 Min beachten)',
   },
   {
+    // The id predates the split into two cards; saved wallets refer to it.
     id: 'ionity-passport',
-    name: 'IONITY (Direct / Passport)',
+    name: 'IONITY Direct (ohne Abo)',
     enabled: true,
     color: '#7c3aed',
     partnerNetworkIds: ['ionity'],
     billingMode: 'kwh',
+    ownRateEur: 0.69,
+    idleFeeAfterMin: 60,
+    idleFeePerMinEur: 0.1,
+    notes: 'Ohne Abo: AT ab 0,69 €, DE ab 0,72 €/kWh (Blockiergebühr ab 60 Min)',
+  },
+  {
+    id: 'ionity-motion',
+    name: 'IONITY Motion (Abo)',
+    enabled: false,
+    color: '#7c3aed',
+    partnerNetworkIds: ['ionity'],
+    billingMode: 'kwh',
     ownRateEur: 0.49,
-    notes:
-      'Mit Passport Motion (~5,99 €/Monat) oder Standard 0,69 € anpassbar — keine Blockiergebühr',
+    idleFeeAfterMin: 60,
+    idleFeePerMinEur: 0.1,
+    notes: 'Nur mit Abo (5,99 €/Monat): AT ab 0,49 €, DE ab 0,51 €/kWh',
   },
   {
     id: 'wien-energie-time',
@@ -212,7 +229,7 @@ export function evaluateStopPricing(params: {
 
 /**
  * Holiday / Roadtrip Subscription Break-Even Calculator ("Lohnt sich ein 1-Monats-Abo?").
- * Checks if monthly-cancellable DACH/EU subscriptions (IONITY Passport Power/Motion,
+ * Checks if monthly-cancellable DACH/EU subscriptions (IONITY Power/Motion,
  * EnBW L, Tesla Membership) save real money on this trip (including round-trip).
  */
 export function evaluateSubscriptionSavings(stops: PlannedChargingStop[]): SubscriptionAdvice[] {
@@ -220,13 +237,13 @@ export function evaluateSubscriptionSavings(stops: PlannedChargingStop[]): Subsc
 
   const plans = [
     {
-      name: 'IONITY Passport Power',
+      name: 'IONITY Power',
       networkIds: ['ionity'],
       monthlyFeeEur: 11.99,
       rateEurPerKwh: 0.39,
     },
     {
-      name: 'IONITY Passport Motion',
+      name: 'IONITY Motion',
       networkIds: ['ionity'],
       monthlyFeeEur: 5.99,
       rateEurPerKwh: 0.49,

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { RoutePlanRequest, RoutePlanResponse } from '../../shared/types';
 import { LatestRequest } from './planning';
 import { apiFetch, readJson } from './apiClient';
+import { localized } from './i18n';
+import { serverText } from './serverTexts';
 import type { TripSession } from './tripSession';
 
 export function useRoutePlanner(restored: TripSession | null = null) {
@@ -33,14 +35,14 @@ export function useRoutePlanner(restored: TripSession | null = null) {
       });
       const data = await readJson<RoutePlanResponse & { error?: string }>(response);
       if (signal.aborted) return;
-      if (data.error) throw new Error(data.error);
+      if (data.error) throw new Error(serverText(data.error));
       if (
         !data.summary ||
         !Array.isArray(data.geometry) ||
         !Array.isArray(data.profile) ||
         !Array.isArray(data.chargingStops)
       )
-        throw new Error('Unvollständige Routendaten.');
+        throw new Error(localized('Unvollständige Routendaten.', 'Incomplete route data.'));
       setPlan(data);
       setPlannedInputs(inputs);
       setAdjustment(payload.vehicle.consumptionAdjustmentPct);
@@ -49,10 +51,10 @@ export function useRoutePlanner(restored: TripSession | null = null) {
       if (signal.aborted) return;
       setError(
         timeout.aborted
-          ? 'Zeitüberschreitung bei der Routenplanung.'
+          ? localized('Zeitüberschreitung bei der Routenplanung.', 'Route planning timed out.')
           : e instanceof Error
             ? e.message
-            : 'Routenberechnung fehlgeschlagen.',
+            : localized('Routenberechnung fehlgeschlagen.', 'Route calculation failed.'),
       );
       return null;
     } finally {

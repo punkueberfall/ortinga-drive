@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useI18n } from '../lib/i18n';
+import { serverText } from '../lib/serverTexts';
 
 const pad = { top: 14, right: 42, bottom: 24, left: 36 };
 import type { RouteProfilePoint } from '../../shared/types';
@@ -11,6 +12,7 @@ interface ElevationSocChartProps {
 
 export function ElevationSocChart({ profile, minChargerSoc }: ElevationSocChartProps) {
   const { t } = useI18n();
+  const stopLabel = t('Ladestopp', 'Charging stop');
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
   const width = 680;
@@ -54,7 +56,7 @@ export function ElevationSocChart({ profile, minChargerSoc }: ElevationSocChartP
             km: p.distanceKm,
             arrival: p.socPct,
             departure: p.socPct,
-            name: p.stopName || 'Ladestopp',
+            name: serverText(p.stopName ?? '') || stopLabel,
           });
         }
         return acc;
@@ -71,7 +73,7 @@ export function ElevationSocChart({ profile, minChargerSoc }: ElevationSocChartP
       socPath,
       stopMarkers,
     };
-  }, [profile, innerW, innerH]);
+  }, [profile, innerW, innerH, stopLabel]);
 
   if (!stats || profile.length < 2) return null;
 

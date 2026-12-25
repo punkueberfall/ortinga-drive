@@ -17,6 +17,8 @@ export interface RawRouteResult {
   travelTimeMin: number;
   trafficDelayMin: number;
   warnings: string[];
+  /** The routing server could not honour "avoid tolls", so toll hints are still needed. */
+  tollsNotAvoided?: boolean;
 }
 
 const FETCH_TIMEOUT_MS = 14000;
@@ -61,6 +63,21 @@ function resampleRoutePoints(dense: RawRoutePoint[], targetStepKm: number): RawR
   }
 
   return out;
+}
+
+/**
+ * Scales the point speeds so that driving the sampled points takes exactly `durationSec`.
+ * The incoming speeds only say which parts are faster; the provider knows the total.
+ * shortcut: ferry time slows every land section alike, split it off if long ferries matter.
+ */
+function matchDuration(points: RawRoutePoint[], durationSec: number): RawRoutePoint[] {
+  let sec = 0;
+  for (let i = 1; i < points.length; i++) {
+    sec += ((points[i].distanceKm - points[i - 1].distanceKm) / points[i].speedKmh) * 3600;
+  }
+  if (!(durationSec > 0 && sec > 0)) return points;
+  const factor = sec / durationSec;
+  return points.map((p) => ({ ...p, speedKmh: p.speedKmh * factor }));
 }
 
 async function fetchTomTomRoutes(
@@ -150,11 +167,6 @@ async function fetchTomTomRoutes(
       }
     }
 
-    const avgRouteSpeedKmh =
-      route.summary.travelTimeInSeconds > 0
-        ? route.summary.lengthInMeters / 1000 / (route.summary.travelTimeInSeconds / 3600)
-        : 85;
-
     const geometry: Array<[number, number]> = [];
     const dense: RawRoutePoint[] = [];
     let cumKm = 0;
@@ -165,10 +177,8 @@ async function fetchTomTomRoutes(
         cumKm += haversineDistanceM(allPts[i - 1], p) / 1000;
       }
       geometry.push([p.lng, p.lat]);
-      const isMotorway = motorwaySet.has(i);
-      const speedKmh = isMotorway
-        ? Math.max(100, Math.min(130, avgRouteSpeedKmh * 1.15))
-        : Math.max(42, Math.min(90, avgRouteSpeedKmh * 0.82));
+      // Relative speeds only, matchDuration turns them into real ones.
+      const speedKmh = motorwaySet.has(i) ? 115 : 75;
 
       dense.push({
         lat: p.lat,
@@ -179,7 +189,11 @@ async function fetchTomTomRoutes(
     }
 
     const thinGeometry = thinPolyline(geometry, 1200);
-    const sampledPoints = resampleRoutePoints(dense, Math.max(2.5, cumKm / 78));
+    // TomTom's travel time already contains the traffic delay, which is added separately later.
+    const sampledPoints = matchDuration(
+      resampleRoutePoints(dense, Math.max(2.5, cumKm / 78)),
+      route.summary.travelTimeInSeconds - (route.summary.trafficDelayInSeconds ?? 0),
+    );
 
     return {
       provider: 'tomtom' as const,
@@ -204,13 +218,31 @@ async function fetchOsrmRoutes(
   if (avoid?.tolls) excludes.push('toll');
   if (avoid?.highways || scenic) excludes.push('motorway');
   if (avoid?.ferriesAndCarTrains) excludes.push('ferry');
-  const excludeParam = excludes.length > 0 ? `&exclude=${excludes.join(',')}` : '';
   const altParam = includeAlternatives && points.length === 2 ? '&alternatives=true' : '';
-  const url = `https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson&annotations=distance,duration,speed${excludeParam}${altParam}`;
+  const request = (exclude: string[]) => {
+    const excludeParam = exclude.length > 0 ? `&exclude=${exclude.join(',')}` : '';
+    return fetchWithTimeout(
+      `https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson&annotations=distance,duration,speed${excludeParam}${altParam}`,
+      { headers: { 'User-Agent': 'OrtingaDrive/1.0' } },
+    );
+  };
 
-  const res = await fetchWithTimeout(url, {
-    headers: { 'User-Agent': 'OrtingaDrive/1.0' },
-  });
+  let res = await request(excludes);
+  const excludeWarnings: string[] = [];
+  // The public OSRM server answers any `exclude` with HTTP 400; other servers may support it.
+  const dropped = res.status === 400 && excludes.length > 0;
+  if (dropped) {
+    res = await request([]);
+    const wishes = [
+      avoid?.tolls && 'Mautstraßen meiden',
+      avoid?.highways && 'Autobahnen meiden',
+      avoid?.ferriesAndCarTrains && 'Fähren meiden',
+      scenic && 'Scenic-Route',
+    ].filter(Boolean);
+    excludeWarnings.push(
+      `Der Routingdienst OSRM kann folgende Vorgaben nicht umsetzen: ${wishes.join(', ')}. Die Route wurde ohne sie berechnet.`,
+    );
+  }
   if (!res.ok) {
     throw new Error(`OSRM Routing HTTP ${res.status}`);
   }
@@ -270,7 +302,10 @@ async function fetchOsrmRoutes(
     }
 
     const thinGeometry = thinPolyline(coordsList, 1200);
-    const sampledPoints = resampleRoutePoints(dense, Math.max(2.5, cumKm / 78));
+    const sampledPoints = matchDuration(
+      resampleRoutePoints(dense, Math.max(2.5, cumKm / 78)),
+      route.duration,
+    );
 
     return {
       provider: 'osrm' as const,
@@ -279,7 +314,8 @@ async function fetchOsrmRoutes(
       totalDistanceKm: route.distance / 1000,
       travelTimeMin: route.duration / 60,
       trafficDelayMin: 0,
-      warnings: [],
+      warnings: [...excludeWarnings],
+      tollsNotAvoided: dropped && avoid?.tolls,
     };
   });
 }

@@ -1,17 +1,22 @@
 package com.ortinga.sbrp.route
 
 import com.ortinga.sbrp.model.AppPreferences
+import com.ortinga.sbrp.model.ChargingStop
 import com.ortinga.sbrp.model.EvRouteSummary
+import com.ortinga.sbrp.model.PathPoint
+import com.ortinga.sbrp.model.Waypoint
 import com.ortinga.sbrp.net.Http
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
 import org.json.JSONObject
 
 data class LiveTelemetrySnapshot(
     val socPct: Int,
+    val updatedAtMs: Long,
     val isCharging: Boolean = false,
     val chargingPowerKw: Double? = null,
     val batteryTempC: Double? = null,
@@ -47,6 +52,10 @@ class SbrpApiClient(private val prefs: AppPreferences) {
                 val json = JSONObject(res.body?.string() ?: return@use null)
                 val reading = json.optJSONObject("reading") ?: return@use null
                 val soc = reading.optInt("socPct", -1).takeIf { it in 0..100 } ?: return@use null
+                val updatedAtMs = CarDynamicPlanner.freshReadingTimeMs(
+                    reading.optString("updatedAt"),
+                    System.currentTimeMillis(),
+                ) ?: return@use null
                 val charging = reading.optBoolean("isCharging", false)
                 val power = if (reading.has("chargingPowerKw") && !reading.isNull("chargingPowerKw")) {
                     reading.optDouble("chargingPowerKw").takeIf { it.isFinite() }
@@ -60,6 +69,7 @@ class SbrpApiClient(private val prefs: AppPreferences) {
                 }
                 LiveTelemetrySnapshot(
                     socPct = soc,
+                    updatedAtMs = updatedAtMs,
                     isCharging = charging,
                     chargingPowerKw = power,
                     batteryTempC = temp,
@@ -69,54 +79,6 @@ class SbrpApiClient(private val prefs: AppPreferences) {
     }
 
     suspend fun fetchLatestLiveSoc(): Int? = fetchLatestTelemetry()?.socPct
-
-    private fun parseActiveRouteJson(r: JSONObject): EvRouteSummary? {
-        val origin = r.optString("originLabel").takeIf { it.isNotBlank() } ?: return null
-        val dest = r.optString("destinationLabel").takeIf { it.isNotBlank() } ?: return null
-        val totalKm = r.optDouble("totalDistanceKm", 0.0)
-        if (totalKm <= 0.0) return null
-
-        val profileList = mutableListOf<Pair<Double, Int>>()
-        val arr = r.optJSONArray("expectedSocProfile")
-        if (arr != null) {
-            for (i in 0 until arr.length()) {
-                val pt = arr.optJSONObject(i) ?: continue
-                val km = pt.optDouble("km", Double.NaN)
-                val soc = pt.optInt("socPct", -1)
-                if (km.isFinite() && soc in 0..100) {
-                    profileList.add(km to soc)
-                }
-            }
-        }
-
-        return EvRouteSummary(
-            originLabel = origin,
-            destinationLabel = dest,
-            totalDistanceKm = totalKm,
-            remainingDistanceKm = totalKm,
-            etaMinutes = r.optInt("etaMinutes", 60),
-            currentSocPct = r.optInt("startSocPct", 80),
-            arrivalSocPct = r.optInt("arrivalSocPct", 20),
-            nextChargerName = if (r.isNull("nextChargerName")) null else r.optString("nextChargerName").takeIf { it.isNotBlank() },
-            nextChargerPowerKw = if (r.isNull("nextChargerPowerKw")) null else r.optInt("nextChargerPowerKw"),
-            nextChargerDistanceKm = if (r.isNull("nextChargerDistanceKm")) null else r.optDouble("nextChargerDistanceKm"),
-            nextChargerArrivalSocPct = if (r.isNull("nextChargerArrivalSocPct")) null else r.optInt("nextChargerArrivalSocPct"),
-            nextChargerDepartureSocPct = if (r.has("nextChargerDepartureSocPct") && !r.isNull("nextChargerDepartureSocPct")) {
-                r.optInt("nextChargerDepartureSocPct")
-            } else {
-                null
-            },
-            nextChargerChargeMin = if (r.isNull("nextChargerChargeMin")) null else r.optInt("nextChargerChargeMin"),
-            nextChargerLat = if (r.has("nextChargerLat") && !r.isNull("nextChargerLat")) r.optDouble("nextChargerLat") else null,
-            nextChargerLng = if (r.has("nextChargerLng") && !r.isNull("nextChargerLng")) r.optDouble("nextChargerLng") else null,
-            destinationLat = if (r.has("destinationLat") && !r.isNull("destinationLat")) r.optDouble("destinationLat") else null,
-            destinationLng = if (r.has("destinationLng") && !r.isNull("destinationLng")) r.optDouble("destinationLng") else null,
-            minChargerArrivalSocPct = r.optInt("minChargerArrivalSocPct", 12),
-            minDestinationSocPct = r.optInt("minDestinationSocPct", 15),
-            expectedSocProfile = profileList,
-            currentRoad = r.optString("currentRoad", "Richtung $dest"),
-        )
-    }
 
     /**
      * Fetches the active EV route pushed from the web planner ("An mein Auto senden")
@@ -151,6 +113,7 @@ class SbrpApiClient(private val prefs: AppPreferences) {
         destinationLat: Double? = null,
         destinationLng: Double? = null,
         destinationLabel: String? = null,
+        drivenKm: Double? = null,
     ): EvRouteSummary? = withContext(Dispatchers.IO) {
         val base = validatedBackendUrl() ?: return@withContext null
         runCatching {
@@ -164,6 +127,7 @@ class SbrpApiClient(private val prefs: AppPreferences) {
                     put("destinationLng", destinationLng)
                 }
                 if (!destinationLabel.isNullOrBlank()) put("destinationLabel", destinationLabel)
+                if (drivenKm != null) put("drivenKm", drivenKm)
             }
             val req = Request.Builder()
                 .url("$base/api/active-route/replan")
@@ -210,4 +174,97 @@ class SbrpApiClient(private val prefs: AppPreferences) {
                 http.newCall(req).execute().use { it.isSuccessful }
             }.getOrDefault(false)
         }
+}
+
+internal fun parseActiveRouteJson(r: JSONObject): EvRouteSummary? {
+    val origin = r.optString("originLabel").takeIf { it.isNotBlank() } ?: return null
+    val dest = r.optString("destinationLabel").takeIf { it.isNotBlank() } ?: return null
+    val totalKm = r.optDouble("totalDistanceKm", 0.0)
+    if (totalKm <= 0.0) return null
+
+    val profileList = mutableListOf<Pair<Double, Int>>()
+    val arr = r.optJSONArray("expectedSocProfile")
+    if (arr != null) {
+        for (i in 0 until arr.length()) {
+            val pt = arr.optJSONObject(i) ?: continue
+            val km = pt.optDouble("km", Double.NaN)
+            val soc = pt.optInt("socPct", -1)
+            if (km.isFinite() && soc in 0..100) {
+                profileList.add(km to soc)
+            }
+        }
+    }
+
+    return EvRouteSummary(
+        originLabel = origin,
+        destinationLabel = dest,
+        totalDistanceKm = totalKm,
+        remainingDistanceKm = totalKm,
+        etaMinutes = r.optInt("etaMinutes", 60),
+        currentSocPct = r.optInt("startSocPct", 80),
+        arrivalSocPct = r.optInt("arrivalSocPct", 20),
+        nextChargerName = if (r.isNull("nextChargerName")) null else r.optString("nextChargerName").takeIf { it.isNotBlank() },
+        nextChargerPowerKw = if (r.isNull("nextChargerPowerKw")) null else r.optInt("nextChargerPowerKw"),
+        nextChargerDistanceKm = if (r.isNull("nextChargerDistanceKm")) null else r.optDouble("nextChargerDistanceKm"),
+        nextChargerArrivalSocPct = if (r.isNull("nextChargerArrivalSocPct")) null else r.optInt("nextChargerArrivalSocPct"),
+        nextChargerDepartureSocPct = if (r.has("nextChargerDepartureSocPct") && !r.isNull("nextChargerDepartureSocPct")) {
+            r.optInt("nextChargerDepartureSocPct")
+        } else {
+            null
+        },
+        nextChargerChargeMin = if (r.isNull("nextChargerChargeMin")) null else r.optInt("nextChargerChargeMin"),
+        nextChargerLat = if (r.has("nextChargerLat") && !r.isNull("nextChargerLat")) r.optDouble("nextChargerLat") else null,
+        nextChargerLng = if (r.has("nextChargerLng") && !r.isNull("nextChargerLng")) r.optDouble("nextChargerLng") else null,
+        destinationLat = if (r.has("destinationLat") && !r.isNull("destinationLat")) r.optDouble("destinationLat") else null,
+        destinationLng = if (r.has("destinationLng") && !r.isNull("destinationLng")) r.optDouble("destinationLng") else null,
+        minChargerArrivalSocPct = r.optInt("minChargerArrivalSocPct", 12),
+        minDestinationSocPct = r.optInt("minDestinationSocPct", 15),
+        expectedSocProfile = profileList,
+        currentRoad = r.optString("currentRoad", "Richtung $dest"),
+        chargingStops = r.optObjects("chargingStops").mapNotNull(::parseChargingStop),
+        waypoints = r.optObjects("waypoints").mapNotNull { w ->
+            val lat = w.optDouble("lat")
+            val lng = w.optDouble("lng")
+            val km = w.optDouble("km")
+            if ((lat + lng + km).isFinite()) Waypoint(w.optString("label"), lat, lng, km) else null
+        },
+        path = parsePath(r.optJSONArray("path")),
+        sentAt = r.optString("sentAt"),
+    )
+}
+
+private fun JSONObject.optObjects(name: String): List<JSONObject> {
+    val arr = optJSONArray(name) ?: return emptyList()
+    return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+}
+
+private fun parseChargingStop(s: JSONObject): ChargingStop? {
+    val km = s.optDouble("km")
+    val arrival = s.optInt("arrivalSocPct", -101)
+    val departure = s.optInt("departureSocPct", -101)
+    // A planned arrival below zero is a legitimate (unreachable) plan, so only missing values drop out.
+    if (!km.isFinite() || arrival < -100 || departure < -100) return null
+    return ChargingStop(
+        id = s.optString("id"),
+        name = s.optString("name").takeIf { it.isNotBlank() } ?: return null,
+        powerKw = s.optInt("powerKw"),
+        km = km,
+        lat = s.optDouble("lat"),
+        lng = s.optDouble("lng"),
+        arrivalSocPct = arrival,
+        departureSocPct = departure,
+        chargeMin = s.optInt("chargeMin"),
+        preconditionAtKm = s.optDouble("preconditionAtKm").takeIf { it.isFinite() },
+    )
+}
+
+private fun parsePath(arr: JSONArray?): List<PathPoint> {
+    if (arr == null) return emptyList()
+    return (0 until arr.length()).mapNotNull { i ->
+        val p = arr.optJSONArray(i) ?: return@mapNotNull null
+        val lat = p.optDouble(0)
+        val lng = p.optDouble(1)
+        val km = p.optDouble(2)
+        if ((lat + lng + km).isFinite()) PathPoint(lat, lng, km) else null
+    }
 }

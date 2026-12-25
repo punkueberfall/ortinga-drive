@@ -8,6 +8,8 @@ import type { TripOptions, VehicleProfile } from '../../shared/types';
 import { DEFAULT_VEHICLES } from '../../shared/vehicles';
 import { pushRecentPlace } from '../lib/storage';
 import { type SelectedPlace, isSameCoords } from '../lib/places';
+import { localized } from '../lib/i18n';
+import { effectiveOptions } from '../lib/tripOptions';
 import { useFields } from '../state/planner';
 
 export function usePlanning(sheet: ReturnType<typeof useSheet>) {
@@ -122,8 +124,10 @@ export function usePlanning(sheet: ReturnType<typeof useSheet>) {
   });
   const currentInputs = currentPlan.fingerprint;
   const stale = currentInputs !== plannedInputs;
+  /** Trip options with the arrival reserve that applies to the current destination. */
+  const tripOptions = effectiveOptions(options, options.roundTrip ? origin : destination);
   const status: ReturnType<typeof routeStatus> = plan
-    ? routeStatus(plan, options, lockedChargerIds)
+    ? routeStatus(plan, tripOptions, lockedChargerIds)
     : 'incomplete';
 
   const runPlan = async (overrides?: {
@@ -161,7 +165,12 @@ export function usePlanning(sheet: ReturnType<typeof useSheet>) {
     });
 
     if (!payload || !useOrigin || !useDest) {
-      setError('Bitte wähle Start, Ziel und alle Zwischenstopps aus der Vorschlagsliste aus.');
+      setError(
+        localized(
+          'Bitte wähle Start, Ziel und alle Zwischenstopps aus der Vorschlagsliste aus.',
+          'Please pick the start, destination and all waypoints from the suggestion list.',
+        ),
+      );
       return;
     }
 
@@ -273,6 +282,7 @@ export function usePlanning(sheet: ReturnType<typeof useSheet>) {
     setError,
     stale,
     status,
+    tripOptions,
     runPlan,
     handleSwapEndpoints,
     handleExcludeCharger,

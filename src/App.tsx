@@ -1,7 +1,8 @@
 import { PlacesPanel } from './components/PlacesPanel';
 import { ChevronDown, ChevronRight, ChevronUp, Loader2, Zap } from 'lucide-react';
-import { LOGIN_PATH, SESSION_EXPIRED_MESSAGE } from './lib/apiClient';
+import { isSessionExpiredMessage, LOGIN_PATH } from './lib/apiClient';
 import { formatDuration } from './lib/exportRoute';
+import { useI18n } from './lib/i18n';
 import { recordProfileDeletion, recordRecentCleared, saveRecentPlaces } from './lib/storage';
 import { useFields } from './state/planner';
 import { usePlanner } from './features/usePlanner';
@@ -14,6 +15,7 @@ import { SavedPanel } from './panels/SavedPanel';
 import { ResultPanel } from './panels/ResultPanel';
 import { DrivePanel } from './panels/DrivePanel';
 export default function App() {
+  const { t } = useI18n();
   const planner = usePlanner();
   const {
     sheet,
@@ -89,7 +91,7 @@ export default function App() {
       <aside
         style={sheet.style}
         className={`fixed z-20 flex flex-col border border-white/10 bg-surface/96 shadow-2xl backdrop-blur-2xl transition-all duration-300
-          inset-x-0 bottom-0 pb-[env(safe-area-inset-bottom)] lg:pb-0 rounded-t-[28px] lg:rounded-[28px] lg:inset-auto lg:left-4 lg:top-4 lg:max-h-[calc(100vh-32px)] lg:w-[412px]
+          inset-x-0 bottom-0 pb-[env(safe-area-inset-bottom)] lg:pb-0 rounded-t-[28px] lg:rounded-[28px] lg:inset-auto lg:left-[max(1rem,env(safe-area-inset-left))] lg:top-4 lg:max-h-[calc(100vh-32px)] lg:w-[412px]
           ${sheet.size}
           ${panelOpen ? 'lg:translate-x-0 lg:opacity-100' : 'lg:-translate-x-[440px] lg:opacity-0 lg:pointer-events-none'}
         `}
@@ -110,10 +112,10 @@ export default function App() {
                 <span className="text-slate-300">{plan.summary.totalDistanceKm.toFixed(0)} km</span>
                 <span className="rounded-full bg-brand-fill/20 px-2 py-0.5 font-bold text-brand">
                   {stale || planning || error
-                    ? 'Prüfen'
+                    ? t('Prüfen', 'Check')
                     : status === 'ready'
                       ? Math.round(plan.summary.arrivalSocPct) + '%'
-                      : '⚠ Prüfen'}
+                      : '⚠ ' + t('Prüfen', 'Check')}
                 </span>
               </div>
             ) : (
@@ -122,11 +124,12 @@ export default function App() {
             <span className="flex items-center gap-1 rounded-full bg-card px-2.5 py-1 text-[11px] font-semibold text-slate-200">
               {mobileSheetExpanded ? (
                 <>
-                  {sheet.level === 1 ? 'Mehr' : 'Karte'} <ChevronDown className="h-3.5 w-3.5" />
+                  {sheet.level === 1 ? t('Mehr', 'More') : t('Karte', 'Map')}{' '}
+                  <ChevronDown className="h-3.5 w-3.5" />
                 </>
               ) : (
                 <>
-                  Öffnen <ChevronUp className="h-3.5 w-3.5" />
+                  {t('Öffnen', 'Open')} <ChevronUp className="h-3.5 w-3.5" />
                 </>
               )}
             </span>
@@ -149,17 +152,17 @@ export default function App() {
               className="rounded-2xl border border-rose-500/40 bg-rose-500/15 p-3 text-sm text-rose-200"
             >
               {error}
-              {error === SESSION_EXPIRED_MESSAGE && (
+              {isSessionExpiredMessage(error) && (
                 <a href={LOGIN_PATH} className="block font-bold underline py-2">
-                  Neu anmelden
+                  {t('Neu anmelden', 'Sign in again')}
                 </a>
               )}
               <button
                 type="button"
                 className="block font-bold underline py-2"
-                onClick={() => runPlan()}
+                onClick={() => runPlan({ stayInDrive: cardView === 'drive' })}
               >
-                Erneut versuchen
+                {t('Erneut versuchen', 'Try again')}
               </button>
               <button
                 type="button"
@@ -169,7 +172,7 @@ export default function App() {
                   setCardView('destinations');
                 }}
               >
-                Eingaben bearbeiten
+                {t('Eingaben bearbeiten', 'Edit inputs')}
               </button>
             </div>
           )}
@@ -179,7 +182,7 @@ export default function App() {
               className="flex items-center gap-2 rounded-2xl bg-brand-fill/12 px-3.5 py-2 text-xs font-semibold text-brand"
             >
               <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
-              <span>Route wird berechnet …</span>
+              <span>{t('Route wird berechnet …', 'Calculating route …')}</span>
             </div>
           )}
 

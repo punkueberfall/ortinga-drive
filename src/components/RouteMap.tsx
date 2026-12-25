@@ -14,7 +14,10 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import type { RoutePlanResponse } from '../../shared/types';
 import { apiFetch, readJson } from '../lib/apiClient';
+import { availabilityInfo } from '../lib/availability';
 import { escapeHtml } from '../lib/html';
+import { serverText } from '../lib/serverTexts';
+import { hasSidePanel } from '../lib/sidePanel';
 import { useI18n } from '../lib/i18n';
 import { expectedSoc, roadPoints } from '../../shared/tracking';
 import { haversineDistanceM } from '../../shared/physics';
@@ -134,7 +137,7 @@ export function RouteMap({
     for (const [lng, lat] of targetPlan.geometry) {
       bounds.extend([lng, lat]);
     }
-    const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 1024;
+    const isDesktop = hasSidePanel();
     map.fitBounds(bounds, {
       padding: {
         top: 84,
@@ -314,8 +317,8 @@ export function RouteMap({
       zoom: Math.max(13, map.getZoom()),
       padding: {
         top: 65,
-        bottom: window.innerWidth < 1024 ? (sheetLevel === 0 ? 85 : window.innerHeight * 0.48) : 30,
-        left: window.innerWidth >= 1024 && panelOpen ? 430 : 0,
+        bottom: hasSidePanel() ? 30 : sheetLevel === 0 ? 85 : window.innerHeight * 0.48,
+        left: hasSidePanel() && panelOpen ? 430 : 0,
         right: 0,
       },
       duration: 600,
@@ -475,14 +478,14 @@ export function RouteMap({
       plan.origin.lat,
       '#10b981',
       'A',
-      `${en ? 'Start' : 'Start'}: ${plan.origin.label} (${plan.summary.startSocPct}%)`,
+      `${en ? 'Start' : 'Start'}: ${serverText(plan.origin.label)} (${plan.summary.startSocPct}%)`,
     );
     createDotMarker(
       plan.destination.lng,
       plan.destination.lat,
       '#38bdf8',
       'B',
-      `${en ? 'Destination' : 'Ziel'}: ${plan.destination.label}${
+      `${en ? 'Destination' : 'Ziel'}: ${serverText(plan.destination.label)}${
         plan.roundTrip
           ? en
             ? ' (Turnaround)'
@@ -497,7 +500,7 @@ export function RouteMap({
         wp.lat,
         '#a855f7',
         `${idx + 1}`,
-        `${en ? 'Via stop' : 'Via-Stopp'} ${idx + 1}: ${wp.label}`,
+        `${en ? 'Via stop' : 'Via-Stopp'} ${idx + 1}: ${serverText(wp.label ?? '')}`,
       );
     });
 
@@ -511,18 +514,19 @@ export function RouteMap({
         const el = markerElement(
           'w-3 h-3 rounded-full bg-slate-800/95 border-2 border-emerald-400/80 hover:scale-150 transition cursor-pointer shadow',
         );
-        el.title = `${ch.name} (${ch.maxPowerKw} kW)`;
+        el.title = `${serverText(ch.name)} (${ch.maxPowerKw} kW)`;
 
-        const availHtml = ch.availability
-          ? `<div class="mt-1 text-[11px] font-medium ${ch.availability.available > 0 ? 'text-emerald-400' : 'text-rose-400'}">Live: ${escapeHtml(ch.availability.available)}/${escapeHtml(ch.availability.total)} frei</div>`
+        const live = availabilityInfo(ch.availability);
+        const availHtml = live
+          ? `<div class="mt-1 text-[11px] font-medium ${live.full ? 'text-rose-400' : 'text-emerald-400'}">${escapeHtml(live.text)} · ${escapeHtml(live.detail)}</div>`
           : '';
 
         const popupEl = document.createElement('div');
         popupEl.className = 'text-xs min-w-[190px]';
         popupEl.innerHTML = `
-          <div class="font-semibold text-slate-100">${escapeHtml(ch.name)}</div>
+          <div class="font-semibold text-slate-100">${escapeHtml(serverText(ch.name))}</div>
           <div class="text-slate-300 mt-0.5">${escapeHtml(ch.operator)} • ${escapeHtml(ch.maxPowerKw)} kW CCS</div>
-          <div class="text-slate-400">km ${Math.round(ch.routeKm)} • ${ch.distanceFromRouteKm.toFixed(1)} km abseits</div>
+          <div class="text-slate-400">km ${Math.round(ch.routeKm)} • ${ch.distanceFromRouteKm.toFixed(1)} km ${en ? 'off route' : 'abseits'}</div>
           ${availHtml}
         `;
 
@@ -551,33 +555,31 @@ export function RouteMap({
       );
       el.firstElementChild!.innerHTML = `<span>⚡${idx + 1}</span><span>${Math.round(stop.chargeTimeMin)}m</span>`;
 
-      const avail = stop.station.availability;
+      const avail = availabilityInfo(stop.station.availability);
       const availBadge = avail
         ? `<span class="inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${
-            avail.available > 0
-              ? 'bg-emerald-500/20 text-emerald-300'
-              : 'bg-rose-500/20 text-rose-300'
-          }">Live: ${escapeHtml(avail.available)}/${escapeHtml(avail.total)} frei</span>`
+            avail.full ? 'bg-rose-500/20 text-rose-300' : 'bg-emerald-500/20 text-emerald-300'
+          }">${escapeHtml(avail.text)}</span>`
         : '';
 
       const popupEl = document.createElement('div');
       popupEl.className = 'text-xs w-[248px] max-w-full space-y-1.5';
       popupEl.innerHTML = `
         <div class="flex items-center justify-between gap-2 pr-5">
-          <span class="font-bold text-amber-400">Ladestopp #${idx + 1}</span>
+          <span class="font-bold text-amber-400">${en ? 'Charging stop' : 'Ladestopp'} #${idx + 1}</span>
           ${availBadge}
         </div>
-        <div class="font-bold text-white text-sm leading-snug">${escapeHtml(stop.station.name)}</div>
+        <div class="font-bold text-white text-sm leading-snug">${escapeHtml(serverText(stop.station.name))}</div>
         <div class="text-slate-300">${escapeHtml(stop.station.operator)} • max. ${escapeHtml(stop.station.maxPowerKw)} kW</div>
         <div class="grid grid-cols-2 gap-2 pt-1 text-[11px]">
           <div class="min-w-0 rounded-xl bg-slate-800/90 px-2.5 py-1.5">
-            <div class="text-slate-400">Akku</div>
+            <div class="text-slate-400">${en ? 'Battery' : 'Akku'}</div>
             <div class="font-bold text-emerald-300">${Math.round(stop.arrivalSocPct)}% → ${Math.round(stop.departureSocPct)}%</div>
           </div>
           <div class="min-w-0 rounded-xl bg-slate-800/90 px-2.5 py-1.5">
-            <div class="text-slate-400">Ladedauer</div>
-            <div class="font-bold text-amber-300">~${Math.round(stop.chargeTimeMin)} Min</div>
-            <div class="text-slate-300">~${stop.estimatedCostEur.toFixed(2).replace('.', ',')} €</div>
+            <div class="text-slate-400">${en ? 'Charging time' : 'Ladedauer'}</div>
+            <div class="font-bold text-amber-300">~${Math.round(stop.chargeTimeMin)} ${en ? 'min' : 'Min'}</div>
+            <div class="text-slate-300">~${en ? `€${stop.estimatedCostEur.toFixed(2)}` : `${stop.estimatedCostEur.toFixed(2).replace('.', ',')} €`}</div>
           </div>
         </div>
       `;
@@ -832,7 +834,7 @@ export function RouteMap({
         </button>
       )}
       <div
-        className={`absolute right-4 top-20 lg:top-auto lg:bottom-40 z-10 flex-col gap-2 ${sheetLevel === 2 ? 'hidden lg:flex' : 'flex'}`}
+        className={`absolute right-4 top-20 lg:top-auto lg:bottom-48 z-10 flex-col gap-2 ${sheetLevel === 2 ? 'hidden lg:flex' : 'flex'}`}
       >
         {driving && (
           <button
@@ -985,7 +987,7 @@ export function RouteMap({
 
       {/* Subtle Floating SoC Legend (Bottom Center-Right, clear of floating sidebar) */}
       {plan && (
-        <div className="pointer-events-none absolute bottom-4 right-16 z-10 hidden md:flex items-center gap-3 rounded-full border border-slate-700/70 bg-slate-950/85 px-3.5 py-1.5 text-[11px] font-medium text-slate-200 shadow-lg backdrop-blur-md">
+        <div className="pointer-events-none absolute bottom-14 right-20 z-10 hidden min-[1000px]:flex items-center gap-3 rounded-full border border-slate-700/70 bg-slate-950/85 px-3.5 py-1.5 text-[11px] font-medium text-slate-200 shadow-lg backdrop-blur-md">
           <span className="text-slate-400">SoC</span>
           <span className="flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-emerald-500" /> &gt;45%

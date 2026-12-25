@@ -5,14 +5,11 @@ const ACTIVE_ROUTE_KV_KEY = 'active_car_route_v1';
 
 let memoryActiveRoute: ActiveCarRoute | null = null;
 
+/** Rejects when the stored route cannot be read: that is not the same as "no route". */
 export async function getActiveCarRoute(kv?: TelemetryKVLike): Promise<ActiveCarRoute | null> {
   if (kv) {
-    try {
-      const raw = await kv.get(ACTIVE_ROUTE_KV_KEY);
-      return raw ? (JSON.parse(raw) as ActiveCarRoute) : null;
-    } catch {
-      return null;
-    }
+    const raw = await kv.get(ACTIVE_ROUTE_KV_KEY);
+    return raw ? (JSON.parse(raw) as ActiveCarRoute) : null;
   }
   return memoryActiveRoute;
 }

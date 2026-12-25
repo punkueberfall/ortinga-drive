@@ -64,6 +64,22 @@ export function subscribeLanguage(listener: () => void): () => void {
   };
 }
 
+/** Non-hook variant of `t` for code outside React components (reads the current language). */
+export function localized(de: string, en: string): string {
+  return currentLanguage === 'en' ? en : de;
+}
+
+/** BCP 47 locale for number, currency and time formatting in the current language. */
+export function localeTag(): string {
+  return currentLanguage === 'en' ? 'en-GB' : 'de-AT';
+}
+
+/** Number with fixed decimals: "16,9" in German, "16.9" in English. */
+export function formatDecimal(value: number, digits: number): string {
+  const text = value.toFixed(digits);
+  return currentLanguage === 'en' ? text : text.replace('.', ',');
+}
+
 /**
  * Lightweight zero-dependency i18n hook (`de` / `en`) backed by `useSyncExternalStore`.
  * Switching language in Settings updates every subscribed view instantaneously.

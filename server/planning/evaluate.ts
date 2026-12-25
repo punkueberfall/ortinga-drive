@@ -30,6 +30,8 @@ function buildOrderedReroutePoints(
   return { points: [start, ...combined.map((c) => c.pt), end], combined };
 }
 
+const MAX_CORRIDOR_CHARGERS = 80;
+
 export async function evaluateRoute(rawRoute: RawRouteResult, context: PlanningContext) {
   const { req, env, providers, tomtomApiKey, baseRoutePoints, useLiveTraffic } = context;
   const isRoundTrip = Boolean(req.options.roundTrip);
@@ -72,6 +74,8 @@ export async function evaluateRoute(rawRoute: RawRouteResult, context: PlanningC
   let finalDistanceKm = opt.totalDistanceKm;
   let finalDrivingTimeMin = opt.drivingTimeMin;
   let reroutedThroughChargers = false;
+  let tollsNotAvoided = rawRoute.tollsNotAvoided;
+  let roadWarnings: string[] = [];
   const rerouteWarnings: string[] = [];
 
   // 4. Real Re-Routing through chosen charging stops (+ opposite-carriageway detection!)
@@ -161,6 +165,8 @@ export async function evaluateRoute(rawRoute: RawRouteResult, context: PlanningC
       finalDistanceKm = Number(rerouted.totalDistanceKm.toFixed(1));
       finalDrivingTimeMin = opt.drivingTimeMin;
       reroutedThroughChargers = true;
+      roadWarnings = rerouted.warnings;
+      tollsNotAvoided = rerouted.tollsNotAvoided;
     } catch (err) {
       logEvent('warn', 'reroute_through_chargers_failed', { error: errorName(err) });
       rerouteWarnings.push(
@@ -172,9 +178,13 @@ export async function evaluateRoute(rawRoute: RawRouteResult, context: PlanningC
   // 4b. Enrich chosen charging stops with live TomTom availability + real nearby amenities
   if (opt.chargingStops.length > 0) {
     await Promise.all([
-      providers
-        .enrichStopsWithTomTomAvailability?.(opt.chargingStops, tomtomApiKey)
-        .catch(() => {}),
+      (async () => {
+        await providers
+          .enrichStopsWithTomTomAvailability?.(opt.chargingStops, tomtomApiKey)
+          .catch(() => {});
+        // Open data for Germany, only for the stops TomTom left without a status.
+        await providers.enrichStopsWithOcpdbAvailability?.(opt.chargingStops).catch(() => {});
+      })(),
       providers.enrichStopsWithNearbyAmenities(opt.chargingStops, env.TELEMETRY_KV).catch((err) => {
         logEvent('warn', 'amenities_failed', { error: errorName(err) });
         rerouteWarnings.push('Ausstattung der Ladestationen konnte nicht geladen werden.');
@@ -189,7 +199,10 @@ export async function evaluateRoute(rawRoute: RawRouteResult, context: PlanningC
       ? Number(((opt.totalEnergyConsumedKwh / finalDistanceKm) * 100).toFixed(1))
       : req.vehicle.referenceConsumption110Kwh100;
 
-  const tollAdvisories = detectTollAdvisories(finalGeometry, req.options.avoid?.tolls);
+  const tollAdvisories = detectTollAdvisories(
+    finalGeometry,
+    req.options.avoid?.tolls && !tollsNotAvoided,
+  );
   const subscriptionAdvice = evaluateSubscriptionSavings(opt.chargingStops);
 
   const response: RoutePlanResponse = {
@@ -211,7 +224,13 @@ export async function evaluateRoute(rawRoute: RawRouteResult, context: PlanningC
     geometry: finalGeometry,
     profile: opt.profile,
     chargingStops: opt.chargingStops,
-    corridorChargers: chargerRes.chargers.slice(0, 80),
+    // Sorted by route km: thin out evenly, or the end of a long route has no chargers at all.
+    corridorChargers: chargerRes.chargers.filter(
+      (_, i, all) =>
+        all.length <= MAX_CORRIDOR_CHARGERS ||
+        Math.floor((i * MAX_CORRIDOR_CHARGERS) / all.length) !==
+          Math.floor(((i - 1) * MAX_CORRIDOR_CHARGERS) / all.length),
+    ),
     tollAdvisories: tollAdvisories.length > 0 ? tollAdvisories : undefined,
     subscriptionAdvice: subscriptionAdvice.length > 0 ? subscriptionAdvice : undefined,
     summary: {
@@ -230,13 +249,17 @@ export async function evaluateRoute(rawRoute: RawRouteResult, context: PlanningC
     },
     energyBreakdown: opt.energyBreakdown,
     weather: enriched.weather,
+    // The reroute asks the same routing service again, so its notes repeat those of the base route.
     warnings: [
-      ...rawRoute.warnings,
-      ...enriched.warnings,
-      ...chargerRes.warnings,
-      ...econtrolWarnings,
-      ...rerouteWarnings,
-      ...opt.warnings,
+      ...new Set([
+        ...rawRoute.warnings,
+        ...roadWarnings,
+        ...enriched.warnings,
+        ...chargerRes.warnings,
+        ...econtrolWarnings,
+        ...rerouteWarnings,
+        ...opt.warnings,
+      ]),
     ],
     computedAt: new Date().toISOString(),
   };

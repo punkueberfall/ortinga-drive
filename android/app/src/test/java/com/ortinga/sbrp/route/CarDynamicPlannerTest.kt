@@ -1,6 +1,8 @@
 package com.ortinga.sbrp.route
 
+import com.ortinga.sbrp.model.ChargingStop
 import com.ortinga.sbrp.model.EvRouteSummary
+import com.ortinga.sbrp.model.PathPoint
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -143,12 +145,136 @@ class CarDynamicPlannerTest {
     }
 
     @Test
+    fun rejectsStaleFutureAndUnparsableReadings() {
+        val now = java.time.Instant.parse("2026-12-25T10:00:00.000Z").toEpochMilli()
+        fun time(updatedAt: String) = CarDynamicPlanner.freshReadingTimeMs(updatedAt, now)
+        assertEquals(now - 180_000L, time("2026-12-25T09:57:00.000Z"))
+        assertEquals(now + 30_000L, time("2026-12-25T10:00:30.000Z"))
+        assertNull(time("2026-12-25T09:56:59.000Z"))
+        assertNull(time("2026-12-22T10:00:00.000Z"))
+        assertNull(time("2026-12-25T10:00:31.000Z"))
+        assertNull(time(""))
+        assertNull(time("yesterday"))
+    }
+
+    // 0.1 deg of latitude is about 11 km; thinned like a sent path.
+    private val outAndBack = (0..10).map { PathPoint(47.0 + it * 0.1, 15.0, it * 11.0) } +
+        (9 downTo 0).map { PathPoint(47.0 + it * 0.1, 15.0, (20 - it) * 11.0) }
+
+    private fun drive(vararg lats: Double): List<Double?> {
+        var track: CarDynamicPlanner.Track? = null
+        return lats.mapIndexed { i, lat ->
+            track = CarDynamicPlanner.advanceTrack(outAndBack, lat, 15.0, 5.0, i * 600_000L, track)
+            track?.km
+        }
+    }
+
+    @Test
+    fun repeatedFixesAtOnePlaceDoNotAddUp() {
+        val km = drive(47.25, 47.25, 47.25, 47.25)
+        km.forEach { assertEquals(27.5, it!!, 0.01) }
+        val once = CarDynamicPlanner.progressRoute(stopRoute, 27.5, isCharging = false)
+        repeat(3) {
+            assertEquals(once, CarDynamicPlanner.progressRoute(stopRoute, 27.5, isCharging = false))
+        }
+        assertEquals(62.5, once.nextChargerDistanceKm!!, 0.01)
+        assertEquals(172.5, once.remainingDistanceKm, 0.01)
+    }
+
+    @Test
+    fun roundTripMovesForwardOnTheWayBack() {
+        val km = drive(47.0, 47.25, 47.5, 47.75, 48.0, 47.75, 47.5, 47.25, 47.0)
+        listOf(0.0, 27.5, 55.0, 82.5, 110.0, 137.5, 165.0, 192.5, 220.0)
+            .forEachIndexed { i, expected -> assertEquals(expected, km[i]!!, 0.01) }
+    }
+
+    @Test
+    fun firstFixTakesTheEarlierPassAndOffRouteFixesDoNotMove() {
+        assertEquals(55.0, drive(47.5).single()!!, 0.01)
+        assertNull(CarDynamicPlanner.advanceTrack(outAndBack, 47.5, 15.5, 5.0, 0L, null))
+        val on = CarDynamicPlanner.advanceTrack(outAndBack, 47.5, 15.0, 5.0, 0L, null)!!
+        val off = CarDynamicPlanner.advanceTrack(outAndBack, 47.6, 15.5, 5.0, 5_000L, on)!!
+        assertEquals(on.km, off.km, 0.0)
+        // Inaccurate fixes are ignored.
+        assertEquals(on, CarDynamicPlanner.advanceTrack(outAndBack, 47.6, 15.0, 500.0, 5_000L, on))
+    }
+
+    private val stops = listOf(
+        ChargingStop("a", "Stop A", 350, 90.0, 47.4, 16.0, 18, 76, 21),
+        ChargingStop("b", "Stop B", 150, 150.0, 47.8, 16.2, 30, 60, 15),
+    )
+    private val stopRoute = baseRoute.copy(
+        chargingStops = stops,
+        expectedSocProfile = listOf(
+            0.0 to 80, 90.0 to 18, 90.0 to 76, 150.0 to 30, 150.0 to 60, 200.0 to 22,
+        ),
+    )
+
+    @Test
+    fun nextChargerMovesOnAfterPassingAStop() {
+        fun next(km: Double, charging: Boolean = false) =
+            CarDynamicPlanner.progressRoute(stopRoute, km, charging).nextChargerName
+        assertEquals("IONITY Pinggau", baseRoute.nextChargerName)
+        assertEquals("Stop A", next(0.0))
+        assertEquals("Stop A", next(91.0))
+        assertEquals("Stop B", next(91.2))
+        assertEquals("Stop A", next(91.2, charging = true))
+        assertNull(next(151.5))
+        assertNull(CarDynamicPlanner.progressRoute(stopRoute, 151.5, false).nextChargerDistanceKm)
+    }
+
+    @Test
+    fun travelTimeCountsDownWithDistanceAndPassedStops() {
+        fun eta(route: EvRouteSummary, km: Double) = CarDynamicPlanner.progressRoute(route, km, false).etaMinutes
+        assertEquals(stopRoute.etaMinutes, eta(stopRoute, 0.0))
+        assertEquals(0, eta(stopRoute, stopRoute.totalDistanceKm))
+        val chargeA = stopRoute.chargingStops.first().chargeMin
+        assertTrue(chargeA > 0)
+        assertTrue(eta(stopRoute, 89.0) - eta(stopRoute, 92.0) in chargeA..chargeA + 3)
+        assertEquals(65, eta(baseRoute, 100.0))
+    }
+
+    @Test
+    fun oldRouteFormatKeepsItsSingleCharger() {
+        val at = CarDynamicPlanner.progressRoute(baseRoute, 120.0, isCharging = false)
+        assertEquals("IONITY Pinggau", at.nextChargerName)
+        assertEquals(0.0, at.nextChargerDistanceKm!!, 0.0)
+        assertEquals(80.0, at.remainingDistanceKm, 0.0)
+        assertEquals(49, CarDynamicPlanner.expectedSocAt(baseRoute, 150.0, 40))
+    }
+
+    @Test
+    fun comparesWithArrivalBeforeAndDepartureAfterCharging() {
+        fun expected(km: Double, soc: Int) = CarDynamicPlanner.expectedSocAt(stopRoute, km, soc)
+        assertEquals(76, CarDynamicPlanner.interpolateExpectedSoc(stopRoute.expectedSocProfile, 90.01))
+        assertEquals(19, expected(89.0, 19))
+        assertEquals(18, expected(90.0, 18))
+        assertEquals(18, expected(90.5, 18)) // arrived, not plugged in yet
+        assertEquals(18, expected(91.4, 18))
+        assertEquals(76, expected(89.0, 75)) // unplugged, GPS slightly short of the stop
+        assertEquals(76, expected(91.4, 75))
+        fun replan(km: Double, soc: Int) = CarDynamicPlanner.shouldAutoReplan(
+            1_000_000L, 0L, CarDynamicPlanner.progressRoute(stopRoute, km, false), km, soc, true,
+        )
+        assertNull(replan(89.5, 76))
+        assertNull(replan(90.5, 74))
+        assertNull(replan(90.5, 18))
+        assertEquals("soc_low", replan(90.0, 60))
+    }
+
+    @Test
+    fun noChargingStateWithoutLiveSoc() {
+        assertNull(CarDynamicPlanner.evaluateChargingState(baseRoute.copy(isCharging = true)))
+    }
+
+    @Test
     fun evaluatesLiveChargingProgressAndReadyToContinue() {
         assertNull(CarDynamicPlanner.evaluateChargingState(baseRoute.copy(isCharging = false)))
 
         val charging = CarDynamicPlanner.evaluateChargingState(
             baseRoute.copy(
                 isCharging = true,
+                socIsLive = true,
                 currentSocPct = 42,
                 chargingPowerKw = 75.0,
             ),
@@ -162,6 +288,7 @@ class CarDynamicPlannerTest {
         val done = CarDynamicPlanner.evaluateChargingState(
             baseRoute.copy(
                 isCharging = true,
+                socIsLive = true,
                 currentSocPct = 76,
                 chargingPowerKw = 45.0,
             ),

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
+import { localized } from './i18n';
 
 const sizes = ['max-h-[76px]', 'max-h-[48dvh]', 'max-h-[88dvh]'];
 const COLLAPSED_PX = 76;
@@ -59,7 +60,10 @@ export function useSheet(view: string) {
     level,
     setLevel,
     handle: {
-      'aria-label': 'Ansicht ändern. Nach oben oder unten ziehen',
+      'aria-label': localized(
+        'Ansicht ändern. Nach oben oder unten ziehen',
+        'Change view. Drag up or down',
+      ),
       'aria-expanded': level > 0,
       onPointerDown(e: PointerEvent<HTMLButtonElement>) {
         e.currentTarget.setPointerCapture(e.pointerId);
