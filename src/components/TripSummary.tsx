@@ -1,4 +1,5 @@
 import { TripReview } from './TripReview';
+import { OfflineMapButton } from './OfflineMapButton';
 import { RouteComparison } from './RouteComparison';
 import type { Measurement, TripCalibration } from '../../shared/calibration';
 import type { LiveSocReading } from '../../shared/types';
@@ -542,6 +543,7 @@ export function TripSummary({
                   <Download className="h-4 w-4" />
                 </button>
               </div>
+              <OfflineMapButton geometry={plan.geometry} />
             </details>
           </div>
         )}
