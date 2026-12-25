@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useI18n } from '../lib/i18n';
+import { serverText } from '../lib/serverTexts';
 
 const pad = { top: 14, right: 42, bottom: 24, left: 36 };
 import type { RouteProfilePoint } from '../../shared/types';
@@ -55,7 +56,7 @@ export function ElevationSocChart({ profile, minChargerSoc }: ElevationSocChartP
             km: p.distanceKm,
             arrival: p.socPct,
             departure: p.socPct,
-            name: p.stopName || stopLabel,
+            name: serverText(p.stopName ?? '') || stopLabel,
           });
         }
         return acc;

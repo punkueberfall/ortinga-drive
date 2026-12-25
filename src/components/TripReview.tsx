@@ -211,7 +211,7 @@ export function TripReview({
           {plan.chargingStops.map((s, i) => (
             <fieldset key={i}>
               <legend className="mb-1 font-semibold">
-                {i + 1}. {s.station.name}
+                {i + 1}. {serverText(s.station.name)}
               </legend>
               <div className="flex gap-2">
                 {[

@@ -55,7 +55,7 @@ import {
 import { ElevationSocChart } from './ElevationSocChart';
 import { apiFetch, readJson } from '../lib/apiClient';
 import { availabilityInfo } from '../lib/availability';
-import { localeTag, localized, useI18n } from '../lib/i18n';
+import { formatDecimal, localeTag, localized, useI18n } from '../lib/i18n';
 import { serverText } from '../lib/serverTexts';
 
 interface TripSummaryProps {
@@ -359,7 +359,7 @@ export function TripSummary({
           <span className="flex items-center gap-1 rounded-lg bg-slate-950/70 px-2 py-1">
             <Gauge className="h-3.5 w-3.5 text-sky-400" />
             <strong className="text-slate-100">
-              {summary.avgConsumptionKwh100.toFixed(1).replace('.', ',')}
+              {formatDecimal(summary.avgConsumptionKwh100, 1)}
             </strong>{' '}
             kWh/100
           </span>
@@ -367,7 +367,7 @@ export function TripSummary({
             <span className="flex items-center gap-1 rounded-lg bg-slate-950/70 px-2 py-1">
               <Zap className="h-3.5 w-3.5 text-amber-400" />
               <strong className="text-emerald-300">
-                ~{summary.estimatedChargingCostEur.toFixed(2).replace('.', ',')} €
+                ~{formatDecimal(summary.estimatedChargingCostEur, 2)} €
               </strong>
             </span>
           )}
@@ -737,7 +737,7 @@ export function TripSummary({
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="truncate text-sm font-bold text-white">
-                          {stop.station.name}
+                          {serverText(stop.station.name)}
                         </span>
                         {net && (
                           <span
@@ -806,7 +806,7 @@ export function TripSummary({
                         ~{Math.round(stop.chargeTimeMin)} {t('Min', 'min')}
                       </span>
                       <span className="font-semibold text-emerald-300">
-                        ~{stop.estimatedCostEur.toFixed(2).replace('.', ',')} €
+                        ~{formatDecimal(stop.estimatedCostEur, 2)} €
                       </span>
                       <span className="hidden sm:flex items-center gap-1 text-slate-400">
                         <Flame className="h-3 w-3 text-orange-400" /> Ø{' '}
@@ -861,7 +861,7 @@ export function TripSummary({
                         <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/12 px-2 py-0.5 font-semibold text-emerald-200">
                           {t('Beste Karte:', 'Best card:')}{' '}
                           {serverText(stop.bestCardQuote.cardName)} (
-                          {stop.bestCardQuote.billingLabel})
+                          {serverText(stop.bestCardQuote.billingLabel)})
                         </span>
                       )}
                       {stop.adHocQuote &&
@@ -870,7 +870,7 @@ export function TripSummary({
                         stop.adHocQuote.estimatedCostEur >
                           stop.bestCardQuote.estimatedCostEur + 0.5 && (
                           <span className="text-slate-400 num">
-                            Ad-hoc {stop.adHocQuote.estimatedCostEur.toFixed(2).replace('.', ',')} €
+                            Ad-hoc {formatDecimal(stop.adHocQuote.estimatedCostEur, 2)} €
                           </span>
                         )}
                     </div>
@@ -1125,12 +1125,14 @@ export function TripSummary({
                       className="flex items-center justify-between gap-2 rounded-lg bg-slate-950/80 px-2.5 py-1.5 text-[11px]"
                     >
                       <div className="min-w-0">
-                        <div className="truncate font-semibold text-slate-100">{ch.name}</div>
+                        <div className="truncate font-semibold text-slate-100">
+                          {serverText(ch.name)}
+                        </div>
                         <div className="text-[10px] text-slate-400 num">
                           {ch.operator} • {ch.maxPowerKw} kW ({ch.connectorTypes.join('/')}) •{' '}
                           {ch.distanceFromRouteKm.toFixed(1)} km
                           {ch.adHocPrice?.pricePerKwhEur
-                            ? ` • Ad-hoc ${ch.adHocPrice.pricePerKwhEur.toFixed(2).replace('.', ',')} €/kWh`
+                            ? ` • Ad-hoc ${formatDecimal(ch.adHocPrice.pricePerKwhEur, 2)} €/kWh`
                             : ''}
                         </div>
                       </div>

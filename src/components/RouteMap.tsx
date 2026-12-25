@@ -514,7 +514,7 @@ export function RouteMap({
         const el = markerElement(
           'w-3 h-3 rounded-full bg-slate-800/95 border-2 border-emerald-400/80 hover:scale-150 transition cursor-pointer shadow',
         );
-        el.title = `${ch.name} (${ch.maxPowerKw} kW)`;
+        el.title = `${serverText(ch.name)} (${ch.maxPowerKw} kW)`;
 
         const live = availabilityInfo(ch.availability);
         const availHtml = live
@@ -524,7 +524,7 @@ export function RouteMap({
         const popupEl = document.createElement('div');
         popupEl.className = 'text-xs min-w-[190px]';
         popupEl.innerHTML = `
-          <div class="font-semibold text-slate-100">${escapeHtml(ch.name)}</div>
+          <div class="font-semibold text-slate-100">${escapeHtml(serverText(ch.name))}</div>
           <div class="text-slate-300 mt-0.5">${escapeHtml(ch.operator)} • ${escapeHtml(ch.maxPowerKw)} kW CCS</div>
           <div class="text-slate-400">km ${Math.round(ch.routeKm)} • ${ch.distanceFromRouteKm.toFixed(1)} km ${en ? 'off route' : 'abseits'}</div>
           ${availHtml}
@@ -569,7 +569,7 @@ export function RouteMap({
           <span class="font-bold text-amber-400">${en ? 'Charging stop' : 'Ladestopp'} #${idx + 1}</span>
           ${availBadge}
         </div>
-        <div class="font-bold text-white text-sm leading-snug">${escapeHtml(stop.station.name)}</div>
+        <div class="font-bold text-white text-sm leading-snug">${escapeHtml(serverText(stop.station.name))}</div>
         <div class="text-slate-300">${escapeHtml(stop.station.operator)} • max. ${escapeHtml(stop.station.maxPowerKw)} kW</div>
         <div class="grid grid-cols-2 gap-2 pt-1 text-[11px]">
           <div class="min-w-0 rounded-xl bg-slate-800/90 px-2.5 py-1.5">

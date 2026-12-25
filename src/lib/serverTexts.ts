@@ -11,6 +11,7 @@ export const SERVER_TEXTS: Record<string, string> = {
   'Aktuelle Position': 'Current location',
   'Zwischenstopp {}': 'Waypoint {}',
   'CCS Schnelllader': 'CCS fast charger',
+  '{} Schnelllader': '{} fast charger',
 
   // Planning
   'Auf der realen Strecke kommst du bei „{}“ mit nur ~{} % an (Ziel: ≥ {} %).':
@@ -109,6 +110,10 @@ export const SERVER_TEXTS: Record<string, string> = {
     'Distance-based toll in Croatia (HAC, card or ENC).',
 
   // Prices
+  '{} €/kWh': '€{}/kWh',
+  '{} €/Min (≈{} €/kWh)': '€{}/min (≈€{}/kWh)',
+  '{} €/kWh (E-Control Live)': '€{}/kWh (E-Control live)',
+  '{} €/Min (≈{} €/kWh, E-Control)': '€{}/min (≈€{}/kWh, E-Control)',
   'Blockiergebühr ab {} Min (+{} €)': 'Idle fee after {} min (+€{})',
   'Achtung: Blockiergebühr ab {} Min (aktuell ~{} Min)': 'Idle fee after {} min (now ~{} min)',
   'Standardtarif (Schätzung)': 'Standard tariff (estimate)',
@@ -211,6 +216,7 @@ const patterns = Object.entries(SERVER_TEXTS)
 export function serverText(text: string): string {
   if (getLanguage() === 'de') return text;
   if (Object.hasOwn(SERVER_TEXTS, text)) return SERVER_TEXTS[text];
+  if (/^\d+,\d+$/.test(text)) return text.replace(',', '.');
   for (const { regex, english } of patterns) {
     const values = regex.exec(text)?.slice(1);
     // A value can hold translatable parts itself, such as the list of route wishes.

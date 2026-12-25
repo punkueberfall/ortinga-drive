@@ -46,6 +46,8 @@ describe('texts from the server', () => {
         'Der Routingdienst OSRM kann folgende Vorgaben nicht umsetzen: Mautstraßen meiden, Fähren meiden. Die Route wurde ohne sie berechnet.',
       ),
     ).toContain('does not support: avoid toll roads, avoid ferries.');
+    expect(serverText('0,20 €/Min (≈0,31 €/kWh)')).toBe('€0.20/min (≈€0.31/kWh)');
+    expect(serverText('EWE Go Schnelllader')).toBe('EWE Go fast charger');
     expect(serverText('Something else')).toBe('Something else');
   });
 });

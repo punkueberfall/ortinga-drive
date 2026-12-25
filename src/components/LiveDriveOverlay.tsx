@@ -506,7 +506,10 @@ export function LiveDriveOverlay({
           className="rounded-2xl border border-rose-500/50 bg-rose-500/15 p-3 space-y-2 text-xs"
         >
           <div className="font-extrabold text-rose-200">
-            {t(`${nextStop?.station.name} ist voll`, `${nextStop?.station.name} is full`)}
+            {t(
+              `${serverText(nextStop?.station.name ?? '')} ist voll`,
+              `${serverText(nextStop?.station.name ?? '')} is full`,
+            )}
           </div>
           <div className="text-rose-100/90">
             {t('Empfohlene Alternative:', 'Suggested alternative:')}{' '}
@@ -623,7 +626,7 @@ export function LiveDriveOverlay({
             </div>
             <div className="text-[11px] text-orange-100/90">
               {t('Noch ca.', 'About')} <strong>{Math.round(kmToNextStop)} km</strong>{' '}
-              {t('bis', 'to')} <strong>{nextStop.station.name}</strong> —{' '}
+              {t('bis', 'to')} <strong>{serverText(nextStop.station.name)}</strong> —{' '}
               {t(
                 `dein Akku braucht bei Kälte ca. ${nextStop.preconditioningRecommendedMinBefore || 30} Min Vorlauf für volle DC-Power.`,
                 `your battery needs ~${nextStop.preconditioningRecommendedMinBefore || 30} min of preheating in cold weather for full DC speed.`,
@@ -673,8 +676,8 @@ export function LiveDriveOverlay({
               <label className="flex items-center justify-between gap-2">
                 {passedStop
                   ? t(
-                      `Akku nach ${passedStop.station.name} (%)`,
-                      `Battery after ${passedStop.station.name} (%)`,
+                      `Akku nach ${serverText(passedStop.station.name)} (%)`,
+                      `Battery after ${serverText(passedStop.station.name)} (%)`,
                     )
                   : liveSocReading
                     ? t('Veralteter Messwert. Akku jetzt (%)', 'Stale reading. Battery now (%)')
@@ -742,7 +745,7 @@ export function LiveDriveOverlay({
                 {Math.round(kmToNextStop ?? 0)} km)
               </div>
               <div className="mt-0.5 truncate text-sm font-bold text-white">
-                {nextStop.station.name}
+                {serverText(nextStop.station.name)}
               </div>
               <div className="text-xs text-slate-400 num">
                 {nextStop.station.operator} • {nextStop.station.maxPowerKw} kW •{' '}
@@ -850,7 +853,7 @@ export function LiveDriveOverlay({
               {t('Pause am nächsten Lader', 'Break at the next charger')}
               <span className="block truncate text-xs font-normal text-slate-300 num">
                 {nextBreak
-                  ? `${nextBreak.station.name} · ${Math.round(nextBreak.kmAhead)} km`
+                  ? `${serverText(nextBreak.station.name)} · ${Math.round(nextBreak.kmAhead)} km`
                   : t('Kein erreichbarer Lader voraus bekannt', 'No reachable charger known ahead')}
               </span>
             </span>
@@ -869,7 +872,7 @@ export function LiveDriveOverlay({
                   >
                     <div className="min-w-0">
                       <div className="truncate text-sm font-semibold text-white">
-                        {station.name}
+                        {serverText(station.name)}
                       </div>
                       <div className="text-xs text-slate-300">
                         {Math.round(kmAhead)} km · {t('Ankunft', 'arrive')} ≈
