@@ -148,6 +148,8 @@ export function Dialogs({
           <PlanOptionsModal
             initialSection={planOptionsSection}
             options={options}
+            origin={origin}
+            destination={destination}
             excludedChargerCount={excludedChargerIds.length}
             onClearExcludedChargers={() => setExcludedChargerIds([])}
             onApply={(next) => {

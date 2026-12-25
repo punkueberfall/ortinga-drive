@@ -4,17 +4,19 @@ interface SwitchProps {
   checked: boolean;
   onChange: (checked: boolean) => void;
   ariaLabel?: string;
+  disabled?: boolean;
 }
 
-export function Switch({ checked, onChange, ariaLabel }: SwitchProps) {
+export function Switch({ checked, onChange, ariaLabel, disabled }: SwitchProps) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={checked}
       aria-label={ariaLabel}
+      disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
+      className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors cursor-pointer disabled:cursor-default disabled:opacity-40 ${
         checked ? 'border-emerald-400/50 bg-emerald-400' : 'border-white/10 bg-card-hover'
       }`}
     >

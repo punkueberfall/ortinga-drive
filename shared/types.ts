@@ -262,6 +262,7 @@ export interface RouteAvoidOptions {
   borders: boolean;
 }
 
+/** Shown as one switch: any flag prefers likely service areas. The rest is kept for old profiles. */
 export interface ChargerAmenityPrefs {
   restroom: boolean;
   trailerFriendly: boolean;
@@ -325,6 +326,8 @@ export interface TripOptions {
   routeOptimizationGoal?: RouteOptimizationGoal;
   mealBreak?: MealBreakOption;
   liveBatteryTempC?: number;
+  /** Key of the trip end where the car can charge (see effectiveOptions in tripOptions.ts). */
+  chargeAtDestination?: string;
   avoid: RouteAvoidOptions;
   useLiveTraffic: boolean;
   allowSpeedAdjustment: boolean;
@@ -351,7 +354,8 @@ export interface TripOptions {
 }
 
 /** Fields that belong to one trip rather than to the user's standing preferences. */
-export type TripDraftField = 'startSocPct' | 'departureTimeIso' | 'roundTrip' | 'liveBatteryTempC';
+export type TripDraftField =
+  'startSocPct' | 'departureTimeIso' | 'roundTrip' | 'liveBatteryTempC' | 'chargeAtDestination';
 export type TripPreferences = Omit<TripOptions, TripDraftField> &
   Partial<Pick<TripOptions, TripDraftField>>;
 

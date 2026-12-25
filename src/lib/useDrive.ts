@@ -56,6 +56,8 @@ export function useDrive(plan: RoutePlanResponse, onGpsUpdate: (p: LatLng | null
     gpsPos: valid ? fix : null,
     gpsError: error || (fix && !valid ? 'GPS veraltet' : ''),
     offRoute: Boolean(valid && track?.offRoute),
+    /** Distance to the route while off it; 0 on the route or when it cannot be told. */
+    offRouteKm: track?.misses && Number.isFinite(track.offsetM) ? track.offsetM / 1000 : 0,
     expected: valid && track && !track.misses ? expectedSoc(plan.profile, km) : undefined,
   };
 }

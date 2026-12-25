@@ -194,7 +194,8 @@ describe('Live charging session assistant', () => {
     expect(status!.remainingSocPct).toBe(34);
     expect(status!.readyToContinue).toBe(false);
     expect(status!.estimatedRemainingMin).toBeGreaterThan(20);
-    expect(status!.slowChargerWarning).toContain('38 kW');
+    expect(status!.slowCharger).toBe(true);
+    expect(status!.livePowerKw).toBe(38);
   });
 
   it('signals readyToContinue when target departure SoC is reached', () => {

@@ -29,7 +29,8 @@ export function useTripActions({
   plan,
   stale,
   activeVehicle,
-}: Pick<ReturnType<typeof usePlanning>, 'plan' | 'stale' | 'activeVehicle'>) {
+  tripOptions,
+}: Pick<ReturnType<typeof usePlanning>, 'plan' | 'stale' | 'activeVehicle' | 'tripOptions'>) {
   const {
     vehicles,
     setVehicles,
@@ -189,7 +190,7 @@ export function useTripActions({
     if (stale) {
       return { status: 'error', error: 'Route ist veraltet — bitte zuerst neu berechnen.' };
     }
-    return sendActiveRouteApi(buildActiveCarRoute(plan, options));
+    return sendActiveRouteApi(buildActiveCarRoute(plan, tripOptions));
   };
 
   return {

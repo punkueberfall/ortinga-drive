@@ -17,6 +17,7 @@ export function ResultPanel({
     | 'error'
     | 'stale'
     | 'status'
+    | 'tripOptions'
     | 'runPlan'
     | 'handleExcludeCharger'
     | 'handleSwapCharger'
@@ -66,6 +67,7 @@ export function ResultPanel({
     error,
     stale,
     status,
+    tripOptions,
     runPlan,
     handleExcludeCharger,
     handleSwapCharger,
@@ -178,12 +180,12 @@ export function ResultPanel({
         onAdjust={() => openOptions('charging')}
         onRetry={() => runPlan()}
         plan={plan}
-        minChargerSoc={options.minChargerArrivalSocPct}
+        minChargerSoc={tripOptions.minChargerArrivalSocPct}
         currentCalibrationPct={adjustment}
         calibration={tripCalibration}
         capacity={activeVehicle.batteryUsableKwh}
         reviewTrip={reviewTrip}
-        destinationReserve={options.minDestinationSocPct}
+        destinationReserve={tripOptions.minDestinationSocPct}
         calibrationHistory={matchingHistory(
           calibrationHistory,
           activeVehicle,

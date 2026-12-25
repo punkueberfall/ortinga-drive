@@ -157,7 +157,7 @@ export default function App() {
               <button
                 type="button"
                 className="block font-bold underline py-2"
-                onClick={() => runPlan()}
+                onClick={() => runPlan({ stayInDrive: cardView === 'drive' })}
               >
                 Erneut versuchen
               </button>

@@ -1,4 +1,4 @@
-import type { TripOptions, TripPreferences } from '../../shared/types';
+import type { LatLng, TripOptions, TripPreferences } from '../../shared/types';
 
 /**
  * Trip options mix standing preferences (networks, reserves, speed, ...) with fields that only
@@ -11,6 +11,7 @@ export function preferencesOf(options: TripOptions | TripPreferences): TripPrefe
     departureTimeIso: _departureTimeIso,
     roundTrip: _roundTrip,
     liveBatteryTempC: _liveBatteryTempC,
+    chargeAtDestination: _chargeAtDestination,
     ...preferences
   } = options;
   return preferences;
@@ -23,6 +24,21 @@ export function withPreferences(
 ): TripOptions {
   if (!incoming) return current;
   return { ...current, ...preferencesOf(incoming as TripPreferences) };
+}
+
+/** Arrival reserve that is enough when the car can charge at the destination. */
+export const CHARGE_AT_DESTINATION_SOC_PCT = 8;
+
+/** Stored instead of a plain flag, so the lower reserve never carries over to another destination. */
+export const placeKey = (place: LatLng) => `${place.lat.toFixed(4)},${place.lng.toFixed(4)}`;
+
+/** Options as planned: a charger at the trip end lowers the arrival reserve. */
+export function effectiveOptions(options: TripOptions, end: LatLng | null): TripOptions {
+  if (!end || options.chargeAtDestination !== placeKey(end)) return options;
+  return {
+    ...options,
+    minDestinationSocPct: Math.min(options.minDestinationSocPct, CHARGE_AT_DESTINATION_SOC_PCT),
+  };
 }
 
 /** A departure time that already passed means "now". */
