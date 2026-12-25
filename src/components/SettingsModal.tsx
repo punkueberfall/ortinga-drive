@@ -15,6 +15,7 @@ import {
 import { useState } from 'react';
 import { useI18n } from '../lib/i18n';
 import { CHARGING_NETWORKS } from '../../shared/networks';
+import { PRICES_AS_OF } from '../../shared/pricing';
 import type {
   ChargingCard,
   LiveSocConfig,
@@ -621,6 +622,9 @@ export function SettingsModal({
                         'Aktivierte Karten werden an jedem Stopp automatisch verglichen (kWh- & AT-Minutentarife anhand der echten Fahrzeug-Ladezeit!).',
                         'Enabled cards are automatically compared at every stop (kWh & per-minute tariffs using actual vehicle charge duration).',
                       )}
+                    </p>
+                    <p className="text-slate-500">
+                      {t(`Stand: ${PRICES_AS_OF}`, `Prices as of ${PRICES_AS_OF}`)}
                     </p>
                   </div>
                   <button
