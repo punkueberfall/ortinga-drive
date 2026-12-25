@@ -36,7 +36,7 @@
     margin: 0;
     padding: 0;
     overflow: hidden;
-    background-color: #0b1120;
+    background-color: #1e2125;
     color: #f1f5f9;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
@@ -65,7 +65,7 @@
 
 /* MapLibre popup & controls — dark glass */
 .maplibregl-popup-content {
-  background: rgba(15, 23, 42, 0.96) !important;
+  background: rgba(38, 41, 46, 0.96) !important;
   color: #f8fafc !important;
   border: 1px solid rgba(148, 163, 184, 0.22);
   border-radius: 16px !important;
@@ -75,8 +75,8 @@
   font-family: inherit;
 }
 .maplibregl-popup-tip {
-  border-top-color: rgba(15, 23, 42, 0.96) !important;
-  border-bottom-color: rgba(15, 23, 42, 0.96) !important;
+  border-top-color: rgba(38, 41, 46, 0.96) !important;
+  border-bottom-color: rgba(38, 41, 46, 0.96) !important;
 }
 .maplibregl-popup-close-button {
   color: #cbd5e1 !important;
@@ -84,7 +84,7 @@
   padding: 4px 10px !important;
 }
 .maplibregl-ctrl-group {
-  background: rgba(15, 23, 42, 0.88) !important;
+  background: rgba(38, 41, 46, 0.88) !important;
   border: 1px solid rgba(148, 163, 184, 0.2) !important;
   border-radius: 14px !important;
   overflow: hidden;
@@ -101,7 +101,7 @@
   right: 16px !important;
 }
 .maplibregl-ctrl-attrib {
-  background: rgba(15, 23, 42, 0.65) !important;
+  background: rgba(38, 41, 46, 0.65) !important;
   color: #94a3b8 !important;
   border-radius: 9999px !important;
   margin: 0 12px 12px 0 !important;
@@ -113,12 +113,13 @@
 /* Use the same semantic palette in the planner, its dialogs and the map controls. */
 .planner {
   color-scheme: dark;
-  --app: #0e1116;
-  --surface: #111315;
-  --field: #181b20;
-  --card: #22252a;
-  --card-hover: #2b2f36;
-  --raised: #383c42;
+  /* Anthracite rather than black; the slate steps below follow it. */
+  --app: #1e2125;
+  --surface: #26292e;
+  --field: #2d3136;
+  --card: #34383e;
+  --card-hover: #3e4349;
+  --raised: #4b5057;
   --ink: #f8fafc;
   --brand: #6ed684;
   --brand-fill: #6ed684;
@@ -127,7 +128,13 @@
   --inverse: #eceff4;
   --inverse-hover: #ffffff;
   --on-inverse: #111315;
-  --subtle: #94a3b8;
+  --subtle: #a3b0c2;
+  --color-slate-950: #1e2125;
+  --color-slate-900: #26292e;
+  --color-slate-800: #34383e;
+  --color-slate-700: #4b5057;
+  --color-slate-500: #94a0b2;
+  --color-slate-400: #a3b0c2;
 }
 .planner[data-theme=light] {
   color-scheme: light;

@@ -22,7 +22,7 @@ export function useAppearance() {
     saveMapTheme(theme);
     document
       .querySelector('meta[name=theme-color]')
-      ?.setAttribute('content', theme === 'light' ? '#ffffff' : '#111315');
+      ?.setAttribute('content', theme === 'light' ? '#ffffff' : '#26292e');
   }, [mode, theme]);
   function cycle() {
     setMode(

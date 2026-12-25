@@ -16,6 +16,7 @@ import type { RoutePlanResponse } from '../../shared/types';
 import { apiFetch, readJson } from '../lib/apiClient';
 import { availabilityInfo } from '../lib/availability';
 import { escapeHtml } from '../lib/html';
+import { softenDarkStyle } from '../lib/mapStyle';
 import { serverText } from '../lib/serverTexts';
 import { hasSidePanel } from '../lib/sidePanel';
 import { useI18n } from '../lib/i18n';
@@ -272,7 +273,8 @@ export function RouteMap({
         const style = await res.json();
         if (!style || style.version !== 8 || !style.sources || !Array.isArray(style.layers))
           throw new Error();
-        if (!disposed) map.setStyle(style, { diff: false });
+        if (!disposed)
+          map.setStyle(theme === 'dark' ? softenDarkStyle(style) : style, { diff: false });
       })
       .catch(() => {
         if (disposed) return;
@@ -285,7 +287,7 @@ export function RouteMap({
               {
                 id: 'empty',
                 type: 'background',
-                paint: { 'background-color': theme === 'dark' ? '#17232f' : '#e5edf1' },
+                paint: { 'background-color': theme === 'dark' ? '#2e3033' : '#e5edf1' },
               },
             ],
           },
