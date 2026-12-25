@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { buildActiveCarRoute } from '../../shared/activeRoute.js';
+import { haversineDistanceM } from '../../shared/physics.js';
 import { planningVehicle } from '../../shared/calibration.js';
 import { routeStatus } from '../../shared/journey.js';
 import {
@@ -10,6 +11,7 @@ import {
 import { DEFAULT_CHARGING_CARDS } from '../../shared/pricing.js';
 import type {
   ActiveCarRoute,
+  LatLng,
   RoutePlanRequest,
   SyncedUserProfile,
   TripOptions,
@@ -56,6 +58,30 @@ const FALLBACK_TRIP_OPTIONS: TripOptions = {
   preferSingleFastStops: true,
   batteryPreconditioning: true,
 };
+
+/** Waypoints within this distance ahead count as reached (GPS and thinned route line). */
+const WAYPOINT_REACHED_KM = 1;
+
+/** Waypoints of the active route that the car has not reached yet. */
+function openWaypoints(route: ActiveCarRoute | null, pos: LatLng, drivenKm: unknown) {
+  const waypoints = (Array.isArray(route?.waypoints) ? route.waypoints : []).filter(
+    (w) => Math.abs(w?.lat) <= 90 && Math.abs(w?.lng) <= 180 && Number.isFinite(w?.km),
+  );
+  const path = Array.isArray(route?.path) ? route.path : [];
+  let km = 0;
+  if (typeof drivenKm === 'number' && Number.isFinite(drivenKm)) {
+    km = drivenKm;
+  } else if (path.length) {
+    // shortcut: apps that do not send drivenKm get the nearest point of the route line, on a road
+    // driven twice the first pass. Remove once no such app version is in use.
+    const distances = path.map(([lat, lng]) => haversineDistanceM(pos, { lat, lng }));
+    const nearest = Math.min(...distances);
+    km = path[distances.findIndex((d) => d <= nearest + 1000)][2];
+  }
+  return waypoints
+    .filter((w) => w.km > km + WAYPOINT_REACHED_KM)
+    .map(({ label, lat, lng }) => ({ label, lat, lng }));
+}
 
 export function registerProfile(
   app: Hono,
@@ -165,6 +191,7 @@ export function registerProfile(
       destinationLat?: number;
       destinationLng?: number;
       destinationLabel?: string;
+      drivenKm?: number;
       excludeChargerIds?: string[];
     } | null;
 
@@ -224,6 +251,13 @@ export function registerProfile(
     const baseOptions: TripOptions = {
       ...FALLBACK_TRIP_OPTIONS,
       ...(profile?.options ?? {}),
+      // The sent route knows the reserves of this trip; the profile only has the defaults.
+      ...(activeRoute?.minChargerArrivalSocPct !== undefined && {
+        minChargerArrivalSocPct: activeRoute.minChargerArrivalSocPct,
+      }),
+      ...(activeRoute?.minDestinationSocPct !== undefined && {
+        minDestinationSocPct: activeRoute.minDestinationSocPct,
+      }),
       roundTrip: false,
       departureTimeIso: undefined,
       startSocPct: Math.round(body.currentSocPct),
@@ -254,7 +288,7 @@ export function registerProfile(
     const planReq: RoutePlanRequest = {
       origin: { lat: body.lat, lng: body.lng, label: 'Aktuelle Position' },
       destination: { lat: destLat, lng: destLng, label: destLabel },
-      waypoints: [],
+      waypoints: openWaypoints(activeRoute, { lat: body.lat, lng: body.lng }, body.drivenKm),
       vehicle: calibratedVehicle,
       options: baseOptions,
       includeAlternatives: false,

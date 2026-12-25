@@ -13,7 +13,7 @@ export function freshReading(reading: LiveSocReading | null, now: number) {
     : null;
 }
 
-type RoadPoint = LatLng & { km: number };
+export type RoadPoint = LatLng & { km: number };
 export function roadPoints(plan: Pick<RoutePlanResponse, 'geometry' | 'summary'>): RoadPoint[] {
   let length = 0;
   const road: RoadPoint[] = [];
