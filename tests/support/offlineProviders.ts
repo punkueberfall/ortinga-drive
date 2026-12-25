@@ -26,6 +26,7 @@ export function offlineProviders(chargers: ChargerStation[] = []): Partial<Plann
       degraded: false,
     }),
     enrichStopsWithTomTomAvailability: async () => {},
+    enrichStopsWithOcpdbAvailability: async () => {},
     enrichStopsWithNearbyAmenities: async () => {},
   };
 }

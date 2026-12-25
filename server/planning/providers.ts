@@ -2,6 +2,7 @@ import type { LatLng, RoutePlanRequest } from '../../shared/types.js';
 import { enrichStopsWithNearbyAmenities } from '../services/amenities.js';
 import { enrichStopsWithTomTomAvailability, findCorridorChargers } from '../services/chargers.js';
 import { enrichChargersWithEControl } from '../services/econtrol.js';
+import { enrichStopsWithOcpdbAvailability } from '../services/ocpdb.js';
 import { calculateRawRoute, calculateRouteAlternatives } from '../services/routing.js';
 import { enrichRouteWithElevationAndWeather } from '../services/weatherElevation.js';
 import type { AppEnv } from '../environment.js';
@@ -14,6 +15,7 @@ export function defaultProviders() {
     calculateRouteAlternatives,
     findCorridorChargers,
     enrichStopsWithTomTomAvailability,
+    enrichStopsWithOcpdbAvailability,
     enrichChargersWithEControl,
     enrichRouteWithElevationAndWeather,
     enrichStopsWithNearbyAmenities,

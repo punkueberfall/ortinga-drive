@@ -176,9 +176,13 @@ export async function evaluateRoute(rawRoute: RawRouteResult, context: PlanningC
   // 4b. Enrich chosen charging stops with live TomTom availability + real nearby amenities
   if (opt.chargingStops.length > 0) {
     await Promise.all([
-      providers
-        .enrichStopsWithTomTomAvailability?.(opt.chargingStops, tomtomApiKey)
-        .catch(() => {}),
+      (async () => {
+        await providers
+          .enrichStopsWithTomTomAvailability?.(opt.chargingStops, tomtomApiKey)
+          .catch(() => {});
+        // Open data for Germany, only for the stops TomTom left without a status.
+        await providers.enrichStopsWithOcpdbAvailability?.(opt.chargingStops).catch(() => {});
+      })(),
       providers.enrichStopsWithNearbyAmenities(opt.chargingStops, env.TELEMETRY_KV).catch((err) => {
         logEvent('warn', 'amenities_failed', { error: errorName(err) });
         rerouteWarnings.push('Ausstattung der Ladestationen konnte nicht geladen werden.');
