@@ -65,6 +65,21 @@ function resampleRoutePoints(dense: RawRoutePoint[], targetStepKm: number): RawR
   return out;
 }
 
+/**
+ * Scales the point speeds so that driving the sampled points takes exactly `durationSec`.
+ * The incoming speeds only say which parts are faster; the provider knows the total.
+ * shortcut: ferry time slows every land section alike, split it off if long ferries matter.
+ */
+function matchDuration(points: RawRoutePoint[], durationSec: number): RawRoutePoint[] {
+  let sec = 0;
+  for (let i = 1; i < points.length; i++) {
+    sec += ((points[i].distanceKm - points[i - 1].distanceKm) / points[i].speedKmh) * 3600;
+  }
+  if (!(durationSec > 0 && sec > 0)) return points;
+  const factor = sec / durationSec;
+  return points.map((p) => ({ ...p, speedKmh: p.speedKmh * factor }));
+}
+
 async function fetchTomTomRoutes(
   points: LatLng[],
   apiKey: string,
@@ -152,11 +167,6 @@ async function fetchTomTomRoutes(
       }
     }
 
-    const avgRouteSpeedKmh =
-      route.summary.travelTimeInSeconds > 0
-        ? route.summary.lengthInMeters / 1000 / (route.summary.travelTimeInSeconds / 3600)
-        : 85;
-
     const geometry: Array<[number, number]> = [];
     const dense: RawRoutePoint[] = [];
     let cumKm = 0;
@@ -167,10 +177,8 @@ async function fetchTomTomRoutes(
         cumKm += haversineDistanceM(allPts[i - 1], p) / 1000;
       }
       geometry.push([p.lng, p.lat]);
-      const isMotorway = motorwaySet.has(i);
-      const speedKmh = isMotorway
-        ? Math.max(100, Math.min(130, avgRouteSpeedKmh * 1.15))
-        : Math.max(42, Math.min(90, avgRouteSpeedKmh * 0.82));
+      // Relative speeds only, matchDuration turns them into real ones.
+      const speedKmh = motorwaySet.has(i) ? 115 : 75;
 
       dense.push({
         lat: p.lat,
@@ -181,7 +189,11 @@ async function fetchTomTomRoutes(
     }
 
     const thinGeometry = thinPolyline(geometry, 1200);
-    const sampledPoints = resampleRoutePoints(dense, Math.max(2.5, cumKm / 78));
+    // TomTom's travel time already contains the traffic delay, which is added separately later.
+    const sampledPoints = matchDuration(
+      resampleRoutePoints(dense, Math.max(2.5, cumKm / 78)),
+      route.summary.travelTimeInSeconds - (route.summary.trafficDelayInSeconds ?? 0),
+    );
 
     return {
       provider: 'tomtom' as const,
@@ -290,7 +302,10 @@ async function fetchOsrmRoutes(
     }
 
     const thinGeometry = thinPolyline(coordsList, 1200);
-    const sampledPoints = resampleRoutePoints(dense, Math.max(2.5, cumKm / 78));
+    const sampledPoints = matchDuration(
+      resampleRoutePoints(dense, Math.max(2.5, cumKm / 78)),
+      route.duration,
+    );
 
     return {
       provider: 'osrm' as const,
