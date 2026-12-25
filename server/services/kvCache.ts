@@ -9,6 +9,15 @@ interface MemoryCacheEntry {
 const memoryCache = new Map<string, MemoryCacheEntry>();
 const MAX_MEMORY_ENTRIES = 120;
 
+function remember(key: string, value: string, ttlMs: number): void {
+  memoryCache.delete(key);
+  if (memoryCache.size >= MAX_MEMORY_ENTRIES) {
+    const firstKey = memoryCache.keys().next().value;
+    if (firstKey) memoryCache.delete(firstKey);
+  }
+  memoryCache.set(key, { value, expiresAt: Date.now() + ttlMs });
+}
+
 export async function getCachedJson<T>(key: string, kv?: TelemetryKVLike): Promise<T | null> {
   const now = Date.now();
   const mem = memoryCache.get(key);
@@ -33,7 +42,7 @@ export async function getCachedJson<T>(key: string, kv?: TelemetryKVLike): Promi
       const raw = await kv.get(`cache:${key}`);
       if (raw) {
         const parsed = JSON.parse(raw) as T;
-        memoryCache.set(key, { value: raw, expiresAt: now + 60_000 });
+        remember(key, raw, 60_000);
         return parsed;
       }
     } catch (err) {
@@ -51,15 +60,7 @@ export async function setCachedJson<T>(
   kv?: TelemetryKVLike,
 ): Promise<void> {
   const serialized = JSON.stringify(value);
-  memoryCache.delete(key);
-  if (memoryCache.size >= MAX_MEMORY_ENTRIES) {
-    const firstKey = memoryCache.keys().next().value;
-    if (firstKey) memoryCache.delete(firstKey);
-  }
-  memoryCache.set(key, {
-    value: serialized,
-    expiresAt: Date.now() + ttlSeconds * 1000,
-  });
+  remember(key, serialized, ttlSeconds * 1000);
 
   if (kv) {
     try {

@@ -5,7 +5,7 @@ import { enrichRouteWithElevationAndWeather } from '../services/weatherElevation
 import type { PlanningContext } from './providers.js';
 import type { RawRouteResult } from '../services/routing.js';
 export async function loadCorridor(rawRoute: RawRouteResult, context: PlanningContext) {
-  const { req, env, providers, tomtomApiKey, ocmApiKey, econtrolApiKey, econtrolReferer } = context;
+  const { req, providers, tomtomApiKey, ocmApiKey, econtrolApiKey, econtrolReferer } = context;
   const weatherKeyExtra = `${req.options.weatherMode}:${req.options.departureTimeIso?.slice(0, 16) ?? 'now'}:${req.options.manualTempC}:${req.options.manualHeadwindMode}:${req.options.manualWindKmh}`;
   const weatherCacheKey = buildCorridorCacheKey('wx', rawRoute.sampledPoints, weatherKeyExtra);
   const chargerCacheKey = buildCorridorCacheKey(
@@ -18,14 +18,16 @@ export async function loadCorridor(rawRoute: RawRouteResult, context: PlanningCo
     points: RawRoutePoint[] = rawRoute.sampledPoints,
     cacheKey: string = weatherCacheKey,
   ) => {
-    const cached = await providers.cache?.get<
-      Awaited<ReturnType<typeof enrichRouteWithElevationAndWeather>>
-    >(cacheKey, env.TELEMETRY_KV);
+    const cached =
+      await providers.cache?.get<Awaited<ReturnType<typeof enrichRouteWithElevationAndWeather>>>(
+        cacheKey,
+      );
     if (cached) return cached;
     const fresh = await providers.enrichRouteWithElevationAndWeather(points, req.options);
     // Degraded results (interpolated elevation, manual weather fallback) would otherwise
     // pin the fallback for 15 minutes even after the provider recovered.
-    if (!fresh.degraded) await providers.cache?.put(cacheKey, fresh, 900, env.TELEMETRY_KV);
+    // Route caches live for minutes and stay in memory: KV writes are too scarce for them.
+    if (!fresh.degraded) await providers.cache?.put(cacheKey, fresh, 900);
     return fresh;
   };
 
@@ -35,7 +37,7 @@ export async function loadCorridor(rawRoute: RawRouteResult, context: PlanningCo
       provider: Awaited<ReturnType<typeof findCorridorChargers>>['provider'];
       warnings: string[];
       econtrolWarnings: string[];
-    }>(chargerCacheKey, env.TELEMETRY_KV);
+    }>(chargerCacheKey);
     if (cached) return cached;
 
     const fresh = await providers.findCorridorChargers(
@@ -43,7 +45,6 @@ export async function loadCorridor(rawRoute: RawRouteResult, context: PlanningCo
       req.options.minChargerPowerKw,
       tomtomApiKey,
       ocmApiKey,
-      env.TELEMETRY_KV,
     );
     const ecWarnings: string[] = [];
     if (econtrolApiKey && fresh.chargers.length > 0) {
@@ -56,7 +57,7 @@ export async function loadCorridor(rawRoute: RawRouteResult, context: PlanningCo
     }
     const bundled = { ...fresh, econtrolWarnings: ecWarnings };
     if (fresh.chargers.length > 0) {
-      await providers.cache?.put(chargerCacheKey, bundled, 300, env.TELEMETRY_KV);
+      await providers.cache?.put(chargerCacheKey, bundled, 300);
     }
     return bundled;
   };

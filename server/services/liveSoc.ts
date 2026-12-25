@@ -11,16 +11,31 @@ const TELEMETRY_KV_KEY = 'latest_vehicle_telemetry_v1';
 // In-memory fallback for Node/Portainer and unit tests; Cloudflare Workers uses TELEMETRY_KV
 let latestWebhookTelemetry: LiveSocReading | null = null;
 
+// Cloudflare's free KV plan allows 1,000 writes a day and a car posts up to 180 times an hour.
+// Other isolates only see KV; a reading this old is still fine for the client.
+const KV_WRITE_INTERVAL_MS = 60_000;
+let persistedTelemetry: LiveSocReading | null = null;
+
+function worthWriting(reading: LiveSocReading, last: LiveSocReading | null): boolean {
+  return (
+    !last ||
+    reading.isCharging !== last.isCharging ||
+    Math.abs(reading.socPct - last.socPct) >= 2 ||
+    Date.parse(reading.updatedAt) - Date.parse(last.updatedAt) >= KV_WRITE_INTERVAL_MS
+  );
+}
+
 export async function saveWebhookTelemetry(
   reading: LiveSocReading,
   kv?: TelemetryKVLike,
 ): Promise<void> {
   latestWebhookTelemetry = reading;
-  if (kv) {
+  if (kv && worthWriting(reading, persistedTelemetry)) {
     try {
       await kv.put(TELEMETRY_KV_KEY, JSON.stringify(reading), {
         expirationTtl: 60 * 60 * 24 * 7, // keep for 7 days
       });
+      persistedTelemetry = reading;
     } catch {
       // Fall back to in-memory copy if KV temporarily fails
     }
@@ -30,17 +45,19 @@ export async function saveWebhookTelemetry(
 export async function getLatestWebhookTelemetry(
   kv?: TelemetryKVLike,
 ): Promise<LiveSocReading | null> {
-  if (kv) {
-    try {
-      const raw = await kv.get(TELEMETRY_KV_KEY);
-      if (raw) {
-        return JSON.parse(raw) as LiveSocReading;
-      }
-    } catch {
-      // Ignore KV parse/network error and fall back
-    }
+  let stored: LiveSocReading | null = null;
+  try {
+    const raw = await kv?.get(TELEMETRY_KV_KEY);
+    if (raw) stored = JSON.parse(raw) as LiveSocReading;
+  } catch {
+    // Ignore KV parse/network error and fall back
   }
-  return latestWebhookTelemetry;
+  // This isolate may hold a reading it has not written yet, another one may have written a newer.
+  const memory = latestWebhookTelemetry;
+  if (memory && (!stored || Date.parse(memory.updatedAt) >= Date.parse(stored.updatedAt))) {
+    return memory;
+  }
+  return stored;
 }
 
 /** Error whose message is meant for the user (no internal network details). */
