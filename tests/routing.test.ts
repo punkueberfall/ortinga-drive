@@ -1,0 +1,121 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createApiApp } from '../server/app';
+import { resetProviderBreakers } from '../server/lib/http';
+import { DEFAULT_VEHICLES } from '../shared/vehicles';
+import { DEFAULT_TRIP_OPTIONS } from '../src/lib/storage';
+import type { ChargerStation, RoutePlanResponse } from '../shared/types';
+import { offlineProviders } from './support/offlineProviders';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  resetProviderBreakers();
+});
+
+/** Minimal OSRM answer: a straight line through the requested points at ~100 km/h. */
+function osrmResponse(url: string) {
+  const via = new URL(url).pathname
+    .split('/driving/')[1]
+    .split(';')
+    .map((p) => p.split(',').map(Number));
+  const coordinates: number[][] = [via[0]];
+  for (let i = 1; i < via.length; i++) {
+    for (let step = 1; step <= 40; step++) {
+      coordinates.push(via[i - 1].map((v, axis) => v + ((via[i][axis] - v) * step) / 40));
+    }
+  }
+  const distance = (via.at(-1)![0] - via[0][0]) * 75_800;
+  return Response.json({
+    code: 'Ok',
+    routes: [
+      {
+        distance,
+        duration: distance / 27.8,
+        geometry: { coordinates },
+        legs: [{ annotation: { speed: coordinates.slice(1).map(() => 27.8) } }],
+      },
+    ],
+  });
+}
+
+const charger: ChargerStation = {
+  id: 'mid',
+  name: 'Mid',
+  operator: 'IONITY',
+  networkId: 'ionity',
+  lat: 47,
+  lng: 17.5,
+  maxPowerKw: 350,
+  stallCount: 8,
+  connectorTypes: ['CCS'],
+  distanceFromRouteKm: 0,
+  routeKm: 190,
+  source: 'tomtom',
+};
+
+async function plan(options: Partial<typeof DEFAULT_TRIP_OPTIONS>) {
+  const app = createApiApp(() => ({}), offlineProviders([charger]));
+  const res = await app.request('/api/route/plan', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      origin: { lat: 47, lng: 15 },
+      destination: { lat: 47, lng: 20 },
+      vehicle: DEFAULT_VEHICLES[0],
+      options: { ...DEFAULT_TRIP_OPTIONS, ...options },
+    }),
+  });
+  return { status: res.status, body: (await res.json()) as RoutePlanResponse };
+}
+
+describe('OSRM server without exclude support', () => {
+  const stubPublicOsrm = () => {
+    const urls: string[] = [];
+    vi.stubGlobal('fetch', async (input: string) => {
+      urls.push(input);
+      return input.includes('exclude=')
+        ? Response.json(
+            { code: 'InvalidValue', message: 'Exclude flag combination is not supported' },
+            { status: 400 },
+          )
+        : osrmResponse(input);
+    });
+    return urls;
+  };
+
+  it('plans without exclude and warns once, also after rerouting through chargers', async () => {
+    const urls = stubPublicOsrm();
+    const { status, body } = await plan({
+      avoid: { tolls: true, highways: false, ferriesAndCarTrains: true, borders: false },
+    });
+    expect(status).toBe(200);
+    expect(body.reroutedThroughChargers).toBe(true);
+    const warnings = body.warnings.filter((w) => w.includes('OSRM'));
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain('Mautstraßen');
+    expect(warnings[0]).toContain('Fähren');
+    expect(warnings[0]).not.toContain('Autobahnen');
+    // Tolls were not avoided, so the driver still needs to hear about the vignette.
+    expect(body.tollAdvisories?.map((a) => a.id)).toContain('at-vignette');
+    expect(urls.filter((u) => u.includes('exclude=toll,ferry'))).toHaveLength(2);
+  });
+
+  it('names the scenic wish', async () => {
+    stubPublicOsrm();
+    const { status, body } = await plan({ routeOptimizationGoal: 'scenic' });
+    expect(status).toBe(200);
+    expect(body.warnings.join()).toContain('Scenic');
+  });
+
+  it('keeps exclude on a server that supports it', async () => {
+    const urls: string[] = [];
+    vi.stubGlobal('fetch', async (input: string) => {
+      urls.push(input);
+      return osrmResponse(input);
+    });
+    const { body } = await plan({
+      avoid: { tolls: true, highways: false, ferriesAndCarTrains: false, borders: false },
+    });
+    expect(urls.every((u) => u.includes('exclude=toll'))).toBe(true);
+    expect(body.warnings.join()).not.toContain('OSRM');
+  });
+});

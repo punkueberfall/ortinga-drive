@@ -104,6 +104,15 @@ npm run bench           # Optimizer-Benchmark (Kurz-, Mittel-, Langstrecke)
 
 ---
 
+## Datenquellen / Data Sources
+
+- Routing: TomTom (optional) / OSRM; Karten- und POI-Daten © OpenStreetMap-Mitwirkende
+- Wetter und Höhenprofil: Open-Meteo
+- Ladesäulen und Preise: TomTom, OpenStreetMap, OpenChargeMap, E-Control
+- Ladestatus DE: MobiData BW (OCPDB), dl-de/by-2-0
+
+---
+
 ## Sicherheit & Umgebungsvariablen / Security & Environment
 
 Alle Variablen sind in [`.env.example`](.env.example) dokumentiert. Ohne `API_TOKEN` ist die API offen — das ist im lokalen Heimnetz oder hinter Cloudflare Access in Ordnung. **Sobald der Server öffentlich im Internet erreichbar ist, setze zwingend `API_TOKEN` (und `WEBHOOK_SECRET` für Telemetrie-Push).**

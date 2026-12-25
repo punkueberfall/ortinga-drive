@@ -19,22 +19,27 @@ export function createFileKv(dataDir: string): TelemetryKVLike {
   let cache: StoreShape | null = null;
   let writeChain: Promise<void> = Promise.resolve();
 
+  // Only a missing file is an empty store. Anything else throws, or the next put would
+  // overwrite a damaged file with an empty one.
   async function load(): Promise<StoreShape> {
     if (cache) return cache;
+    let parsed: unknown = {};
     try {
-      const raw = await fs.readFile(filePath, 'utf-8');
-      const parsed = JSON.parse(raw) as unknown;
-      cache = parsed && typeof parsed === 'object' ? (parsed as StoreShape) : {};
-    } catch {
-      cache = {};
+      parsed = JSON.parse(await fs.readFile(filePath, 'utf-8'));
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
     }
-    return cache;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error(`${filePath} does not contain a JSON object`);
+    }
+    // A slower concurrent load must not replace a store that already took writes.
+    return (cache ??= parsed as StoreShape);
   }
 
   async function flush(store: StoreShape): Promise<void> {
     await fs.mkdir(dataDir, { recursive: true });
     const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
-    await fs.writeFile(tmpPath, JSON.stringify(store, null, 2), 'utf-8');
+    await fs.writeFile(tmpPath, JSON.stringify(store), 'utf-8');
     await fs.rename(tmpPath, filePath);
   }
 
@@ -53,11 +58,15 @@ export function createFileKv(dataDir: string): TelemetryKVLike {
     async put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void> {
       const run = async () => {
         const store = await load();
+        const now = Date.now();
+        for (const [k, entry] of Object.entries(store)) {
+          if (typeof entry?.expiresAtMs === 'number' && now >= entry.expiresAtMs) delete store[k];
+        }
         const ttlSec = options?.expirationTtl;
         store[key] = {
           value,
           ...(typeof ttlSec === 'number' && Number.isFinite(ttlSec) && ttlSec > 0
-            ? { expiresAtMs: Date.now() + ttlSec * 1000 }
+            ? { expiresAtMs: now + ttlSec * 1000 }
             : {}),
         };
         await flush(store);

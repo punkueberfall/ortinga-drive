@@ -6,7 +6,7 @@ export const CHARGING_NETWORKS: ChargingNetworkDef[] = [
     name: 'IONITY',
     region: 'EU',
     color: '#7c3aed',
-    defaultPriceEurPerKwh: 0.59,
+    defaultPriceEurPerKwh: 0.69,
     keywords: ['ionity'],
   },
   {

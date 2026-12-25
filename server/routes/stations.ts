@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { fetchTomTomAvailability, findNearbyDestinationChargers } from '../services/chargers.js';
 import { enrichChargersWithEControl, testEControlKey } from '../services/econtrol.js';
 import { geocodePlaces, reverseGeocode } from '../services/geocoding.js';
+import { fetchOcpdbAvailability } from '../services/ocpdb.js';
 import type { AppEnv } from '../environment.js';
 import { providerFetch } from '../lib/http.js';
 export function registerStations(app: Hono, getEnv: () => AppEnv) {
@@ -45,12 +46,32 @@ export function registerStations(app: Hono, getEnv: () => AppEnv) {
     const body = (await c.req.json().catch(() => ({}))) as {
       availabilityId?: string;
       tomtomApiKey?: string;
+      lat?: number;
+      lng?: number;
+      operator?: string;
     };
-    const apiKey = (body.tomtomApiKey || env.TOMTOM_API_KEY || '').trim();
-    if (!apiKey || !body.availabilityId) {
-      return c.json({ ok: false, availability: null });
+    const { lat, lng } = body;
+    const hasCoords = lat !== undefined || lng !== undefined;
+    const validCoords =
+      typeof lat === 'number' &&
+      typeof lng === 'number' &&
+      Math.abs(lat) <= 90 &&
+      Math.abs(lng) <= 180;
+    if (hasCoords && !validCoords) {
+      return c.json(
+        { ok: false, availability: null, error: 'Gültige Koordinaten erforderlich.' },
+        400,
+      );
     }
-    const availability = await fetchTomTomAvailability(body.availabilityId, apiKey);
+    const apiKey = (body.tomtomApiKey || env.TOMTOM_API_KEY || '').trim();
+    let availability =
+      apiKey && body.availabilityId
+        ? await fetchTomTomAvailability(body.availabilityId, apiKey)
+        : undefined;
+    if (!availability && validCoords) {
+      const operator = typeof body.operator === 'string' ? body.operator : undefined;
+      availability = await fetchOcpdbAvailability(lat, lng, operator);
+    }
     return c.json({ ok: Boolean(availability), availability: availability ?? null });
   });
 

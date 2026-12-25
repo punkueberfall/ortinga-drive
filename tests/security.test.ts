@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createApiApp, resolveHomeAssistantCredentials } from '../server/app.js';
 import { safeEqual } from '../server/middleware/security.js';
@@ -209,5 +210,21 @@ describe('login redirect for auth proxies', () => {
     expect(res.status).toBe(302);
     expect(res.headers.get('location')).toBe('/');
     expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+});
+
+describe('dependency floor', () => {
+  // GHSA-rmxm-3fg6-px4f (serveStatic decodes twice) is fixed in 1.19.19 on the 1.x line.
+  // `npm audit` only knows the 2.x fix, and its `audit fix` would downgrade to 1.19.9.
+  it('requires a @hono/node-server release with the serveStatic fix', () => {
+    const pkg = JSON.parse(readFileSync('package.json', 'utf-8')) as {
+      dependencies: Record<string, string>;
+    };
+    const [major, minor, patch] = pkg.dependencies['@hono/node-server']
+      .replace('^', '')
+      .split('.')
+      .map(Number);
+    expect(major).toBeGreaterThanOrEqual(1);
+    if (major === 1) expect(minor * 1000 + patch).toBeGreaterThanOrEqual(19 * 1000 + 19);
   });
 });

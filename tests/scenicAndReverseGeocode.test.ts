@@ -188,6 +188,7 @@ describe('Scenic routing mode', () => {
         chargers: [],
       })),
       enrichStopsWithTomTomAvailability: vi.fn(async () => {}),
+      enrichStopsWithOcpdbAvailability: vi.fn(async () => {}),
       enrichChargersWithEControl: vi.fn(async () => ({ enrichedCount: 0 })),
       enrichRouteWithElevationAndWeather: vi.fn<
         PlanningProviders['enrichRouteWithElevationAndWeather']

@@ -150,7 +150,7 @@ export function registerProfile(
   // Active Route Sync ("An mein Auto senden" -> Android Auto SbrpApiClient)
   app.get('/api/active-route', async (c) => {
     const env = getEnv();
-    const route = await getActiveCarRoute(env.TELEMETRY_KV);
+    const route = await getActiveCarRoute(env.TELEMETRY_KV).catch(() => null);
     return c.json({ route, kvEnabled: Boolean(env.TELEMETRY_KV) });
   });
 
@@ -214,7 +214,11 @@ export function registerProfile(
       );
     }
 
-    const activeRoute = await getActiveCarRoute(env.TELEMETRY_KV);
+    let activeRouteUnreadable = false;
+    const activeRoute = await getActiveCarRoute(env.TELEMETRY_KV).catch(() => {
+      activeRouteUnreadable = true;
+      return null;
+    });
     const destLat =
       typeof body.destinationLat === 'number' && Number.isFinite(body.destinationLat)
         ? body.destinationLat
@@ -303,7 +307,10 @@ export function registerProfile(
       const plan = await planTrip(planReq, effectiveEnv, providers);
       const status = routeStatus(plan, baseOptions);
       const nextActive = buildActiveCarRoute(plan, baseOptions);
-      const saveRes = await saveActiveCarRoute(nextActive, env.TELEMETRY_KV);
+      // Never write over a route that could not be read: its waypoints would be lost.
+      const saveRes = activeRouteUnreadable
+        ? { persistedToKv: false, kvEnabled: true }
+        : await saveActiveCarRoute(nextActive, env.TELEMETRY_KV);
       return c.json({
         ok: true,
         status,
