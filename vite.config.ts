@@ -35,8 +35,8 @@ export default defineConfig({
         short_name: 'Ortinga Drive',
         description:
           'Persönlicher EV-Routenplaner mit Physik-Verbrauchsmodell, Wetter, Wind, Höhenprofil & Ladekurve',
-        theme_color: '#0b1120',
-        background_color: '#0b1120',
+        theme_color: '#1e2125',
+        background_color: '#1e2125',
         display: 'standalone',
         orientation: 'any',
         lang: 'de',
