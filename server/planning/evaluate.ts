@@ -30,6 +30,8 @@ function buildOrderedReroutePoints(
   return { points: [start, ...combined.map((c) => c.pt), end], combined };
 }
 
+const MAX_CORRIDOR_CHARGERS = 80;
+
 export async function evaluateRoute(rawRoute: RawRouteResult, context: PlanningContext) {
   const { req, env, providers, tomtomApiKey, baseRoutePoints, useLiveTraffic } = context;
   const isRoundTrip = Boolean(req.options.roundTrip);
@@ -222,7 +224,13 @@ export async function evaluateRoute(rawRoute: RawRouteResult, context: PlanningC
     geometry: finalGeometry,
     profile: opt.profile,
     chargingStops: opt.chargingStops,
-    corridorChargers: chargerRes.chargers.slice(0, 80),
+    // Sorted by route km: thin out evenly, or the end of a long route has no chargers at all.
+    corridorChargers: chargerRes.chargers.filter(
+      (_, i, all) =>
+        all.length <= MAX_CORRIDOR_CHARGERS ||
+        Math.floor((i * MAX_CORRIDOR_CHARGERS) / all.length) !==
+          Math.floor(((i - 1) * MAX_CORRIDOR_CHARGERS) / all.length),
+    ),
     tollAdvisories: tollAdvisories.length > 0 ? tollAdvisories : undefined,
     subscriptionAdvice: subscriptionAdvice.length > 0 ? subscriptionAdvice : undefined,
     summary: {

@@ -4,7 +4,7 @@ import { defaultProviders, type PlanningProviders } from '../server/planning/pro
 import type { RawRouteResult } from '../server/services/routing';
 import { DEFAULT_VEHICLES } from '../shared/vehicles';
 import { DEFAULT_TRIP_OPTIONS } from '../src/lib/storage';
-import type { TripOptions } from '../shared/types';
+import type { ChargerStation, TripOptions } from '../shared/types';
 import { offlineProviders } from './support/offlineProviders';
 
 /** A flat route of `km` at a constant speed. */
@@ -28,10 +28,14 @@ function road(km: number, speedKmh: number, warnings: string[] = []): RawRouteRe
   };
 }
 
-function plan(routes: RawRouteResult[], options: Partial<TripOptions> = {}) {
+function plan(
+  routes: RawRouteResult[],
+  options: Partial<TripOptions> = {},
+  chargers: ChargerStation[] = [],
+) {
   const providers = {
     ...defaultProviders(),
-    ...offlineProviders(),
+    ...offlineProviders(chargers),
     cache: undefined,
     calculateRouteAlternatives: async () => routes,
   } as PlanningProviders;
@@ -46,6 +50,26 @@ function plan(routes: RawRouteResult[], options: Partial<TripOptions> = {}) {
     providers,
   );
 }
+
+it('lists chargers along the whole route when there are more than fit', async () => {
+  const chargers = Array.from({ length: 200 }, (_, i): ChargerStation => ({
+    id: `c${i}`,
+    name: 'Lader',
+    operator: 'IONITY',
+    networkId: 'ionity',
+    lat: 47,
+    lng: 15 + i / 760,
+    routeKm: i / 10,
+    distanceFromRouteKm: 0,
+    source: 'tomtom',
+    maxPowerKw: 150,
+    connectorTypes: ['CCS'],
+  }));
+  const listed = (await plan([road(20, 100)], {}, chargers)).corridorChargers ?? [];
+  expect(listed).toHaveLength(80);
+  expect(listed[0].routeKm).toBeLessThan(1);
+  expect(listed.at(-1)!.routeKm).toBeGreaterThan(19);
+});
 
 describe('main route selection', () => {
   const slow = () => road(60, 60, ['TomTom-Fallback']);
