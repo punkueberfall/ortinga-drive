@@ -13,6 +13,7 @@ import type {
   RouteProfilePoint,
   TripOptions,
   VehicleProfile,
+  WaypointChargeReset,
 } from './types.js';
 
 /** Fixed time per charging stop for plugging in, payment and leaving (min). */
@@ -240,6 +241,18 @@ function isInMealBreakWindow(station: ChargerStation, options: TripOptions): boo
   return Math.abs(station.routeKm - targetKm) <= 65 && isLikelyRestHub(station);
 }
 
+/** Collects partner network IDs from all enabled charging cards in the user's wallet. */
+export function getWalletPartnerNetworkIds(options: TripOptions): Set<string> {
+  const ids = new Set<string>();
+  for (const card of options.chargingCards ?? []) {
+    if (!card.enabled) continue;
+    for (const netId of card.partnerNetworkIds ?? []) {
+      if (netId) ids.add(netId);
+    }
+  }
+  return ids;
+}
+
 function computeStationPreferencePenaltyMin(
   station: ChargerStation,
   options: TripOptions,
@@ -250,12 +263,21 @@ function computeStationPreferencePenaltyMin(
 
   let penalty = 0;
 
+  const walletNets = options.preferWalletNetworksOnly
+    ? getWalletPartnerNetworkIds(options)
+    : new Set<string>();
+  const isWalletPartner = Boolean(station.networkId && walletNets.has(station.networkId));
+
   // Network preference (non-negative relative penalty so extra stops never yield negative cost)
-  const pref = station.networkId
-    ? (options.networkPreferences[station.networkId] ?? 'neutral')
-    : 'neutral';
-  if (pref === 'neutral') penalty += 3.5;
-  if (pref === 'avoid') penalty += 38;
+  if (walletNets.size > 0) {
+    if (!isWalletPartner) penalty += 30;
+  } else {
+    const pref = station.networkId
+      ? (options.networkPreferences[station.networkId] ?? 'neutral')
+      : 'neutral';
+    if (pref === 'neutral') penalty += 3.5;
+    if (pref === 'avoid') penalty += 38;
+  }
 
   // Stall count reliability
   if (station.stallCount && station.stallCount < 4) {
@@ -263,15 +285,23 @@ function computeStationPreferencePenaltyMin(
   }
   if (station.maxPowerKw < 75) penalty += 6;
 
-  // Amenities & towing preference (trailers/caravans strongly favor multi-stall highway hubs)
+  // Amenities & towing preference (trailers/caravans strongly favor pull-through & multi-stall hubs)
   const am = options.amenities;
   const cargo = resolveCargoMode(options);
   const towing = cargo === 'trailer_small' || cargo === 'caravan';
   if (towing) {
-    if (!isLikelyRestHub(station)) penalty += 9;
-    if ((station.stallCount ?? 0) < 4) penalty += 4;
+    if (station.pullThrough) {
+      // Pull-through trailer stalls avoid unhitching — zero towing penalty!
+    } else {
+      penalty += isLikelyRestHub(station) ? 5 : 13;
+      if ((station.stallCount ?? 0) < 4) penalty += 4;
+    }
   } else if (am && (am.restroom || am.trailerFriendly || am.dogFriendly || am.familyFriendly)) {
-    if (!isLikelyRestHub(station)) penalty += 5;
+    if (am.trailerFriendly && !station.pullThrough) {
+      penalty += isLikelyRestHub(station) ? 3 : 7;
+    } else if (!isLikelyRestHub(station)) {
+      penalty += 5;
+    }
   }
 
   // Live availability
@@ -350,6 +380,10 @@ interface DpChoice {
 function solveChargingStopsDp(params: {
   evaluated: EvaluatedSample[];
   candidates: ChargerStation[];
+  startKm?: number;
+  endKm?: number;
+  startSocPct?: number;
+  destMinSocPct?: number;
   totalDistanceKm: number;
   avgKwhPerKm: number;
   usableKwh: number;
@@ -373,6 +407,10 @@ function solveChargingStopsDp(params: {
     floorSoc,
     minSafeMidwaySoc,
   } = params;
+  const legStartKm = params.startKm ?? 0;
+  const legEndKm = params.endKm ?? totalDistanceKm;
+  const legStartSocPct = params.startSocPct ?? options.startSocPct;
+  const legDestMinSocPct = params.destMinSocPct ?? options.minDestinationSocPct;
 
   const N = candidates.length;
   const DEST = N + 1;
@@ -386,8 +424,8 @@ function solveChargingStopsDp(params: {
 
   // Node coordinates (km) and one-way detour energy (kWh)
   const nodeKm = (idx: number): number => {
-    if (idx === 0) return 0;
-    if (idx === DEST) return totalDistanceKm;
+    if (idx === 0) return legStartKm;
+    if (idx === DEST) return legEndKm;
     return candidates[idx - 1].routeKm;
   };
   const nodeDetourKwh = (idx: number): number => {
@@ -461,14 +499,14 @@ function solveChargingStopsDp(params: {
     () => new Map<number, StateRecord>(),
   );
 
-  const startSocInt = Math.round(options.startSocPct);
+  const startSocInt = Math.round(legStartSocPct);
   dp[0].set(startSocInt, {
     cost: 0,
     stopsCount: 0,
     prevNode: -1,
     prevDepSoc: -1,
-    arrivalSocPct: options.startSocPct,
-    departureSocPct: options.startSocPct,
+    arrivalSocPct: legStartSocPct,
+    departureSocPct: legStartSocPct,
   });
 
   // Precompute sample temps and drive times at each charger
@@ -526,10 +564,7 @@ function solveChargingStopsDp(params: {
         const minSocOnLeg = depSocU - (peakKwh / usableKwh) * 100;
 
         if (v === DEST) {
-          if (
-            arrivalSocV < options.minDestinationSocPct - 0.1 ||
-            minSocOnLeg < minSafeMidwaySoc - 0.5
-          ) {
+          if (arrivalSocV < legDestMinSocPct - 0.1 || minSocOnLeg < minSafeMidwaySoc - 0.5) {
             continue;
           }
           // Reward slight excess arrival SoC weakly so ties favor comfortable buffer
@@ -566,7 +601,7 @@ function solveChargingStopsDp(params: {
         if (!hasLockedBetween(v, DEST)) {
           const remEndKwh = legEndKwh[v * stride + DEST] + nodeDetourKwh(v);
           const remPeakKwh = Math.max(remEndKwh, legPeakKwh[v * stride + DEST] + nodeDetourKwh(v));
-          const needDest = options.minDestinationSocPct + (remEndKwh / usableKwh) * 100;
+          const needDest = legDestMinSocPct + (remEndKwh / usableKwh) * 100;
           const needPeak = minSafeMidwaySoc + (remPeakKwh / usableKwh) * 100;
           const exactFinish = Math.ceil(Math.max(needDest, needPeak) + 0.5);
           if (exactFinish >= minChargeTo && exactFinish <= userMaxLimit) {
@@ -768,7 +803,8 @@ function buildPlannedStop(params: {
 }
 
 /**
- * Builds the SoC sawtooth profile along the evaluated samples.
+ * Builds the SoC sawtooth profile along the evaluated samples, including both en-route
+ * fast-charging stops and optional multi-day overnight AC recharges at waypoints.
  * `detourReturnKwh` is the extra energy for leaving a stop back to the route
  * (0 when the geometry already runs through the charger).
  */
@@ -778,10 +814,12 @@ function buildSocProfile(
   startSocPct: number,
   usableKwh: number,
   detourReturnKwh: (stop: PlannedChargingStop) => number,
+  waypointResets: WaypointChargeReset[] = [],
 ): RouteProfilePoint[] {
   const profile: RouteProfilePoint[] = [];
   let runningSoc = startSocPct;
   let stopIdx = 0;
+  let resetIdx = 0;
 
   for (let i = 0; i < evaluated.length; i++) {
     const pt = evaluated[i];
@@ -804,31 +842,64 @@ function buildSocProfile(
       runningSoc -= ((pt.segEnergyKwh + preheatSegKwh) / usableKwh) * 100;
     }
 
-    while (
-      stopIdx < plannedStops.length &&
-      plannedStops[stopIdx].distanceFromStartKm <= pt.distanceKm
-    ) {
-      const stop = plannedStops[stopIdx];
-      const stopSample = interpolateSampleAtKm(evaluated, stop.distanceFromStartKm);
-      for (const socPct of [stop.arrivalSocPct, stop.departureSocPct]) {
-        profile.push({
-          lat: stop.station.lat,
-          lng: stop.station.lng,
-          distanceKm: stop.distanceFromStartKm,
-          elevationM: Math.round(stopSample.elevationM),
-          socPct: Number(socPct.toFixed(1)),
-          speedKmh: Math.round(stopSample.speedKmh),
-          tempC: Number(stopSample.tempC.toFixed(1)),
-          headwindKmh: Number(stopSample.headwindKmh.toFixed(1)),
-          consumptionKwhPer100: Number(stopSample.consumptionKwhPer100.toFixed(1)),
-          isChargingStop: true,
-          stopName: stop.station.name,
-        });
+    // Apply fast-charging stops and overnight waypoint SoC resets in true route-km order
+    while (true) {
+      const nextStop =
+        stopIdx < plannedStops.length && plannedStops[stopIdx].distanceFromStartKm <= pt.distanceKm
+          ? plannedStops[stopIdx]
+          : null;
+      const nextReset =
+        resetIdx < waypointResets.length && waypointResets[resetIdx].km <= pt.distanceKm
+          ? waypointResets[resetIdx]
+          : null;
+      if (!nextStop && !nextReset) break;
+
+      if (nextStop && (!nextReset || nextStop.distanceFromStartKm <= nextReset.km)) {
+        const stopSample = interpolateSampleAtKm(evaluated, nextStop.distanceFromStartKm);
+        for (const socPct of [nextStop.arrivalSocPct, nextStop.departureSocPct]) {
+          profile.push({
+            lat: nextStop.station.lat,
+            lng: nextStop.station.lng,
+            distanceKm: nextStop.distanceFromStartKm,
+            elevationM: Math.round(stopSample.elevationM),
+            socPct: Number(socPct.toFixed(1)),
+            speedKmh: Math.round(stopSample.speedKmh),
+            tempC: Number(stopSample.tempC.toFixed(1)),
+            headwindKmh: Number(stopSample.headwindKmh.toFixed(1)),
+            consumptionKwhPer100: Number(stopSample.consumptionKwhPer100.toFixed(1)),
+            isChargingStop: true,
+            stopName: nextStop.station.name,
+          });
+        }
+        const afterStopDelta = pt.cumEnergyKwh - stopSample.cumEnergyKwh;
+        runningSoc =
+          nextStop.departureSocPct -
+          ((afterStopDelta + detourReturnKwh(nextStop)) / usableKwh) * 100;
+        stopIdx++;
+      } else if (nextReset) {
+        const resetSample = interpolateSampleAtKm(evaluated, nextReset.km);
+        const arrivalAtReset =
+          runningSoc + ((pt.cumEnergyKwh - resetSample.cumEnergyKwh) / usableKwh) * 100;
+        const departureAfterReset = Math.max(arrivalAtReset, nextReset.departureSocPct);
+        for (const socPct of [arrivalAtReset, departureAfterReset]) {
+          profile.push({
+            lat: resetSample.lat,
+            lng: resetSample.lng,
+            distanceKm: Number(nextReset.km.toFixed(1)),
+            elevationM: Math.round(resetSample.elevationM),
+            socPct: Number(socPct.toFixed(1)),
+            speedKmh: Math.round(resetSample.speedKmh),
+            tempC: Number(resetSample.tempC.toFixed(1)),
+            headwindKmh: Number(resetSample.headwindKmh.toFixed(1)),
+            consumptionKwhPer100: Number(resetSample.consumptionKwhPer100.toFixed(1)),
+            isChargingStop: true,
+            stopName: `🌙 ${nextReset.label}`,
+          });
+        }
+        const afterResetDelta = pt.cumEnergyKwh - resetSample.cumEnergyKwh;
+        runningSoc = departureAfterReset - (afterResetDelta / usableKwh) * 100;
+        resetIdx++;
       }
-      const afterStopDelta = pt.cumEnergyKwh - stopSample.cumEnergyKwh;
-      runningSoc =
-        stop.departureSocPct - ((afterStopDelta + detourReturnKwh(stop)) / usableKwh) * 100;
-      stopIdx++;
     }
 
     profile.push({
@@ -871,6 +942,7 @@ export function replanStopsOnRoute(
   vehicle: VehicleProfile,
   options: TripOptions,
   projectedStops?: number[],
+  waypointResets: WaypointChargeReset[] = [],
 ): OptimizationOutput {
   const warnings: string[] = [];
   const { evaluated, breakdown, totalDurationSec } = evaluateRouteSegments(
@@ -884,6 +956,9 @@ export function replanStopsOnRoute(
     MIN_CHARGE_TARGET_SOC_PCT,
     Math.min(100, options.maxChargeTargetSocPct || 100),
   );
+  const sortedResets = [...waypointResets]
+    .filter((r) => r.km > 0.5 && r.km < totalDistanceKm - 0.5)
+    .sort((a, b) => a.km - b.km);
 
   // The server also matches non-charging visits, so return stops stay after the turnaround.
   const stopKms =
@@ -920,6 +995,7 @@ export function replanStopsOnRoute(
   const plannedStops: PlannedChargingStop[] = [];
   let soc = options.startSocPct;
   let prevKm = 0;
+  let nextResetIdx = 0;
   let totalChargingTimeMin = 0;
   let totalEnergyChargedKwh = 0;
   let totalChargingCostEur = 0;
@@ -928,6 +1004,15 @@ export function replanStopsOnRoute(
   for (let i = 0; i < stops.length; i++) {
     const stop = stops[i];
     const km = stopKms[i];
+    // Apply any overnight waypoint recharge occurring between prevKm and this charging stop
+    while (nextResetIdx < sortedResets.length && sortedResets[nextResetIdx].km <= km) {
+      const r = sortedResets[nextResetIdx];
+      const legToReset = legSocDrop(prevKm, r.km);
+      const arrivalAtReset = soc - legToReset.endPct;
+      soc = Math.max(arrivalAtReset, r.departureSocPct);
+      prevKm = r.km;
+      nextResetIdx++;
+    }
     const leg = legSocDrop(prevKm, km);
     const precondPct = (stopPrecondKwh(i) / usableKwh) * 100;
     const arrival = soc - leg.endPct - precondPct;
@@ -937,12 +1022,17 @@ export function replanStopsOnRoute(
       );
     }
 
-    // SoC needed to safely make the next leg (including any preconditioning before the next stop)
+    // SoC needed to safely make the next leg (stopping at next overnight waypoint if closer)
     const isLast = i === stops.length - 1;
-    const nextKm = isLast ? totalDistanceKm : stopKms[i + 1];
+    const nextStopKm = isLast ? totalDistanceKm : stopKms[i + 1];
+    const nextReset = sortedResets[nextResetIdx];
+    const stopsAtOvernight = Boolean(nextReset && nextReset.km < nextStopKm);
+    const nextKm = stopsAtOvernight ? nextReset.km : nextStopKm;
     const next = legSocDrop(km, nextKm);
-    const nextPrecondPct = isLast ? 0 : (stopPrecondKwh(i + 1) / usableKwh) * 100;
-    const nextFloor = isLast ? options.minDestinationSocPct : options.minChargerArrivalSocPct;
+    const nextPrecondPct =
+      isLast || stopsAtOvernight ? 0 : (stopPrecondKwh(i + 1) / usableKwh) * 100;
+    const nextFloor =
+      isLast && !stopsAtOvernight ? options.minDestinationSocPct : options.minChargerArrivalSocPct;
     const minSafeMidway = Math.min(options.minChargerArrivalSocPct, options.minDestinationSocPct);
     const needed = Math.ceil(
       Math.max(
@@ -984,7 +1074,14 @@ export function replanStopsOnRoute(
     prevKm = km;
   }
 
-  const profile = buildSocProfile(evaluated, plannedStops, options.startSocPct, usableKwh, () => 0);
+  const profile = buildSocProfile(
+    evaluated,
+    plannedStops,
+    options.startSocPct,
+    usableKwh,
+    () => 0,
+    sortedResets,
+  );
   const finalArrivalSocPct = profile.length
     ? profile[profile.length - 1].socPct
     : options.startSocPct;
@@ -1025,6 +1122,7 @@ export function optimizeChargingStops(
   lockedChargerIds: string[] = [],
   excludedChargerIds: string[] = [],
   favoriteChargerIds: string[] = [],
+  waypointResets: WaypointChargeReset[] = [],
 ): OptimizationOutput {
   const warnings: string[] = [];
   let effectiveOptions = options;
@@ -1043,8 +1141,13 @@ export function optimizeChargingStops(
     ? evalRes.evaluated[evalRes.evaluated.length - 1].distanceKm
     : 0;
 
+  const sortedResets = [...waypointResets]
+    .filter((r) => r.km > 0.5 && r.km < totalDistanceKm - 0.5 && Number.isFinite(r.departureSocPct))
+    .map((r) => ({ ...r, departureSocPct: Math.max(10, Math.min(100, r.departureSocPct)) }))
+    .sort((a, b) => a.km - b.km);
+
   // Optional speed adjustment — test lower highway speed to skip a charging stop if close!
-  if (options.allowSpeedAdjustment && lockedChargerIds.length === 0) {
+  if (options.allowSpeedAdjustment && lockedChargerIds.length === 0 && sortedResets.length === 0) {
     const baseDirect = maxEnergyBetweenKm(evalRes.evaluated, 0, totalDistanceKm);
     const baseEndSoc = options.startSocPct - (baseDirect.endDeltaKwh / usableKwh) * 100;
     const baseMinSoc = options.startSocPct - (baseDirect.peakDeltaKwh / usableKwh) * 100;
@@ -1084,15 +1187,56 @@ export function optimizeChargingStops(
     .filter((c) => lockedSet.has(c.id) || (c.routeKm > 5 && c.routeKm < totalDistanceKm - 2))
     .sort((a, b) => a.routeKm - b.routeKm);
 
-  const directEnergy = maxEnergyBetweenKm(evaluated, 0, totalDistanceKm);
-  const directEndSoc = options.startSocPct - (directEnergy.endDeltaKwh / usableKwh) * 100;
-  const directMinSoc = options.startSocPct - (directEnergy.peakDeltaKwh / usableKwh) * 100;
-
   const minSafeMidwaySoc = Math.min(options.minChargerArrivalSocPct, options.minDestinationSocPct);
-  const reachableWithoutCharging =
-    directEndSoc >= options.minDestinationSocPct &&
-    directMinSoc >= minSafeMidwaySoc &&
-    lockedSet.size === 0;
+  const walletPartnerNets = options.preferWalletNetworksOnly
+    ? getWalletPartnerNetworkIds(effectiveOptions)
+    : new Set<string>();
+
+  // Split route into independent legs around any overnight waypoint recharges (#43)
+  interface TripLeg {
+    startKm: number;
+    endKm: number;
+    startSocPct: number;
+    destMinSocPct: number;
+  }
+  const legs: TripLeg[] = [];
+  if (sortedResets.length === 0) {
+    legs.push({
+      startKm: 0,
+      endKm: totalDistanceKm,
+      startSocPct: options.startSocPct,
+      destMinSocPct: options.minDestinationSocPct,
+    });
+  } else {
+    let curKm = 0;
+    let curSoc = options.startSocPct;
+    for (const reset of sortedResets) {
+      legs.push({
+        startKm: curKm,
+        endKm: reset.km,
+        startSocPct: curSoc,
+        destMinSocPct: options.minChargerArrivalSocPct,
+      });
+      curKm = reset.km;
+      curSoc = reset.departureSocPct;
+    }
+    legs.push({
+      startKm: curKm,
+      endKm: totalDistanceKm,
+      startSocPct: curSoc,
+      destMinSocPct: options.minDestinationSocPct,
+    });
+  }
+
+  const allLegsReachableDirect =
+    lockedSet.size === 0 &&
+    legs.every((leg) => {
+      const e = maxEnergyBetweenKm(evaluated, leg.startKm, leg.endKm);
+      const endSoc = leg.startSocPct - (e.endDeltaKwh / usableKwh) * 100;
+      const minSoc = leg.startSocPct - (e.peakDeltaKwh / usableKwh) * 100;
+      return endSoc >= leg.destMinSocPct && minSoc >= minSafeMidwaySoc;
+    });
+  const reachableWithoutCharging = allLegsReachableDirect;
 
   const plannedStops: PlannedChargingStop[] = [];
   let extraDetourKm = 0;
@@ -1103,9 +1247,17 @@ export function optimizeChargingStops(
 
   if (!reachableWithoutCharging) {
     const minStalls = Math.max(1, options.minChargerStalls ?? 1);
-    const filterChargers = (minKw: number, requireStalls: boolean) =>
-      availableChargers.filter((c) => {
+    const filterChargers = (
+      pool: ChargerStation[],
+      minKw: number,
+      requireStalls: boolean,
+      requireWalletOnly: boolean,
+    ) =>
+      pool.filter((c) => {
         if (lockedSet.has(c.id)) return true;
+        if (requireWalletOnly && (!c.networkId || !walletPartnerNets.has(c.networkId))) {
+          return false;
+        }
         if (c.maxPowerKw < minKw) return false;
         if (
           requireStalls &&
@@ -1118,31 +1270,58 @@ export function optimizeChargingStops(
         return true;
       });
 
-    // Progressive DP attempts (strict -> relax stalls -> relax power -> relax floor SoC)
+    // Progressive DP attempts (strict wallet-only -> standard -> relax stalls -> relax power -> relax floor SoC)
     const stages: Array<{
       minKw: number;
       requireStalls: boolean;
+      requireWalletOnly: boolean;
       floorSoc: number;
       warning?: string;
-    }> = [
-      {
+    }> = [];
+
+    if (walletPartnerNets.size > 0) {
+      stages.push({
         minKw: options.minChargerPowerKw,
         requireStalls: true,
+        requireWalletOnly: true,
         floorSoc: options.minChargerArrivalSocPct,
-      },
-    ];
+      });
+      stages.push({
+        minKw: options.minChargerPowerKw,
+        requireStalls: false,
+        requireWalletOnly: true,
+        floorSoc: options.minChargerArrivalSocPct,
+      });
+    }
+
+    stages.push({
+      minKw: options.minChargerPowerKw,
+      requireStalls: true,
+      requireWalletOnly: false,
+      floorSoc: options.minChargerArrivalSocPct,
+      warning:
+        walletPartnerNets.size > 0
+          ? '„Nur meine Ladekarten“ konnte nicht auf jedem Abschnitt eingehalten werden — Fremdnetz-Lader ergänzt.'
+          : undefined,
+    });
 
     if (minStalls > 1) {
       stages.push({
         minKw: options.minChargerPowerKw,
         requireStalls: false,
+        requireWalletOnly: false,
         floorSoc: options.minChargerArrivalSocPct,
+        warning:
+          walletPartnerNets.size > 0
+            ? '„Nur meine Ladekarten“ konnte nicht auf jedem Abschnitt eingehalten werden — Fremdnetz-Lader ergänzt.'
+            : undefined,
       });
     }
     if (options.minChargerPowerKw > 50) {
       stages.push({
         minKw: 50,
         requireStalls: false,
+        requireWalletOnly: false,
         floorSoc: options.minChargerArrivalSocPct,
         warning: `Nicht auf jedem Abschnitt wurden Lader ≥ ${options.minChargerPowerKw} kW gefunden — 50+ kW Lader eingebunden.`,
       });
@@ -1150,50 +1329,93 @@ export function optimizeChargingStops(
     stages.push({
       minKw: 22,
       requireStalls: false,
+      requireWalletOnly: false,
       floorSoc: Math.min(3, options.minChargerArrivalSocPct),
       warning: `Knapper Streckenabschnitt: Ankunfts-SoC am Lader musste unter ${options.minChargerArrivalSocPct}% abgesenkt werden.`,
     });
 
-    let dpSolution: DpChoice[] | null = null;
-    for (const stage of stages) {
-      const filtered = filterChargers(stage.minKw, stage.requireStalls);
-      if (filtered.length === 0) continue;
-      const dpCandidates = selectDpCandidates(
-        filtered,
-        totalDistanceKm,
-        effectiveOptions,
-        lockedSet,
-        favoriteSet,
+    const combinedChoices: DpChoice[] = [];
+    let anyLegFailed = false;
+
+    for (const leg of legs) {
+      const legLocked = new Set(
+        availableChargers
+          .filter(
+            (c) =>
+              lockedSet.has(c.id) && c.routeKm > leg.startKm + 0.5 && c.routeKm < leg.endKm - 0.5,
+          )
+          .map((c) => c.id),
       );
-      const sol = solveChargingStopsDp({
-        evaluated,
-        candidates: dpCandidates,
-        totalDistanceKm,
-        avgKwhPerKm,
-        usableKwh,
-        vehicle,
-        options: effectiveOptions,
-        lockedSet,
-        favoriteSet,
-        floorSoc: stage.floorSoc,
-        minSafeMidwaySoc: Math.min(stage.floorSoc, options.minDestinationSocPct),
-      });
-      // An empty solution is valid: with this stage's floor the destination is reachable
-      // without a stop. Only null means "no feasible plan".
-      if (sol) {
-        dpSolution = sol;
-        if (stage.warning) warnings.push(stage.warning);
-        break;
+      const legDirect = maxEnergyBetweenKm(evaluated, leg.startKm, leg.endKm);
+      const legEndSoc = leg.startSocPct - (legDirect.endDeltaKwh / usableKwh) * 100;
+      const legMinSoc = leg.startSocPct - (legDirect.peakDeltaKwh / usableKwh) * 100;
+      if (legLocked.size === 0 && legEndSoc >= leg.destMinSocPct && legMinSoc >= minSafeMidwaySoc) {
+        continue;
+      }
+
+      const legPool = availableChargers.filter(
+        (c) => legLocked.has(c.id) || (c.routeKm > leg.startKm + 2 && c.routeKm < leg.endKm - 2),
+      );
+
+      let legSol: DpChoice[] | null = null;
+      for (const stage of stages) {
+        const filtered = filterChargers(
+          legPool,
+          stage.minKw,
+          stage.requireStalls,
+          stage.requireWalletOnly,
+        );
+        if (filtered.length === 0) continue;
+        const dpCandidates = selectDpCandidates(
+          filtered,
+          Math.max(1, leg.endKm - leg.startKm),
+          effectiveOptions,
+          legLocked,
+          favoriteSet,
+        );
+        const sol = solveChargingStopsDp({
+          evaluated,
+          candidates: dpCandidates,
+          startKm: leg.startKm,
+          endKm: leg.endKm,
+          startSocPct: leg.startSocPct,
+          destMinSocPct: leg.destMinSocPct,
+          totalDistanceKm,
+          avgKwhPerKm,
+          usableKwh,
+          vehicle,
+          options: effectiveOptions,
+          lockedSet: legLocked,
+          favoriteSet,
+          floorSoc: stage.floorSoc,
+          minSafeMidwaySoc: Math.min(stage.floorSoc, leg.destMinSocPct),
+        });
+        if (sol) {
+          legSol = sol;
+          if (stage.warning && !warnings.includes(stage.warning)) warnings.push(stage.warning);
+          break;
+        }
+      }
+
+      if (!legSol) {
+        anyLegFailed = true;
+      } else {
+        combinedChoices.push(...legSol);
       }
     }
 
-    if (!dpSolution) {
+    if (anyLegFailed && combinedChoices.length === 0) {
       warnings.push(
         `Für diese Strecke wurden im Korridor keine durchgängigen Schnelllader gefunden. Prüfe Startladung und Ladefilter.`,
       );
     } else {
-      for (let idx = 0; idx < dpSolution.length; idx++) {
-        const choice = dpSolution[idx];
+      if (anyLegFailed) {
+        warnings.push(
+          `Für mindestens eine Etappe wurden keine passenden Schnelllader gefunden. Prüfe Startladung und Ladefilter.`,
+        );
+      }
+      for (let idx = 0; idx < combinedChoices.length; idx++) {
+        const choice = combinedChoices[idx];
         const detourTotalKm = choice.station.distanceFromRouteKm * 2;
         const stop = buildPlannedStop({
           station: choice.station,
@@ -1224,6 +1446,7 @@ export function optimizeChargingStops(
     options.startSocPct,
     usableKwh,
     (stop) => (stop.detourKm / 2) * avgKwhPerKm,
+    sortedResets,
   );
 
   const finalArrivalSocPct = profile.length

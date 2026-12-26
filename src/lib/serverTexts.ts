@@ -30,6 +30,10 @@ export const SERVER_TEXTS: Record<string, string> = {
     'Tight section: the arrival charge at the charger had to go below {}%.',
   'Für diese Strecke wurden im Korridor keine durchgängigen Schnelllader gefunden. Prüfe Startladung und Ladefilter.':
     'No continuous chain of fast chargers was found for this route. Check the starting charge and the charger filters.',
+  'Für mindestens eine Etappe wurden keine passenden Schnelllader gefunden. Prüfe Startladung und Ladefilter.':
+    'No suitable fast chargers were found for at least one leg. Check the starting charge and charger filters.',
+  '„Nur meine Ladekarten“ konnte nicht auf jedem Abschnitt eingehalten werden — Fremdnetz-Lader ergänzt.':
+    '“My charging cards only” could not be satisfied on every leg — third-party chargers were included.',
   'Der Akku würde vor dem Ziel leer werden. Plane einen erreichbaren Ladestopp ein.':
     'The battery would run empty before the destination. Add a charging stop within reach.',
   'Gegenfahrbahn-Schutz: „{}“ hätte +{} km realen Umweg verursacht und wurde automatisch ersetzt.':
@@ -146,6 +150,10 @@ export const SERVER_TEXTS: Record<string, string> = {
   'Ungültige Koordinaten für Start oder Ziel.': 'Invalid coordinates for origin or destination.',
   'Maximal {} Zwischenstopps erlaubt.': 'At most {} waypoints are allowed.',
   'Ungültige Koordinaten bei einem Zwischenstopp.': 'Invalid coordinates for a waypoint.',
+  'Ungültiger Abfahrts-SoC bei einem Zwischenstopp (10–100 %).':
+    'Invalid departure SoC for a waypoint (10–100%).',
+  'Zu viele Anfragen in kurzer Zeit. Bitte kurz warten und erneut versuchen.':
+    'Too many requests in a short time. Please wait a moment and try again.',
   'Ungültige nutzbare Akkukapazität des Fahrzeugs.': 'Invalid usable battery capacity.',
   'Mindest-SoC am Lader': 'minimum charge at the charger',
   'Mindest-SoC am Ziel': 'minimum charge at the destination',

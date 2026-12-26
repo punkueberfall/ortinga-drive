@@ -8,36 +8,23 @@ import { arrivalSocBand } from '../../shared/uncertainty';
 import {
   Activity,
   AlertTriangle,
-  ArrowRight,
-  Ban,
-  BatteryCharging,
   Car,
   Check,
-  CloudRain,
   CloudSun,
   Download,
   ExternalLink,
   Flag,
-  Flame,
   Gauge,
   Loader2,
-  MapPin,
-  MessageSquare,
+  Moon,
   Navigation,
   Play,
-  PlugZap,
-  RefreshCw,
   Route as RouteIcon,
   Share2,
   Sparkles,
-  Thermometer,
-  ThumbsUp,
-  Utensils,
-  Wind,
   Zap,
 } from 'lucide-react';
 import { useState } from 'react';
-import { getNetworkById } from '../../shared/networks';
 import type {
   CalibrationEntry,
   ChargerStation,
@@ -52,11 +39,12 @@ import {
   downloadGpxFile,
   formatDuration,
 } from '../lib/exportRoute';
-import { ElevationSocChart } from './ElevationSocChart';
 import { apiFetch, readJson } from '../lib/apiClient';
-import { availabilityInfo } from '../lib/availability';
 import { formatDecimal, localeTag, localized, useI18n } from '../lib/i18n';
 import { serverText } from '../lib/serverTexts';
+import { ChargingStopCard } from './trip/ChargingStopCard';
+import { DestinationChargersSection } from './trip/DestinationChargersSection';
+import { PhysicsWeatherTab } from './trip/PhysicsWeatherTab';
 
 interface TripSummaryProps {
   status: ReturnType<typeof routeStatus>;
@@ -149,7 +137,7 @@ export function TripSummary({
       setDestChargersError(null);
     }
   }
-  const { summary, energyBreakdown, weather } = plan;
+  const { summary, weather } = plan;
 
   const findNote = (stationId: string) =>
     stationNotes.find((n) => n.stationId === stationId) ?? null;
@@ -217,15 +205,6 @@ export function TripSummary({
       window.prompt(t('Routen-Link kopieren:', 'Copy route link:'), url);
     }
   };
-
-  const totalPosEnergy = Math.max(
-    0.1,
-    energyBreakdown.aerodynamicKwh +
-      energyBreakdown.rollingKwh +
-      Math.max(0, energyBreakdown.elevationNetKwh) +
-      energyBreakdown.hvacAndAuxKwh,
-  );
-  const pct = (val: number) => Math.max(0, Math.min(100, (val / totalPosEnergy) * 100));
 
   const visits = itinerary(plan);
   const arrivalBand = arrivalSocBand(plan);
@@ -756,388 +735,52 @@ export function TripSummary({
           {/* Charging Stops */}
           {visits.map(({ place, stopIndex: idx, km }, i) => {
             const legKm = Math.max(0, km - (visits[i - 1]?.km ?? 0));
-            if (idx < 0)
+            if (idx < 0) {
+              const depSoc =
+                'departureSocPct' in place && typeof place.departureSocPct === 'number'
+                  ? place.departureSocPct
+                  : undefined;
               return (
                 <div key={'via-' + i} className="space-y-2">
                   <div className="text-xs text-slate-400">
                     ↓ {Math.round(legKm)} km {t('fahren', 'drive')}
                   </div>
-                  <div className="rounded-xl border border-violet-400/30 bg-violet-400/10 px-3 py-2 text-sm">
-                    <div className="text-xs text-violet-200">
-                      {t('Zwischenziel', 'Waypoint')} · km {Math.round(km)}
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-violet-400/30 bg-violet-400/10 px-3 py-2 text-sm">
+                    <div className="min-w-0">
+                      <div className="text-xs text-violet-200">
+                        {t('Zwischenziel', 'Waypoint')} · km {Math.round(km)}
+                      </div>
+                      <strong className="block truncate">{serverText(place.label)}</strong>
                     </div>
-                    <strong>{serverText(place.label)}</strong>
+                    {depSoc !== undefined && (
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-violet-400/40 bg-violet-500/20 px-2.5 py-0.5 text-[11px] font-bold text-violet-100 num">
+                        <Moon className="h-3 w-3" /> {t('Abfahrt', 'Depart')} {depSoc} %
+                      </span>
+                    )}
                   </div>
                 </div>
               );
+            }
             const stop = plan.chargingStops[idx];
-            const net = getNetworkById(stop.station.networkId);
-            const avail = availabilityInfo(stop.station.availability);
-
             const stNote = findNote(stop.station.id);
-            const am = stop.nearbyAmenities;
-            const amenityPills = am
-              ? [
-                  am.open24_7 ? '🕒 24/7' : null,
-                  am.lit ? t('💡 Beleuchtet', '💡 Lit') : null,
-                  am.restroom ? t('🚻 WC', '🚻 Restroom') : null,
-                  am.restaurant ? t('🍽️ Essen', '🍽️ Food') : null,
-                  am.fastFood && !am.restaurant ? t('🍔 Imbiss', '🍔 Fast food') : null,
-                  am.cafe ? t('☕ Kaffee', '☕ Coffee') : null,
-                  am.supermarket ? t('🛒 Markt', '🛒 Market') : null,
-                  am.shelter ? t('⛱️ Dach', '⛱️ Canopy') : null,
-                ].filter((x): x is string => Boolean(x))
-              : [];
             return (
-              <div key={i} className="space-y-2">
-                <div className="pl-1 text-[11px] font-medium text-slate-400 num">
-                  ↓ {legKm.toFixed(0)} km {t('fahren', 'drive')}
-                </div>
-
-                <div className="relative rounded-2xl border border-amber-500/25 bg-field p-3.5 space-y-2.5 shadow-sm">
-                  <span className="absolute -left-5 top-4 flex h-5 w-5 items-center justify-center rounded-full border-2 border-slate-950 bg-amber-400 text-[10px] font-black text-slate-950">
-                    ⚡
-                  </span>
-
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="truncate text-sm font-bold text-white">
-                          {serverText(stop.station.name)}
-                        </span>
-                        {net && (
-                          <span
-                            className="rounded-md px-1.5 py-0.5 text-[10px] font-bold text-white"
-                            style={{ backgroundColor: `${net.color}dd` }}
-                          >
-                            {net.name}
-                          </span>
-                        )}
-                        {stop.isMealBreakStop && (
-                          <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
-                            <Utensils className="h-2.5 w-2.5" /> {t('Pause', 'Break')}
-                          </span>
-                        )}
-                        {stNote?.rating === 'favorite' && (
-                          <span className="rounded-md bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
-                            ★ {t('Favorit', 'Favorite')}
-                          </span>
-                        )}
-                      </div>
-                      <div className="mt-0.5 text-xs text-slate-400 num">
-                        {stop.station.operator} • max. {stop.station.maxPowerKw} kW CCS • km{' '}
-                        {Math.round(stop.distanceFromStartKm)}
-                        {stop.detourKm > 0.5 && ` (+${stop.detourKm.toFixed(1)} km)`}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {avail && (
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[11px] font-bold num ${
-                            avail.full
-                              ? 'bg-rose-500/15 text-rose-300 border border-rose-500/35'
-                              : 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35'
-                          }`}
-                        >
-                          {avail.text} · {avail.detail}
-                        </span>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => onExcludeCharger(stop.station.id)}
-                        className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700/80 text-slate-400 hover:border-rose-500/50 hover:text-rose-300 transition cursor-pointer"
-                        title={t(
-                          'Diesen Lader ausschließen & neu planen',
-                          'Exclude this charger & replan',
-                        )}
-                      >
-                        <Ban className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Charge Progress Row */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-950/90 px-3 py-2 text-xs num">
-                    <div className="flex items-center gap-1.5 font-bold">
-                      <span className="text-amber-300">{Math.round(stop.arrivalSocPct)} %</span>
-                      <ArrowRight className="h-3.5 w-3.5 text-slate-500" />
-                      <span className="text-emerald-400">{Math.round(stop.departureSocPct)} %</span>
-                      <span className="font-normal text-slate-400">
-                        (+{stop.energyAddedKwh.toFixed(1)} kWh)
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2.5">
-                      <span className="font-bold text-amber-300">
-                        ~{Math.round(stop.chargeTimeMin)} {t('Min', 'min')}
-                      </span>
-                      <span className="font-semibold text-emerald-300">
-                        ~{formatDecimal(stop.estimatedCostEur, 2)} €
-                      </span>
-                      <span className="hidden sm:flex items-center gap-1 text-slate-400">
-                        <Flame className="h-3 w-3 text-orange-400" /> Ø{' '}
-                        {Math.round(stop.avgChargePowerKw)} kW
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Real Nearby Amenities (250m OSM) + LFP Preconditioning + Idle Fee Warning */}
-                  {(amenityPills.length > 0 || (am?.highlights?.length ?? 0) > 0) && (
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                      {amenityPills.map((pill) => (
-                        <span
-                          key={pill}
-                          className="rounded-full bg-slate-800/90 px-2 py-0.5 text-slate-200"
-                        >
-                          {pill}
-                        </span>
-                      ))}
-                      {am?.highlights && am.highlights.length > 0 && (
-                        <span className="truncate text-[10px] text-slate-400">
-                          ({am.highlights.join(', ')})
-                        </span>
-                      )}
-                    </div>
-                  )}
-
-                  {(stop.preconditioningRecommendedMinBefore ?? 0) > 0 && (
-                    <div className="flex items-start gap-1.5 rounded-xl border border-orange-500/30 bg-orange-500/10 px-2.5 py-1.5 text-[11px] text-orange-200">
-                      <Flame className="mt-0.5 h-3.5 w-3.5 shrink-0 text-orange-400" />
-                      <span>
-                        {serverText(stop.coldBatteryWarning ?? '') ||
-                          t(
-                            `Winter-Tipp: Akku ca. ${stop.preconditioningRecommendedMinBefore} Min vorher vorheizen${stop.preconditioningEnergyKwh ? ` (~${stop.preconditioningEnergyKwh.toFixed(1)} kWh)` : ''}.`,
-                            `Winter tip: precondition the battery for about ${stop.preconditioningRecommendedMinBefore} min beforehand${stop.preconditioningEnergyKwh ? ` (~${stop.preconditioningEnergyKwh.toFixed(1)} kWh)` : ''}.`,
-                          )}
-                      </span>
-                    </div>
-                  )}
-
-                  {stop.bestCardQuote?.idleFeeWarning && (
-                    <div className="flex items-center gap-1.5 rounded-xl border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-200">
-                      <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-                      <span>{serverText(stop.bestCardQuote.idleFeeWarning)}</span>
-                    </div>
-                  )}
-
-                  {/* Best Card Recommendation + E-Control Live Ad-hoc + 1-Click Verification Links */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {stop.bestCardQuote && (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/12 px-2 py-0.5 font-semibold text-emerald-200">
-                          {t('Beste Karte:', 'Best card:')}{' '}
-                          {serverText(stop.bestCardQuote.cardName)} (
-                          {serverText(stop.bestCardQuote.billingLabel)})
-                        </span>
-                      )}
-                      {stop.adHocQuote &&
-                        stop.bestCardQuote &&
-                        !stop.bestCardQuote.isAdHoc &&
-                        stop.adHocQuote.estimatedCostEur >
-                          stop.bestCardQuote.estimatedCostEur + 0.5 && (
-                          <span className="text-slate-400 num">
-                            Ad-hoc {formatDecimal(stop.adHocQuote.estimatedCostEur, 2)} €
-                          </span>
-                        )}
-                    </div>
-                    <div className="flex items-center gap-2.5">
-                      <a
-                        href={`https://www.chargeprice.app/?poi_lat=${stop.station.lat.toFixed(5)}&poi_lng=${stop.station.lng.toFixed(5)}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-0.5 text-sky-400 hover:text-sky-300 font-semibold"
-                        title={t(
-                          'Alle Ladekarten-Tarife vergleichen',
-                          'Compare all charging card tariffs',
-                        )}
-                      >
-                        Chargeprice <ExternalLink className="h-2.5 w-2.5" />
-                      </a>
-                      <a
-                        href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${stop.station.name} ${stop.station.lat.toFixed(5)},${stop.station.lng.toFixed(5)}`)}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-0.5 text-slate-300 hover:text-white font-semibold"
-                        title={t(
-                          'Google Maps Bewertungen & StreetView prüfen',
-                          'Check Google Maps reviews & Street View',
-                        )}
-                      >
-                        Reviews <ExternalLink className="h-2.5 w-2.5" />
-                      </a>
-                      <a
-                        href={`https://www.plugshare.com/?latitude=${stop.station.lat.toFixed(5)}&longitude=${stop.station.lng.toFixed(5)}&spanLat=0.02&spanLng=0.02`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-0.5 text-emerald-400 hover:text-emerald-300 font-semibold"
-                        title={t('Station auf PlugShare prüfen', 'Check station on PlugShare')}
-                      >
-                        PlugShare <ExternalLink className="h-2.5 w-2.5" />
-                      </a>
-                    </div>
-                  </div>
-
-                  <details>
-                    <summary className="cursor-pointer py-2 text-sm text-slate-200">
-                      {t('Tarife, Notizen & Alternativen', 'Tariffs, notes & backups')} (
-                      {stop.alternatives.length})
-                    </summary>
-                    {/* All-Card Tariff Comparison Table */}
-                    {stop.allQuotes && stop.allQuotes.length > 1 && (
-                      <div className="mb-2 space-y-1 rounded-xl bg-slate-950/75 p-2.5 text-[11px] num">
-                        <div className="font-semibold text-slate-300">
-                          {t('Ladekarten-Vergleich an diesem Stopp', 'Card tariff comparison here')}
-                        </div>
-                        {stop.allQuotes.slice(0, 5).map((q, qi) => (
-                          <div
-                            key={`${q.cardId}-${qi}`}
-                            className={`flex items-center justify-between gap-2 ${
-                              qi === 0 ? 'font-bold text-emerald-300' : 'text-slate-300'
-                            }`}
-                          >
-                            <span className="truncate">
-                              {qi === 0 ? '✓ ' : ''}
-                              {serverText(q.cardName)}
-                            </span>
-                            <span className="shrink-0">
-                              {formatDecimal(q.estimatedCostEur, 2)} € ({serverText(q.billingLabel)}
-                              )
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                    {/* Personal Station Note / Favorite / Permanent Blacklist */}
-                    {onSaveStationNote && (
-                      <div className="space-y-1.5 pt-0.5 border-t border-slate-800/80">
-                        {stNote?.note && editingNoteStationId !== stop.station.id && (
-                          <div className="rounded-lg bg-slate-950/70 px-2.5 py-1.5 text-[11px] text-slate-300">
-                            📝 {stNote.note}
-                          </div>
-                        )}
-                        {editingNoteStationId === stop.station.id ? (
-                          <div className="flex items-center gap-1.5">
-                            <input
-                              type="text"
-                              value={noteDraft}
-                              onChange={(e) => setNoteDraft(e.target.value)}
-                              placeholder={t(
-                                'z. B. Gute Bäckerei, gut mit Fahrradträger...',
-                                'e.g. good bakery, fits with bike rack...',
-                              )}
-                              className="h-8 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-xs text-white outline-none focus:border-emerald-400"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onSaveStationNote(
-                                  {
-                                    stationId: stop.station.id,
-                                    name: stop.station.name,
-                                    rating: stNote?.rating ?? 'note',
-                                    note: noteDraft.trim(),
-                                    updatedAt: new Date().toISOString(),
-                                  },
-                                  stop.station.id,
-                                );
-                                setEditingNoteStationId(null);
-                              }}
-                              className="h-8 rounded-lg bg-brand-fill px-2.5 text-xs font-bold text-on-brand-fill cursor-pointer"
-                            >
-                              OK
-                            </button>
-                          </div>
-                        ) : (
-                          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                onSaveStationNote(
-                                  stNote?.rating === 'favorite'
-                                    ? null
-                                    : {
-                                        stationId: stop.station.id,
-                                        name: stop.station.name,
-                                        rating: 'favorite',
-                                        note: stNote?.note ?? '',
-                                        updatedAt: new Date().toISOString(),
-                                      },
-                                  stop.station.id,
-                                )
-                              }
-                              className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 font-semibold transition cursor-pointer ${
-                                stNote?.rating === 'favorite'
-                                  ? 'bg-amber-400/20 text-amber-300'
-                                  : 'bg-slate-800/70 text-slate-300 hover:text-amber-300'
-                              }`}
-                            >
-                              <ThumbsUp className="h-3 w-3" />
-                              {stNote?.rating === 'favorite'
-                                ? t('Lieblingslader', 'Favorite')
-                                : t('Merken', 'Save')}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingNoteStationId(stop.station.id);
-                                setNoteDraft(stNote?.note ?? '');
-                              }}
-                              className="inline-flex items-center gap-1 rounded-lg bg-slate-800/70 px-2 py-1 text-slate-300 hover:text-white transition cursor-pointer"
-                            >
-                              <MessageSquare className="h-3 w-3" />
-                              {stNote?.note ? t('Notiz ändern', 'Edit note') : t('Notiz', 'Note')}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onSaveStationNote(
-                                  {
-                                    stationId: stop.station.id,
-                                    name: stop.station.name,
-                                    rating: 'avoid',
-                                    note:
-                                      stNote?.note ||
-                                      t('Dauerhaft gemieden', 'Permanently avoided'),
-                                    updatedAt: new Date().toISOString(),
-                                  },
-                                  stop.station.id,
-                                );
-                                onExcludeCharger(stop.station.id);
-                              }}
-                              className="inline-flex items-center gap-1 rounded-lg bg-slate-800/70 px-2 py-1 text-slate-400 hover:bg-rose-500/15 hover:text-rose-300 transition cursor-pointer"
-                              title={t(
-                                'Dauerhaft auf deine Blacklist setzen (über alle Geräte synchronisiert)',
-                                'Permanently blacklist this charger (synced across devices)',
-                              )}
-                            >
-                              <Ban className="h-3 w-3" /> {t('Nie wieder', 'Never again')}
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Nearby 1-Click Alternatives */}
-                    {stop.alternatives.length > 0 && (
-                      <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                        <span className="flex items-center gap-1 text-slate-400">
-                          <RefreshCw className="h-3 w-3" /> {t('Tauschen:', 'Swap:')}
-                        </span>
-                        {stop.alternatives.slice(0, 3).map((alt) => (
-                          <button
-                            key={alt.id}
-                            type="button"
-                            onClick={() => onSwapCharger(stop.station.id, alt.id)}
-                            className="rounded-lg border border-slate-700/80 bg-slate-800/70 px-2 py-1 text-slate-200 hover:border-emerald-500/50 hover:text-emerald-300 transition cursor-pointer"
-                          >
-                            {alt.operator} ({alt.maxPowerKw} kW)
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </details>
-                </div>
-              </div>
+              <ChargingStopCard
+                key={i}
+                stop={stop}
+                legKm={legKm}
+                stNote={stNote}
+                isEditingNote={editingNoteStationId === stop.station.id}
+                noteDraft={noteDraft}
+                onNoteDraftChange={setNoteDraft}
+                onStartEditNote={() => {
+                  setEditingNoteStationId(stop.station.id);
+                  setNoteDraft(stNote?.note ?? '');
+                }}
+                onCloseEditNote={() => setEditingNoteStationId(null)}
+                onSwapCharger={onSwapCharger}
+                onExcludeCharger={onExcludeCharger}
+                onSaveStationNote={onSaveStationNote}
+              />
             );
           })}
 
@@ -1170,270 +813,18 @@ export function TripSummary({
               </span>
             </div>
 
-            {/* Destination Charger Finder ("Lader am Ziel") */}
-            <button
-              type="button"
-              onClick={handleLoadDestChargers}
-              disabled={loadingDestChargers}
-              className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-slate-800/90 text-[11px] font-semibold text-sky-300 hover:bg-slate-800 transition cursor-pointer"
-            >
-              {loadingDestChargers ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <PlugZap className="h-3.5 w-3.5" />
-              )}
-              <span>
-                {destChargers !== null
-                  ? t(
-                      `Lader am Ziel ausblenden (${destChargers.length})`,
-                      `Hide destination chargers (${destChargers.length})`,
-                    )
-                  : t(
-                      'Lader am Ziel suchen (AC & DC im 1,5-km-Radius)',
-                      'Find chargers at destination (AC & DC within 1.5 km)',
-                    )}
-              </span>
-            </button>
-
-            {destChargersError && (
-              <p role="alert" className="mt-2 text-xs text-red-400">
-                {destChargersError}
-              </p>
-            )}
-            {destChargers !== null && (
-              <div className="space-y-1.5 pt-1">
-                {destChargers.length === 0 ? (
-                  <div className="text-[11px] text-slate-400 text-center py-1">
-                    {t(
-                      'Keine öffentlichen Lader im 1,5-km-Radius gefunden — plane ggf. 40 % Ziel-SoC ein!',
-                      'No public chargers found within 1.5 km — consider setting a higher destination SoC.',
-                    )}
-                  </div>
-                ) : (
-                  destChargers.slice(0, 6).map((ch) => (
-                    <div
-                      key={ch.id}
-                      className="flex items-center justify-between gap-2 rounded-lg bg-slate-950/80 px-2.5 py-1.5 text-[11px]"
-                    >
-                      <div className="min-w-0">
-                        <div className="truncate font-semibold text-slate-100">
-                          {serverText(ch.name)}
-                        </div>
-                        <div className="text-[10px] text-slate-400 num">
-                          {ch.operator} • {ch.maxPowerKw} kW ({ch.connectorTypes.join('/')}) •{' '}
-                          {ch.distanceFromRouteKm.toFixed(1)} km
-                          {ch.adHocPrice?.pricePerKwhEur
-                            ? ` • Ad-hoc ${formatDecimal(ch.adHocPrice.pricePerKwhEur, 2)} €/kWh`
-                            : ''}
-                        </div>
-                      </div>
-                      <a
-                        href={`https://www.google.com/maps/search/?api=1&query=${ch.lat.toFixed(5)},${ch.lng.toFixed(5)}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="shrink-0 text-sky-400 hover:text-sky-300"
-                        title={t('In Google Maps zeigen', 'Show in Google Maps')}
-                      >
-                        <MapPin className="h-3.5 w-3.5" />
-                      </a>
-                    </div>
-                  ))
-                )}
-              </div>
-            )}
+            <DestinationChargersSection
+              chargers={destChargers}
+              loading={loadingDestChargers}
+              error={destChargersError}
+              onToggleLoad={handleLoadDestChargers}
+            />
           </div>
         </div>
       )}
 
-      {/* TAB 2: Full Physics, Elevation, Weather & Energy Breakdown (all details preserved!) */}
-      {activeTab === 'physics' && (
-        <div className="space-y-3">
-          {/* Interactive Elevation & SoC Sawtooth Chart */}
-          <ElevationSocChart profile={plan.profile} minChargerSoc={minChargerSoc} />
-
-          {/* Weather & Wind Detail Card */}
-          <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-3.5 space-y-2.5">
-            <div className="flex items-center justify-between text-xs">
-              <span className="flex items-center gap-1.5 font-bold text-slate-100">
-                <CloudSun className="h-4 w-4 text-sky-400" />
-                {t('Wetter & Wind entlang der Route', 'Weather & Wind Along Route')}
-              </span>
-              <span className="rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[10px] font-semibold text-sky-300">
-                {weather.source === 'open-meteo'
-                  ? t('Open-Meteo Stündlich', 'Open-Meteo Hourly')
-                  : t('Manuell simuliert', 'Manual simulation')}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2 text-xs num">
-              <div className="rounded-xl bg-slate-950/80 p-2.5">
-                <div className="flex items-center gap-1 text-[11px] text-slate-400">
-                  <Thermometer className="h-3 w-3 text-rose-400" /> {t('Temperatur', 'Temperature')}
-                </div>
-                <div className="mt-0.5 font-bold text-white">
-                  Ø {weather.avgTempC.toFixed(0)} °C
-                </div>
-                <div className="text-[10px] text-slate-400">
-                  {weather.minTempC.toFixed(0)}° {t('bis', 'to')} {weather.maxTempC.toFixed(0)}°
-                </div>
-              </div>
-
-              <div className="rounded-xl bg-slate-950/80 p-2.5">
-                <div className="flex items-center gap-1 text-[11px] text-slate-400">
-                  <Wind className="h-3 w-3 text-sky-400" /> {t('Windvektor', 'Wind vector')}
-                </div>
-                <div
-                  className={`mt-0.5 font-bold ${
-                    weather.avgHeadwindKmh > 4
-                      ? 'text-amber-300'
-                      : weather.avgHeadwindKmh < -4
-                        ? 'text-emerald-300'
-                        : 'text-white'
-                  }`}
-                >
-                  {Math.abs(weather.avgHeadwindKmh) < 3
-                    ? t('Windstill', 'Calm')
-                    : weather.avgHeadwindKmh > 0
-                      ? `+${Math.round(weather.avgHeadwindKmh)} km/h`
-                      : `-${Math.round(Math.abs(weather.avgHeadwindKmh))} km/h`}
-                </div>
-                <div className="text-[10px] text-slate-400">
-                  {weather.avgHeadwindKmh >= 3
-                    ? t('Gegenwind', 'Headwind')
-                    : weather.avgHeadwindKmh <= -3
-                      ? t('Rückenwind', 'Tailwind')
-                      : `Max ${Math.round(weather.maxWindKmh)} km/h`}
-                </div>
-              </div>
-
-              <div className="rounded-xl bg-slate-950/80 p-2.5">
-                <div className="flex items-center gap-1 text-[11px] text-slate-400">
-                  <CloudRain className="h-3 w-3 text-indigo-400" /> {t('Fahrbahn', 'Road')}
-                </div>
-                <div className="mt-0.5 font-bold text-white">
-                  {weather.precipitationMm > 0.2 ? t('Nass', 'Wet') : t('Trocken', 'Dry')}
-                </div>
-                <div className="text-[10px] text-slate-400">
-                  {weather.precipitationMm.toFixed(1)} mm/h
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Physics Energy Breakdown */}
-          <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-3.5 space-y-2.5">
-            <div className="flex items-center justify-between text-xs num">
-              <span className="flex items-center gap-1.5 font-bold text-slate-100">
-                <BatteryCharging className="h-4 w-4 text-emerald-400" />
-                {t('Physik-Energiebilanz', 'Physics Energy Breakdown')} (
-                {summary.totalEnergyConsumedKwh.toFixed(1)} kWh)
-              </span>
-              <span className="text-emerald-400 font-semibold">
-                {t('Reku', 'Regen')} -{energyBreakdown.regenRecoveredKwh.toFixed(1)} kWh
-              </span>
-            </div>
-
-            <div className="flex h-3 w-full overflow-hidden rounded-full bg-slate-800">
-              <div
-                style={{ width: `${pct(energyBreakdown.aerodynamicKwh)}%` }}
-                className="bg-sky-500"
-                title={`Luftwiderstand inkl. Wind: ${energyBreakdown.aerodynamicKwh.toFixed(1)} kWh`}
-              />
-              <div
-                style={{ width: `${pct(energyBreakdown.rollingKwh)}%` }}
-                className="bg-indigo-400"
-                title={`Rollwiderstand: ${energyBreakdown.rollingKwh.toFixed(1)} kWh`}
-              />
-              <div
-                style={{ width: `${pct(Math.max(0, energyBreakdown.elevationNetKwh))}%` }}
-                className="bg-amber-400"
-                title={t(
-                  `Höhenprofil (netto): ${energyBreakdown.elevationNetKwh.toFixed(1)} kWh`,
-                  `Elevation profile (net): ${energyBreakdown.elevationNetKwh.toFixed(1)} kWh`,
-                )}
-              />
-              <div
-                style={{ width: `${pct(energyBreakdown.hvacAndAuxKwh)}%` }}
-                className="bg-rose-400"
-                title={t(
-                  `Wärmepumpe / Klima / Bordelektronik: ${energyBreakdown.hvacAndAuxKwh.toFixed(1)} kWh`,
-                  `Heat pump / HVAC / auxiliaries: ${energyBreakdown.hvacAndAuxKwh.toFixed(1)} kWh`,
-                )}
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-2 text-xs text-slate-300 num">
-              <div className="flex items-center justify-between rounded-xl bg-slate-950/75 px-2.5 py-1.5">
-                <span className="flex items-center gap-1.5 text-slate-400">
-                  <span className="h-2.5 w-2.5 rounded-full bg-sky-500" />{' '}
-                  {t('Luft & Wind', 'Aero & Wind')}
-                </span>
-                <span className="font-bold">
-                  {energyBreakdown.aerodynamicKwh.toFixed(1)} kWh
-                  {Math.abs(energyBreakdown.windImpactKwh) >= 0.4 && (
-                    <span
-                      className={`ml-1 text-[10px] ${
-                        energyBreakdown.windImpactKwh > 0 ? 'text-amber-300' : 'text-emerald-300'
-                      }`}
-                    >
-                      ({energyBreakdown.windImpactKwh > 0 ? '+' : ''}
-                      {energyBreakdown.windImpactKwh.toFixed(1)})
-                    </span>
-                  )}
-                </span>
-              </div>
-              <div className="flex items-center justify-between rounded-xl bg-slate-950/75 px-2.5 py-1.5">
-                <span className="flex items-center gap-1.5 text-slate-400">
-                  <span className="h-2.5 w-2.5 rounded-full bg-indigo-400" />{' '}
-                  {t('Rollwiderstand', 'Rolling')}
-                </span>
-                <span className="font-bold">{energyBreakdown.rollingKwh.toFixed(1)} kWh</span>
-              </div>
-              <div className="flex items-center justify-between rounded-xl bg-slate-950/75 px-2.5 py-1.5">
-                <span className="flex items-center gap-1.5 text-slate-400">
-                  <span className="h-2.5 w-2.5 rounded-full bg-amber-400" />{' '}
-                  {t('Höhe (netto)', 'Elevation (net)')}
-                </span>
-                <span className="font-bold">
-                  {energyBreakdown.elevationNetKwh >= 0 ? '+' : ''}
-                  {energyBreakdown.elevationNetKwh.toFixed(1)} kWh
-                </span>
-              </div>
-              <div className="flex items-center justify-between rounded-xl bg-slate-950/75 px-2.5 py-1.5">
-                <span className="flex items-center gap-1.5 text-slate-400">
-                  <span className="h-2.5 w-2.5 rounded-full bg-rose-400" />{' '}
-                  {t('Wärmepumpe/Aux', 'HVAC / Aux')}
-                </span>
-                <span className="font-bold">{energyBreakdown.hvacAndAuxKwh.toFixed(1)} kWh</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Data Sources Footer */}
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-            <span className="rounded-full border border-slate-700/80 bg-slate-900 px-2.5 py-0.5 text-slate-300">
-              Routing: {plan.routingProvider === 'tomtom' ? 'TomTom Live-Traffic' : 'OSRM'}
-            </span>
-            <span className="rounded-full border border-slate-700/80 bg-slate-900 px-2.5 py-0.5 text-slate-300">
-              {t('Lader:', 'Chargers:')}{' '}
-              {plan.chargerProvider === 'mixed'
-                ? t('Mehrere Quellen', 'Multiple sources')
-                : plan.chargerProvider === 'tomtom'
-                  ? t('TomTom Live-Belegung', 'TomTom live status')
-                  : plan.chargerProvider === 'none'
-                    ? t('Keine Daten', 'No data')
-                    : plan.chargerProvider === 'ocm'
-                      ? 'Open Charge Map'
-                      : 'OpenStreetMap'}
-            </span>
-            {plan.reroutedThroughChargers && (
-              <span className="rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-0.5 text-emerald-300">
-                {t('Re-Routing inkl. Lader aktiv', 'Charger-aware routing active')}
-              </span>
-            )}
-          </div>
-        </div>
-      )}
+      {/* TAB 2: Full Physics, Elevation, Weather & Energy Breakdown */}
+      {activeTab === 'physics' && <PhysicsWeatherTab plan={plan} minChargerSoc={minChargerSoc} />}
     </div>
   );
 }

@@ -65,7 +65,9 @@ export function buildEffectivePlanRequest(input: PlanRequestInput): {
   const excludedChargerIds = Array.from(
     new Set([
       ...input.excludedChargerIds,
-      ...input.stationNotes.filter((n) => n.rating === 'avoid').map((n) => n.stationId),
+      ...input.stationNotes
+        .filter((n) => n.rating === 'avoid' || n.healthStatus === 'broken')
+        .map((n) => n.stationId),
     ]),
   ).sort();
   const favoriteChargerIds = Array.from(

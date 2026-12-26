@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { corsForAllowedOrigins, requireApiToken } from './middleware/security.js';
+import { rateLimitByIp } from './middleware/rateLimit.js';
 import { registerTelemetry } from './routes/telemetry.js';
 import { registerProfile } from './routes/profile.js';
 import { registerStations } from './routes/stations.js';
@@ -23,6 +24,8 @@ export function createApiApp(getEnv: () => AppEnv, overrides: Partial<PlanningPr
   });
   app.use('/api/*', corsForAllowedOrigins(getEnv));
   app.use('/api/*', requireApiToken(getEnv));
+  app.use('/api/route/*', rateLimitByIp(getEnv));
+  app.use('/api/chargers/*', rateLimitByIp(getEnv));
 
   app.get('/api/health', (c) => {
     const env = getEnv();

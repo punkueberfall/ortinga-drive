@@ -15,5 +15,7 @@ export interface AppEnv {
   ALLOWED_ORIGINS?: string;
   /** Allow live-SoC requests to client-supplied EVCC/Home Assistant URLs (SSRF risk). */
   ALLOW_CLIENT_TELEMETRY_URLS?: string;
+  /** Optional per-IP requests-per-minute throttle on route/charger planning endpoints (e.g. "30"). */
+  RATE_LIMIT_RPM?: string;
   TELEMETRY_KV?: TelemetryKVLike;
 }

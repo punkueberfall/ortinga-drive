@@ -50,16 +50,19 @@
 - **Unified Semantic Surface Ladder ([#52](https://github.com/punkueberfall/ortinga-drive/issues/52)):** Cohesive `bg-surface` / `bg-field` / `bg-card` surfaces across Anthracite Dark and Light themes.
 - **Top Indeterminate Progress Bar & Typography ([#53](https://github.com/punkueberfall/ortinga-drive/issues/53)):** Non-layout-shifting top shimmer bar during route calculation and typographic ellipsis consistency.
 
+### v1.6 — Multi-Day Trips, Strict Wallet Filter, Charger Health, Rate Limiting & Studio EV Renders (2026-12-26)
+- **Studio EV Vehicle Renders & Dark-Mode Country Borders (`9208ca7`–`23ea8c3`):** Neural-segmented transparent studio WebP renders (standard + towbar road-bike variants for VW ID.3, plus VW ID.4 Pro, VW ID.7 Pro S, Škoda Enyaq 85, Škoda Elroq 60, Tesla Model 3 Highland) with cache-busting, plus crisp lavender-slate dark-mode country & state borders.
+- **Multi-Day Road Trips & Overnight Waypoint SoC ([#43](https://github.com/punkueberfall/ortinga-drive/issues/43)):** Per-waypoint `departureSocPct` override (`80 / 90 / 100 %` 1-tap chip in `DestinationsPanel.tsx`), multi-leg optimizer reset in `shared/optimizer.ts` & `replanStopsOnRoute`, and `🌙` overnight recharge jump on the SoC profile & timeline.
+- **Strict "My Charging Cards Only" Filter & Pull-Through Stalls ([#44](https://github.com/punkueberfall/ortinga-drive/issues/44)):** 1-tap `preferWalletNetworksOnly` toggle in `PlanOptionsModal.tsx` with automatic unreachable fallback, plus OSM/operator `pullThrough` stall detection, trailer/caravan optimizer weighting, and `🚐 Durchfahrt` / `Pull-through` badges.
+- **Charger Health Status & KV Occupancy History ([#45](https://github.com/punkueberfall/ortinga-drive/issues/45)):** 1-tap station health reporting (`working` / `throttled` / `broken`) synced in `stationNotes` (auto-excluding broken stations from planning) plus anonymous KV stall occupancy snapshots (`server/services/stationHealth.ts`) surfacing historical rush-hour congestion hints on stop cards & map popups.
+- **Per-IP Rate Limiting & UI Decomposition ([#46](https://github.com/punkueberfall/ortinga-drive/issues/46)):** Optional `RATE_LIMIT_RPM` token-bucket middleware (`server/middleware/rateLimit.ts`) on `/api/route/*` and `/api/chargers/*`, plus decomposing `TripSummary.tsx` into modular `ChargingStopCard`, `DestinationChargersSection`, and `PhysicsWeatherTab` components.
+
 ---
 
-## Upcoming Roadmap (Open Issues)
+## Upcoming Roadmap
 
-| Priority | Issue | Category | Milestone Scope |
-| :---: | :---: | --- | --- |
-| **Next** | [#43](https://github.com/punkueberfall/ortinga-drive/issues/43) | `ev-feature`, `roadmap` | **Multi-Day Trips & Overnight Hotel Charging:** Optional per-waypoint `departureSocPct` override so overnight AC hotel charges reset the next leg's starting SoC cleanly. |
-| **Next** | [#44](https://github.com/punkueberfall/ortinga-drive/issues/44) | `ev-feature`, `roadmap` | **Strict "My Wallet Networks Only" Filter & Pull-Through Stalls:** 1-tap partner-network strict mode + OSM pull-through / trailer-friendly stall metadata and badges. |
-| **Planned** | [#45](https://github.com/punkueberfall/ortinga-drive/issues/45) | `ev-feature`, `roadmap` | **Charger Reliability & Occupancy History:** 1-tap station health tags (working / throttled / broken) synced in profile + optional rush-hour congestion tracking in KV. |
-| **Planned** | [#46](https://github.com/punkueberfall/ortinga-drive/issues/46) | `architecture`, `roadmap` | **Public-Instance Rate Limiting & UI Decomposition:** Optional per-IP token-bucket limiter on `/api/route/plan` and modularizing `TripSummary.tsx` / `SettingsModal.tsx`. |
+- **Remaining EV Catalog Studio Renders:** Batch-generate matching neural-segmented transparent studio WebP renders for the remaining 23 EV catalog models (Cupra Born, Tesla Model Y, IONIQ 5/6, Kia EV3/EV6, BMW i4/iX1, Audi Q4, Mercedes EQA, Renault 5/Scenic, Volvo EX30, Polestar 2, BYD, MG4, Peugeot e-208, Dacia Spring).
+- **Further UI Modularization:** Extract additional sub-tabs from `SettingsModal.tsx` and `RouteMap.tsx` where helpful.
 
 ---
 

@@ -143,10 +143,13 @@ export interface CalibrationEntry {
   impliedAdjustmentPct?: number;
 }
 
+export type StationHealthStatus = 'working' | 'throttled' | 'broken';
+
 export interface StationNote {
   stationId: string;
   name: string;
   rating: 'favorite' | 'avoid' | 'note';
+  healthStatus?: StationHealthStatus;
   note: string;
   updatedAt: string;
 }
@@ -160,6 +163,7 @@ export interface NearbyAmenities {
   shelter: boolean;
   open24_7?: boolean;
   lit?: boolean;
+  pullThrough?: boolean;
   highlights: string[];
 }
 
@@ -315,7 +319,7 @@ export interface SavedRoutePlan {
   name: string;
   origin: LatLng & { label: string };
   destination: LatLng & { label: string };
-  waypoints: Array<LatLng & { label: string }>;
+  waypoints: Array<LatLng & { label: string; departureSocPct?: number }>;
   roundTrip: boolean;
   savedAt: string;
   options?: TripOptions;
@@ -354,6 +358,8 @@ export interface TripOptions {
   manualHeadwindMode: 'headwind' | 'tailwind' | 'calm';
   minChargerPowerKw: number;
   networkPreferences: Record<string, NetworkPreference>;
+  /** When true, strictly prefers partner networks from enabled charging cards unless unreachable. */
+  preferWalletNetworksOnly?: boolean;
   networkPricesEurPerKwh: Record<string, number>;
   chargingCards: ChargingCard[];
   defaultFallbackPriceEurPerKwh: number;
@@ -367,10 +373,22 @@ export type TripDraftField =
 export type TripPreferences = Omit<TripOptions, TripDraftField> &
   Partial<Pick<TripOptions, TripDraftField>>;
 
+export interface RouteWaypoint extends LatLng {
+  label?: string;
+  /** Optional overnight AC charge target (10–100%) for multi-day road trips. */
+  departureSocPct?: number;
+}
+
+export interface WaypointChargeReset {
+  km: number;
+  label: string;
+  departureSocPct: number;
+}
+
 export interface RoutePlanRequest {
   origin: LatLng & { label?: string };
   destination: LatLng & { label?: string };
-  waypoints?: Array<LatLng & { label?: string }>;
+  waypoints?: RouteWaypoint[];
   vehicle: VehicleProfile;
   options: TripOptions;
   tomtomApiKey?: string;
@@ -393,6 +411,13 @@ export interface ChargerAvailability {
   source?: string;
 }
 
+export interface StationCongestionRisk {
+  /** Rolling average occupancy percentage (0–100) from anonymous snapshots. */
+  busyPct: number;
+  sampleCount: number;
+  lastSeenAt?: string;
+}
+
 export interface ChargerStation {
   id: string;
   name: string;
@@ -409,6 +434,10 @@ export interface ChargerStation {
   source: 'tomtom' | 'overpass' | 'openchargemap';
   availabilityId?: string;
   availability?: ChargerAvailability;
+  /** True when OSM/operator metadata indicates trailer-friendly drive-through stalls. */
+  pullThrough?: boolean;
+  /** Historical occupancy hint aggregated from anonymous snapshots in KV. */
+  congestionRisk?: StationCongestionRisk;
   adHocPrice?: AdHocPriceInfo;
   amenitiesText?: string;
 }
@@ -494,7 +523,7 @@ export interface RoutePlanResponse {
   chargerProvider: 'tomtom' | 'overpass' | 'ocm' | 'mixed' | 'none';
   origin: LatLng & { label: string };
   destination: LatLng & { label: string };
-  waypoints: Array<LatLng & { label: string }>;
+  waypoints: Array<LatLng & { label: string; departureSocPct?: number }>;
   roundTrip: boolean;
   reroutedThroughChargers: boolean;
   geometry: Array<[number, number]>; // [lng, lat]
