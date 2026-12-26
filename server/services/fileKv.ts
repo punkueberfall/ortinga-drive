@@ -32,8 +32,14 @@ export function createFileKv(dataDir: string): TelemetryKVLike {
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       throw new Error(`${filePath} does not contain a JSON object`);
     }
+    const safeStore: StoreShape = Object.create(null);
+    for (const [k, v] of Object.entries(parsed as StoreShape)) {
+      if (k !== '__proto__' && k !== 'constructor' && k !== 'prototype') {
+        safeStore[k] = v;
+      }
+    }
     // A slower concurrent load must not replace a store that already took writes.
-    return (cache ??= parsed as StoreShape);
+    return (cache ??= safeStore);
   }
 
   async function flush(store: StoreShape): Promise<void> {
@@ -46,6 +52,7 @@ export function createFileKv(dataDir: string): TelemetryKVLike {
   return {
     async get(key: string): Promise<string | null> {
       const store = await load();
+      if (!Object.hasOwn(store, key)) return null;
       const entry = store[key];
       if (!entry) return null;
       if (typeof entry.expiresAtMs === 'number' && Date.now() >= entry.expiresAtMs) {

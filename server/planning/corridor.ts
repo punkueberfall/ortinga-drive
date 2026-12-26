@@ -31,14 +31,17 @@ export async function loadCorridor(rawRoute: RawRouteResult, context: PlanningCo
     return fresh;
   };
 
+  const hasClientKeyOverride = Boolean(req.tomtomApiKey || req.ocmApiKey || req.econtrolApiKey);
   const loadChargers = async () => {
-    const cached = await providers.cache?.get<{
-      chargers: Awaited<ReturnType<typeof findCorridorChargers>>['chargers'];
-      provider: Awaited<ReturnType<typeof findCorridorChargers>>['provider'];
-      warnings: string[];
-      econtrolWarnings: string[];
-    }>(chargerCacheKey);
-    if (cached) return cached;
+    if (!hasClientKeyOverride) {
+      const cached = await providers.cache?.get<{
+        chargers: Awaited<ReturnType<typeof findCorridorChargers>>['chargers'];
+        provider: Awaited<ReturnType<typeof findCorridorChargers>>['provider'];
+        warnings: string[];
+        econtrolWarnings: string[];
+      }>(chargerCacheKey);
+      if (cached) return cached;
+    }
 
     const fresh = await providers.findCorridorChargers(
       rawRoute.sampledPoints,
@@ -56,7 +59,9 @@ export async function loadCorridor(rawRoute: RawRouteResult, context: PlanningCo
       if (ecRes.warning) ecWarnings.push(ecRes.warning);
     }
     const bundled = { ...fresh, econtrolWarnings: ecWarnings };
-    if (fresh.chargers.length > 0) {
+    // Never cache degraded fallback responses or client-supplied API-key calls under shared keys.
+    const degraded = fresh.warnings.length > 0 || ecWarnings.length > 0;
+    if (!hasClientKeyOverride && !degraded && fresh.chargers.length > 0) {
       await providers.cache?.put(chargerCacheKey, bundled, 300);
     }
     return bundled;

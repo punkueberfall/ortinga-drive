@@ -15,8 +15,18 @@ import { useEffect, useRef, useState } from 'react';
 import type { RoutePlanResponse } from '../../shared/types';
 import { apiFetch, readJson } from '../lib/apiClient';
 import { availabilityInfo } from '../lib/availability';
-import { escapeHtml } from '../lib/html';
 import { softenDarkStyle } from '../lib/mapStyle';
+
+function domEl<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className?: string,
+  text?: string,
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
 import { serverText } from '../lib/serverTexts';
 import { hasSidePanel } from '../lib/sidePanel';
 import { useI18n } from '../lib/i18n';
@@ -464,9 +474,9 @@ export function RouteMap({
         'flex items-center justify-center w-8 h-8 rounded-full text-xs font-extrabold text-white shadow-xl border-2 border-slate-950 cursor-pointer ring-4 ring-black/20';
       el.style.backgroundColor = bg;
       el.textContent = label;
-      const popup = new maplibregl.Popup({ offset: 16 }).setHTML(
-        `<div class="text-xs"><div class="font-semibold text-slate-100">${escapeHtml(title)}</div></div>`,
-      );
+      const popupEl = domEl('div', 'text-xs');
+      popupEl.appendChild(domEl('div', 'font-semibold text-slate-100', title));
+      const popup = new maplibregl.Popup({ offset: 16 }).setDOMContent(popupEl);
       const marker = new maplibregl.Marker({ element: el })
         .setLngLat([lng, lat])
         .setPopup(popup)
@@ -519,18 +529,27 @@ export function RouteMap({
         el.title = `${serverText(ch.name)} (${ch.maxPowerKw} kW)`;
 
         const live = availabilityInfo(ch.availability);
-        const availHtml = live
-          ? `<div class="mt-1 text-[11px] font-medium ${live.full ? 'text-rose-400' : 'text-emerald-400'}">${escapeHtml(live.text)} · ${escapeHtml(live.detail)}</div>`
-          : '';
-
-        const popupEl = document.createElement('div');
-        popupEl.className = 'text-xs min-w-[190px]';
-        popupEl.innerHTML = `
-          <div class="font-semibold text-slate-100">${escapeHtml(serverText(ch.name))}</div>
-          <div class="text-slate-300 mt-0.5">${escapeHtml(ch.operator)} • ${escapeHtml(ch.maxPowerKw)} kW CCS</div>
-          <div class="text-slate-400">km ${Math.round(ch.routeKm)} • ${ch.distanceFromRouteKm.toFixed(1)} km ${en ? 'off route' : 'abseits'}</div>
-          ${availHtml}
-        `;
+        const popupEl = domEl('div', 'text-xs min-w-[190px]');
+        popupEl.appendChild(domEl('div', 'font-semibold text-slate-100', serverText(ch.name)));
+        popupEl.appendChild(
+          domEl('div', 'text-slate-300 mt-0.5', `${ch.operator} • ${ch.maxPowerKw} kW CCS`),
+        );
+        popupEl.appendChild(
+          domEl(
+            'div',
+            'text-slate-400',
+            `km ${Math.round(ch.routeKm)} • ${ch.distanceFromRouteKm.toFixed(1)} km ${en ? 'off route' : 'abseits'}`,
+          ),
+        );
+        if (live) {
+          popupEl.appendChild(
+            domEl(
+              'div',
+              `mt-1 text-[11px] font-medium ${live.full ? 'text-rose-400' : 'text-emerald-400'}`,
+              `${live.text} · ${live.detail}`,
+            ),
+          );
+        }
 
         if (latest.current.onLockCharger) {
           const btn = document.createElement('button');
@@ -555,47 +574,102 @@ export function RouteMap({
       const el = markerElement(
         'flex items-center gap-1 rounded-full bg-amber-400 text-slate-950 font-extrabold text-xs px-3 py-1.5 shadow-2xl border-2 border-slate-950 cursor-pointer hover:scale-105 transition ring-4 ring-amber-400/20',
       );
-      el.firstElementChild!.innerHTML = `<span>⚡${idx + 1}</span><span>${Math.round(stop.chargeTimeMin)}m</span>`;
+      const pinInner = el.firstElementChild!;
+      pinInner.appendChild(domEl('span', undefined, `⚡${idx + 1}`));
+      pinInner.appendChild(domEl('span', undefined, `${Math.round(stop.chargeTimeMin)}m`));
 
       const avail = availabilityInfo(stop.station.availability);
-      const availBadge = avail
-        ? `<span class="inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${
-            avail.full ? 'bg-rose-500/20 text-rose-300' : 'bg-emerald-500/20 text-emerald-300'
-          }">${escapeHtml(avail.text)}</span>`
-        : '';
-      const metaBadges = [
-        stop.station.pullThrough || stop.nearbyAmenities?.pullThrough
-          ? `<span class="inline-block rounded-full bg-sky-500/15 text-sky-300 px-2 py-0.5 text-[10px] font-semibold">🚐 ${en ? 'Pull-through' : 'Durchfahrt'}</span>`
-          : '',
-        stop.station.congestionRisk && stop.station.congestionRisk.busyPct >= 65
-          ? `<span class="inline-block rounded-full bg-amber-500/15 text-amber-300 px-2 py-0.5 text-[10px] font-semibold">📊 ${en ? 'Often busy' : 'Oft belegt'} (${stop.station.congestionRisk.busyPct}%)</span>`
-          : '',
-      ]
-        .filter(Boolean)
-        .join(' ');
+      const popupEl = domEl('div', 'text-xs w-[248px] max-w-full space-y-1.5');
 
-      const popupEl = document.createElement('div');
-      popupEl.className = 'text-xs w-[248px] max-w-full space-y-1.5';
-      popupEl.innerHTML = `
-        <div class="flex items-center justify-between gap-2 pr-5">
-          <span class="font-bold text-amber-400">${en ? 'Charging stop' : 'Ladestopp'} #${idx + 1}</span>
-          ${availBadge}
-        </div>
-        <div class="font-bold text-white text-sm leading-snug">${escapeHtml(serverText(stop.station.name))}</div>
-        <div class="text-slate-300">${escapeHtml(stop.station.operator)} • max. ${escapeHtml(stop.station.maxPowerKw)} kW</div>
-        ${metaBadges ? `<div class="flex flex-wrap gap-1">${metaBadges}</div>` : ''}
-        <div class="grid grid-cols-2 gap-2 pt-1 text-[11px]">
-          <div class="min-w-0 rounded-xl bg-slate-800/90 px-2.5 py-1.5">
-            <div class="text-slate-400">${en ? 'Battery' : 'Akku'}</div>
-            <div class="font-bold text-emerald-300">${Math.round(stop.arrivalSocPct)}% → ${Math.round(stop.departureSocPct)}%</div>
-          </div>
-          <div class="min-w-0 rounded-xl bg-slate-800/90 px-2.5 py-1.5">
-            <div class="text-slate-400">${en ? 'Charging time' : 'Ladedauer'}</div>
-            <div class="font-bold text-amber-300">~${Math.round(stop.chargeTimeMin)} ${en ? 'min' : 'Min'}</div>
-            <div class="text-slate-300">~${en ? `€${stop.estimatedCostEur.toFixed(2)}` : `${stop.estimatedCostEur.toFixed(2).replace('.', ',')} €`}</div>
-          </div>
-        </div>
-      `;
+      const headerRow = domEl('div', 'flex items-center justify-between gap-2 pr-5');
+      headerRow.appendChild(
+        domEl(
+          'span',
+          'font-bold text-amber-400',
+          `${en ? 'Charging stop' : 'Ladestopp'} #${idx + 1}`,
+        ),
+      );
+      if (avail) {
+        headerRow.appendChild(
+          domEl(
+            'span',
+            `inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${
+              avail.full ? 'bg-rose-500/20 text-rose-300' : 'bg-emerald-500/20 text-emerald-300'
+            }`,
+            avail.text,
+          ),
+        );
+      }
+      popupEl.appendChild(headerRow);
+      popupEl.appendChild(
+        domEl('div', 'font-bold text-white text-sm leading-snug', serverText(stop.station.name)),
+      );
+      popupEl.appendChild(
+        domEl(
+          'div',
+          'text-slate-300',
+          `${stop.station.operator} • max. ${stop.station.maxPowerKw} kW`,
+        ),
+      );
+
+      const hasPullThrough = Boolean(stop.station.pullThrough || stop.nearbyAmenities?.pullThrough);
+      const busyPct =
+        stop.station.congestionRisk && Number.isFinite(stop.station.congestionRisk.busyPct)
+          ? Math.round(stop.station.congestionRisk.busyPct)
+          : null;
+      if (hasPullThrough || (busyPct !== null && busyPct >= 65)) {
+        const badgesRow = domEl('div', 'flex flex-wrap gap-1');
+        if (hasPullThrough) {
+          badgesRow.appendChild(
+            domEl(
+              'span',
+              'inline-block rounded-full bg-sky-500/15 text-sky-300 px-2 py-0.5 text-[10px] font-semibold',
+              `🚐 ${en ? 'Pull-through' : 'Durchfahrt'}`,
+            ),
+          );
+        }
+        if (busyPct !== null && busyPct >= 65) {
+          badgesRow.appendChild(
+            domEl(
+              'span',
+              'inline-block rounded-full bg-amber-500/15 text-amber-300 px-2 py-0.5 text-[10px] font-semibold',
+              `📊 ${en ? 'Often busy' : 'Oft belegt'} (${busyPct}%)`,
+            ),
+          );
+        }
+        popupEl.appendChild(badgesRow);
+      }
+
+      const statsGrid = domEl('div', 'grid grid-cols-2 gap-2 pt-1 text-[11px]');
+      const battBox = domEl('div', 'min-w-0 rounded-xl bg-slate-800/90 px-2.5 py-1.5');
+      battBox.appendChild(domEl('div', 'text-slate-400', en ? 'Battery' : 'Akku'));
+      battBox.appendChild(
+        domEl(
+          'div',
+          'font-bold text-emerald-300',
+          `${Math.round(stop.arrivalSocPct)}% → ${Math.round(stop.departureSocPct)}%`,
+        ),
+      );
+      statsGrid.appendChild(battBox);
+
+      const timeBox = domEl('div', 'min-w-0 rounded-xl bg-slate-800/90 px-2.5 py-1.5');
+      timeBox.appendChild(domEl('div', 'text-slate-400', en ? 'Charging time' : 'Ladedauer'));
+      timeBox.appendChild(
+        domEl(
+          'div',
+          'font-bold text-amber-300',
+          `~${Math.round(stop.chargeTimeMin)} ${en ? 'min' : 'Min'}`,
+        ),
+      );
+      timeBox.appendChild(
+        domEl(
+          'div',
+          'text-slate-300',
+          `~${en ? `€${stop.estimatedCostEur.toFixed(2)}` : `${stop.estimatedCostEur.toFixed(2).replace('.', ',')} €`}`,
+        ),
+      );
+      statsGrid.appendChild(timeBox);
+      popupEl.appendChild(statsGrid);
 
       if (latest.current.onExcludeCharger) {
         const btn = document.createElement('button');
@@ -800,7 +874,7 @@ export function RouteMap({
       const el = markerElement(
         'flex items-center justify-center w-8 h-8 rounded-full bg-brand-fill text-on-brand-fill shadow-2xl border-2 border-slate-950 ring-4 ring-brand/35 animate-bounce',
       );
-      el.firstElementChild!.innerHTML = '📍';
+      el.firstElementChild!.textContent = '📍';
       droppedPinMarkerRef.current = new maplibregl.Marker({ element: el })
         .setLngLat([droppedPin.lng, droppedPin.lat])
         .addTo(map);

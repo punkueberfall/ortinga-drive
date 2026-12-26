@@ -84,9 +84,14 @@ export async function downloadOfflineMap(
   // Tile addresses change weekly, so they come from the current index.
   const index = await load(`${HOST}/planet`);
   const template = ((await index.clone().json()) as { tiles: string[] }).tiles[0];
+  if (typeof template !== 'string' || !template.startsWith(`${HOST}/`)) {
+    throw new Error('Unexpected tile template origin');
+  }
   await cache.put(`${HOST}/planet`, index);
   const style = await load(`${HOST}/styles/dark`);
-  const { sprite } = (await style.json()) as MapStyle;
+  const { sprite: rawSprite } = (await style.json()) as MapStyle;
+  const sprite =
+    typeof rawSprite === 'string' && rawSprite.startsWith(`${HOST}/`) ? rawSprite : undefined;
 
   const relief = routeTiles(geometry).filter((t) => Number(t.split('/')[0]) <= RELIEF_MAX_ZOOM);
   const base = [

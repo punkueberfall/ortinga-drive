@@ -354,7 +354,11 @@ export function saveLiveSocConfig(cfg: LiveSocConfig): void {
 }
 
 export function loadMapTheme(): 'dark' | 'light' {
-  return localStorage.getItem(KEYS.MAP_THEME) === 'light' ? 'light' : 'dark';
+  try {
+    return localStorage.getItem(KEYS.MAP_THEME) === 'light' ? 'light' : 'dark';
+  } catch {
+    return 'dark';
+  }
 }
 
 export function saveMapTheme(theme: 'dark' | 'light'): void {
@@ -376,7 +380,11 @@ export function loadHomePlace(): SavedPlace | null {
 
 export function saveHomePlace(place: SavedPlace | null): void {
   if (!place) {
-    localStorage.removeItem(KEYS.HOME_PLACE);
+    try {
+      localStorage.removeItem(KEYS.HOME_PLACE);
+    } catch {
+      // Ignore storage quota/privacy mode failures
+    }
   } else {
     safeWrite(KEYS.HOME_PLACE, JSON.stringify({ ...place, tag: 'home' }));
   }
@@ -388,7 +396,11 @@ export function loadWorkPlace(): SavedPlace | null {
 
 export function saveWorkPlace(place: SavedPlace | null): void {
   if (!place) {
-    localStorage.removeItem(KEYS.WORK_PLACE);
+    try {
+      localStorage.removeItem(KEYS.WORK_PLACE);
+    } catch {
+      // Ignore storage quota/privacy mode failures
+    }
   } else {
     safeWrite(KEYS.WORK_PLACE, JSON.stringify({ ...place, tag: 'work' }));
   }

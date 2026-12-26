@@ -142,7 +142,7 @@ export function buildGpx(plan: RoutePlanResponse): string {
 <gpx version="1.1" creator="Ortinga Drive" xmlns="http://www.topografix.com/GPX/1/1">
   <metadata>
     <name>${escapeXml(`${plan.origin.label} → ${plan.destination.label}`)}</name>
-    <time>${plan.computedAt}</time>
+    <time>${escapeXml(plan.computedAt)}</time>
   </metadata>
 ${waypointsXml}
   <trk>

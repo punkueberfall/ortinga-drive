@@ -34,6 +34,10 @@ services:
       - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-}
       # Optional: Allow live-SoC requests to client-supplied EVCC/HA URLs (default: only env URLs or with API_TOKEN)
       - ALLOW_CLIENT_TELEMETRY_URLS=${ALLOW_CLIENT_TELEMETRY_URLS:-}
+      # Recommended for public instances: per-IP rate limit (requests per minute, e.g. 30)
+      - RATE_LIMIT_RPM=${RATE_LIMIT_RPM:-30}
+      # Proxy IP trust mode: "none" (direct), "proxy" (reverse proxy X-Forwarded-For), or "cloudflare"
+      - TRUST_PROXY=${TRUST_PROXY:-none}
 
 volumes:
   ortinga_data:

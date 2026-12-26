@@ -66,8 +66,6 @@ export async function searchOcmAlongRoute(
 
   await Promise.all(
     anchors.map(async (anchor) => {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), OCM_TIMEOUT_MS);
       try {
         const params = new URLSearchParams({
           output: 'json',
@@ -80,18 +78,16 @@ export async function searchOcmAlongRoute(
           maxresults: '60',
           compact: 'true',
           verbose: 'false',
-          key: ocmApiKey,
         });
         const res = await providerFetch(
           `https://api.openchargemap.io/v3/poi/?${params.toString()}`,
           {
             provider: 'ocm',
-            timeoutMs: 12_000,
+            timeoutMs: OCM_TIMEOUT_MS,
             headers: {
               'X-API-Key': ocmApiKey,
               'User-Agent': 'OrtingaDrive/1.0',
             },
-            signal: controller.signal,
           },
         );
         if (!res.ok) {
@@ -151,8 +147,6 @@ export async function searchOcmAlongRoute(
         }
       } catch {
         // Non-fatal
-      } finally {
-        clearTimeout(timer);
       }
     }),
   );

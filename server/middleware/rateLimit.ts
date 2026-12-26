@@ -14,11 +14,25 @@ export function clearRateLimitBuckets(): void {
   buckets.clear();
 }
 
-function clientIp(c: Context): string {
-  const cfIp = c.req.header('cf-connecting-ip')?.trim();
-  if (cfIp) return cfIp;
-  const xff = c.req.header('x-forwarded-for')?.split(',')[0]?.trim();
-  if (xff) return xff;
+function clientIp(c: Context, trustProxy?: string): string {
+  const mode = (trustProxy ?? 'cloudflare').trim().toLowerCase();
+  if (mode === 'cloudflare') {
+    const cfIp = c.req.header('cf-connecting-ip')?.trim();
+    if (cfIp) return cfIp;
+  } else if (mode === 'proxy') {
+    const xff = c.req.header('x-forwarded-for');
+    if (xff) {
+      // Take the last hop added by the trusted reverse proxy rather than a client-spoofable leftmost IP.
+      const parts = xff
+        .split(',')
+        .map((p) => p.trim())
+        .filter(Boolean);
+      const last = parts.at(-1);
+      if (last) return last;
+    }
+  }
+  const connIp = (c.get('clientIp' as never) as string | undefined)?.trim();
+  if (connIp) return connIp;
   return 'local';
 }
 
@@ -39,10 +53,11 @@ export function rateLimitByIp(
 ): MiddlewareHandler {
   return async (c, next) => {
     if (c.req.method === 'OPTIONS') return next();
-    const rpm = parseRpm(getEnv().RATE_LIMIT_RPM);
+    const env = getEnv();
+    const rpm = parseRpm(env.RATE_LIMIT_RPM);
     if (!rpm) return next();
 
-    const ip = clientIp(c);
+    const ip = clientIp(c, env.TRUST_PROXY);
     const now = nowMs();
     const refillPerMs = rpm / 60_000;
     const burst = Math.max(2, Math.min(rpm, Math.ceil(rpm / 2) + 1));
