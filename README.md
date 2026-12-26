@@ -6,7 +6,7 @@
 
 **Free, privacy-first, open-source self-hosted EV route planner** — built with a real-world EV physics engine, live weather & elevation profiling, dynamic in-drive charging stop replanning, live charging assistant, charging-card cost comparison, live OBD2/WiCAN/Home Assistant/EVCC telemetry, and an optional native **Android Auto** companion app.
 
-> **English summary below** · [Zur deutschen Anleitung springen](#-deutsch--funktionen--self-hosting) · [Roadmap & Release History](docs/ROADMAP.md) · [Excellence Review](docs/excellence-review.md) · [Wiki](https://github.com/punkueberfall/ortinga-drive/wiki)
+> **English summary below** · [Zur deutschen Anleitung springen](#-deutsch--funktionen--self-hosting) · [🚲 Example Workflow: Cycling Holiday to Tuscany](docs/workflows/tuscany-cycling-trip.md) · [Roadmap & Release History](docs/ROADMAP.md) · [Excellence Review](docs/excellence-review.md) · [Wiki](https://github.com/punkueberfall/ortinga-drive/wiki)
 
 ---
 
@@ -33,8 +33,19 @@
 - **31+ European EVs Out of the Box:** Searchable catalog across 16 brands (VW, Škoda, Cupra, Tesla, Hyundai, Kia, BMW, Audi, Mercedes-Benz, Renault, Volvo, Polestar, BYD, MG, Peugeot, Dacia) with studio renders, realistic LFP/NMC DC charging curves, and a custom vehicle editor.
 - **Dynamic Charging Replanning & Live Charging Assistant:** Monitors live GPS + SoC (BLE WiCAN Pro / OBD2 / Home Assistant / EVCC), automatically adapts charging stops when consumption drifts, suggests 1-tap alternatives if a station is full, and displays live time-to-continue while charging.
 - **Self-Calibrating Consumption:** Learns your real-world efficiency from recorded drives across temperature bands (`< 5 °C`, `5–20 °C`, `> 20 °C`) and segment-level drag/rolling/HVAC regression — isolated per vehicle and cargo/towing mode.
-- **Production-Hardened Security:** Strict CSP & HTTP security headers, `Cache-Control: no-store` on private APIs, proxy-safe per-IP rate limiting, streamed request body limits, SSRF host protection, zero `innerHTML` DOM sinks, and non-root Docker images (`0 vulnerabilities` in production dependencies, 51 test suites / 321 tests).
+- **Production-Hardened Security & Automated E2E CI:** Strict CSP & HTTP security headers, `Cache-Control: no-store` on private APIs, proxy-safe per-IP rate limiting, streamed request body limits, SSRF host protection, zero `innerHTML` DOM sinks, non-root Docker images (`0 vulnerabilities`), **53 unit-test suites (335 tests)** + **Playwright Chromium E2E smoke suite** in GitHub Actions CI.
 - **Export & Android Auto:** 1-click handoff to Google Maps, Apple Maps, GPX, offline route maps, installable PWA (Dark & Light themes, DE/EN), plus a native Kotlin **Android Auto** app (`android/`) with live BLE OBD2, dynamic replanning, and optional AAPS/Nightscout CGM HUD.
+
+---
+
+## 🚲 Example Workflow: Cycling Holiday to Tuscany (`Graz → Siena`)
+
+Want to see how all features fit together on a real trip with a road bike on the rear rack? Read the full bilingual walkthrough in **[`docs/workflows/tuscany-cycling-trip.md`](docs/workflows/tuscany-cycling-trip.md)** (also in the [Wiki](https://github.com/punkueberfall/ortinga-drive/wiki/Example-Workflow-Tuscany-Bike-Trip)):
+
+1. **Setup:** Select your EV, set **Cargo → `Bike rack`** (`+18 %` drag, `+42 kg`, isolated calibration), pick your mounted **EU-label tires (`A`–`E`) & wheel size**, and toggle **`Preheated in garage / wallbox`** for cool Alpine mornings.
+2. **Plan & Optimize:** Enter `Graz → Siena` (optionally add an overnight hotel stop with **`🌙 100 %`** AC departure SoC), compare **`100 / 115 / 130 km/h`** in the Speed Sweet-Spot Advisor, check the **⛰️ Pass low point** downhill regen banner and **AT/IT toll & IG-L advisories**.
+3. **Wallet & Lunch Break:** Rank your charging cards automatically, tap **`To 90 %`** or **`Full (100 %)`** on Stop #1 when taking a longer espresso/lunch break (often eliminating Stop #2), and expand the **Total Trip Cost** pill (Home/PV + DC + section tolls).
+4. **Drive & Learn:** Save the **offline map**, send to **Android Auto (`To Car`)**, track live SoC via WiCAN/OBD2/HA/EVCC, and calibrate after arrival without biasing unloaded daily drives.
 
 ---
 
@@ -106,7 +117,8 @@ Ein kostenloser, datenschutzfreundlicher **Open-Source-EV-Routenplaner zum Selbs
 
 ```bash
 npm run typecheck && npm run lint && npm run format:check
-npm run test:coverage   # Unit- & Architekturtests inkl. Coverage-Ratchet
+npm run test:coverage   # Unit- & Architekturtests inkl. Coverage-Ratchet (53 Suites / 335 Tests)
+npm run build && npm run test:e2e  # Playwright Chromium E2E Smoke-Suite
 npm run bench           # Optimizer-Benchmark (Kurz-, Mittel-, Langstrecke)
 ```
 

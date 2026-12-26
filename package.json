@@ -9,11 +9,12 @@
     "build": "vite build && tsc -p tsconfig.server.json",
     "start": "node dist-server/server/node-entry.js",
     "test": "vitest run",
+    "test:e2e": "playwright test",
     "typecheck": "tsc --noEmit",
     "deploy:cf": "vite build && wrangler deploy",
     "bench": "vitest bench --run",
-    "format": "prettier --write \"{src,server,shared,tests,bench}/**/*.{ts,tsx}\"",
-    "format:check": "prettier --check \"{src,server,shared,tests,bench}/**/*.{ts,tsx}\"",
+    "format": "prettier --write \"{src,server,shared,tests,bench,e2e}/**/*.{ts,tsx}\" playwright.config.ts",
+    "format:check": "prettier --check \"{src,server,shared,tests,bench,e2e}/**/*.{ts,tsx}\" playwright.config.ts",
     "lint": "eslint .",
     "test:coverage": "vitest run --coverage"
   },
@@ -28,6 +29,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/vite": "^4.1.8",
     "@types/node": "^22.15.30",
     "@types/react": "^19.1.6",

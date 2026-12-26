@@ -74,12 +74,16 @@
 - **"Charge Longer Here" Per-Stop Target Override:** 1-tap `Auf 90 %` / `Voll (100 %)` / `Auto` controls on `ChargingStopCard.tsx` backed by `lockedChargerTargets` in the DP optimizer so longer meal breaks automatically shorten or eliminate subsequent stops.
 - **Total Trip Cost Breakdown:** Configurable `homeElectricityPriceEurPerKwh` (with PV `0,08 €` / `0,22 €` / `0,35 €` presets in `SettingsModal.tsx`) + clickable cost pill in `TripSummary.tsx` breaking down home start-battery energy, en-route DC charging, and Austrian/EU section tolls.
 
+### v2.0 (Part 1) — Playwright E2E CI & Real-World Workflow Guide (2026-12-26)
+- **Playwright Chromium E2E Smoke Suite (Part of [#66](https://github.com/punkueberfall/ortinga-drive/issues/66)):** Deterministic 4-test browser suite (`playwright.config.ts`, `e2e/smoke.spec.ts`) running against the built production Node server (`npm run test:e2e`) and wired into `.github/workflows/ci.yml` — verifying security headers, studio WebP loading, Dark/Light mode toggle, EV catalog search, Tire/Preheat options, and the full Route Result UI (Speed Advisor, Alpine Dip, Cost Breakdown, Per-Stop Targets, SVG Elevation Chart).
+- **End-to-End Example Workflow:** Added bilingual [Cycling Holiday to Tuscany (`Graz → Siena`)](workflows/tuscany-cycling-trip.md) walkthrough to README & GitHub Wiki.
+
 ---
 
 ## Upcoming Roadmap
 
-- **Remaining EV Catalog Studio Renders:** Batch-generate matching neural-segmented transparent studio WebP renders for the remaining 23 EV catalog models (Cupra Born, Tesla Model Y, IONIQ 5/6, Kia EV3/EV6, BMW i4/iX1, Audi Q4, Mercedes EQA, Renault 5/Scenic, Volvo EX30, Polestar 2, BYD, MG4, Peugeot e-208, Dacia Spring).
-- **Playwright E2E & Modularization:** Automated end-to-end browser test suite (Dark/Light + Mobile/Desktop) and further extraction of sub-modules from `shared/optimizer.ts`, `SettingsModal.tsx`, and `LiveDriveOverlay.tsx`.
+- **Remaining 23 EV Catalog Studio Renders ([#66](https://github.com/punkueberfall/ortinga-drive/issues/66)):** Batch-generate matching neural-segmented transparent studio WebP renders for the remaining 23 EV catalog models once image-generation quota resets.
+- **Further Module Decomposition:** Optional extraction of sub-modules from `shared/optimizer.ts`, `SettingsModal.tsx`, and `LiveDriveOverlay.tsx`.
 
 ---
 

@@ -83,6 +83,7 @@ export default defineConfig({
     },
   },
   test: {
+    exclude: ['**/node_modules/**', '**/dist/**', '**/.{idea,git,cache,output,temp}/**', 'e2e/**'],
     coverage: {
       provider: 'v8',
       // Logic layers only; React views are covered by browser tests, not unit coverage.

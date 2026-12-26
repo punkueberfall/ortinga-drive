@@ -16,5 +16,5 @@
     "noUnusedParameters": false,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "shared", "server", "tests", "bench"]
+  "include": ["src", "shared", "server", "tests", "bench", "e2e", "playwright.config.ts"]
 }
