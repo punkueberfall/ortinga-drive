@@ -12,23 +12,29 @@
 
 ## Screenshots
 
-![Ortinga Drive — Route overview with smart charging stops, alternative comparison, live weather and arrival SoC range](docs/screenshots/route-overview.png)
+![Ortinga Drive — Dark Mode route overview with smart charging stops, Speed Sweet-Spot Advisor, toll advisories and crisp country borders](docs/screenshots/route-overview.png)
 
-| Physics, Elevation & Live Weather | Built-in EV Catalog (31 Models / 16 Brands) |
+| Light Mode & Clean Contrast | Physics, Elevation & Live Weather |
 | :---: | :---: |
-| ![Elevation, SoC profile, Open-Meteo weather and physics energy breakdown](docs/screenshots/physics-weather.png) | ![Searchable 31-model European EV catalog across 16 brands](docs/screenshots/vehicle-catalog.png) |
+| ![Ortinga Drive Light Mode route overview with OpenFreeMap Liberty tiles](docs/screenshots/light-mode.png) | ![Elevation, SoC profile, Open-Meteo weather and physics energy breakdown](docs/screenshots/physics-weather.png) |
+
+| Built-in EV Catalog (31 Models / 16 Brands) | Android Auto Coolwalk & Optional CGM HUD |
+| :---: | :---: |
+| ![Searchable 31-model European EV catalog with studio renders](docs/screenshots/vehicle-catalog.png) | ![Android Auto Coolwalk split-screen with charging stops, cockpit HUD sync and optional AAPS CGM](docs/screenshots/android-auto.png) |
 
 ---
 
 ## Why Ortinga Drive?
 
 - **100% Self-Hosted & Free:** Runs on Cloudflare Workers Free Tier or a single Docker Compose container — no subscriptions, no tracking, your vehicle telemetry & favorites stay on your own server.
-- **Physics-Based Consumption Model:** Models aerodynamic drag (air density by temperature & altitude + real headwind/tailwind vector), rolling resistance, elevation gain & regen, heat-pump COP in winter, battery preconditioning, and bike-rack drag.
-- **31+ European EVs Out of the Box:** Searchable catalog across 16 brands (VW, Škoda, Cupra, Tesla, Hyundai, Kia, BMW, Audi, Mercedes-Benz, Renault, Volvo, Polestar, BYD, MG, Peugeot, Dacia) with realistic LFP/NMC DC charging curves + custom vehicle editor.
-- **Dynamic Charging Replanning & Live Charging Assistant:** Monitors live GPS + SoC (BLE WiCAN Pro / OBD2 / Home Assistant / EVCC) and automatically adapts charging stops on the fly when consumption drifts, suggests 1-tap alternatives if a station is full, and displays live time-to-continue while charging.
-- **Self-Calibrating Consumption:** Learns your real-world efficiency from recorded drives across temperature bands (`< 5 °C`, `5–20 °C`, `> 20 °C`) and segment-level drag/rolling/HVAC regression.
-- **Zero-Key Default + Optional Free Live APIs:** Works immediately with OSRM + Open-Meteo + OpenStreetMap Overpass. Optionally add free API keys for **TomTom** (live traffic & live stall availability), **E-Control Austria** (official ad-hoc prices), or **OpenChargeMap**.
-- **Export & Android Auto:** 1-click handoff to Google Maps, Apple Maps, GPX, installable PWA, plus a native Kotlin **Android Auto** app (`android/`) with live BLE OBD2, dynamic replanning, and optional AAPS/Nightscout CGM HUD.
+- **Physics-Based Consumption Model:** Models aerodynamic drag (air density by temperature & altitude + real headwind/tailwind vector), rolling resistance, elevation gain & regen, heat-pump COP in winter, battery preconditioning, and **5 cargo/towing profiles** (`None`, `Bike rack`, `Roof box`, `Trailer`, `Caravan` with pull-through stall preference).
+- **Multi-Day Trips & Highway Speed Sweet-Spot:** Set per-waypoint overnight AC departure SoC (`80 / 90 / 100 %`) for multi-day road trips, compare `100 / 115 / 130 km/h` total time, stops & cost in-memory, and switch between `Fastest`, `Cheapest`, and `Scenic` routing.
+- **Charging Wallet, Live Availability & Station Health:** Compare all your charging cards (kWh & AT minute tariffs) per stop, toggle strict **"My charging cards only"** filtering, inspect live TomTom / MobiData BW OCPDB / E-Control stall status & 24/7 lighting/amenities, and tag broken/throttled chargers across devices.
+- **31+ European EVs Out of the Box:** Searchable catalog across 16 brands (VW, Škoda, Cupra, Tesla, Hyundai, Kia, BMW, Audi, Mercedes-Benz, Renault, Volvo, Polestar, BYD, MG, Peugeot, Dacia) with studio renders, realistic LFP/NMC DC charging curves, and a custom vehicle editor.
+- **Dynamic Charging Replanning & Live Charging Assistant:** Monitors live GPS + SoC (BLE WiCAN Pro / OBD2 / Home Assistant / EVCC), automatically adapts charging stops when consumption drifts, suggests 1-tap alternatives if a station is full, and displays live time-to-continue while charging.
+- **Self-Calibrating Consumption:** Learns your real-world efficiency from recorded drives across temperature bands (`< 5 °C`, `5–20 °C`, `> 20 °C`) and segment-level drag/rolling/HVAC regression — isolated per vehicle and cargo/towing mode.
+- **Production-Hardened Security:** Strict CSP & HTTP security headers, `Cache-Control: no-store` on private APIs, proxy-safe per-IP rate limiting, streamed request body limits, SSRF host protection, zero `innerHTML` DOM sinks, and non-root Docker images (`0 vulnerabilities` in production dependencies, 51 test suites / 321 tests).
+- **Export & Android Auto:** 1-click handoff to Google Maps, Apple Maps, GPX, offline route maps, installable PWA (Dark & Light themes, DE/EN), plus a native Kotlin **Android Auto** app (`android/`) with live BLE OBD2, dynamic replanning, and optional AAPS/Nightscout CGM HUD.
 
 ---
 
@@ -87,11 +93,13 @@ Ein kostenloser, datenschutzfreundlicher **Open-Source-EV-Routenplaner zum Selbs
 
 ### Highlights
 
-- **Echtes EV-Physikmodell:** Luftwiderstand (inkl. Luftdichte nach Temperatur & Höhe + Gegen-/Rückenwindvektor), Rollwiderstand, Höhenprofil inkl. Rekuperation, Wärmepumpen-COP im Winter, Batterie-Vorkonditionierung und Fahrradträger-Modus.
-- **Erweiterbarer EV-Fahrzeugkatalog (31 Modelle / 16 Marken):** VW ID.3/ID.4/ID.7, Škoda Enyaq/Elroq, Cupra Born, Tesla Model 3/Y (LFP & NMC), Hyundai IONIQ 5/6 & Kona, Kia EV6/EV3, BMW i4/iX1, Audi Q4 e-tron, Mercedes EQA, Renault Scenic/R5, Volvo EX30, Polestar 2, BYD Dolphin/Seal, MG4, Peugeot e-208, Dacia Spring — plus eigene Fahrzeuge & bearbeitbare DC-Ladekurven.
+- **Echtes EV-Physikmodell:** Luftwiderstand (inkl. Luftdichte nach Temperatur & Höhe + Gegen-/Rückenwindvektor), Rollwiderstand, Höhenprofil inkl. Rekuperation, Wärmepumpen-COP im Winter, Batterie-Vorkonditionierung und **5 Beladungs-/Anhänger-Profile** (*Keine, Fahrradträger, Dachbox, Anhänger, Wohnwagen* inkl. Durchfahrts-Lader-Präferenz).
+- **Mehrtages-Routen & Tempo-Sweet-Spot:** Pro Zwischenziel Übernachtungs-Abfahrts-SoC (`80 / 90 / 100 %`) setzen, Autobahntempo (`100 / 115 / 130 km/h`) direkt nach Gesamtzeit, Stopps & Kosten vergleichen und zwischen *Schnellste*, *Günstigste* & *Panorama* wechseln.
+- **Ladekarten-Wallet, Live-Status & Stations-Gesundheit:** Vergleicht alle eigenen Ladekarten (kWh- & AT-Minutentarife), optionaler Filter **„Nur meine Ladekarten-Netze“**, Live-Belegung (TomTom / MobiData BW OCPDB / E-Control), 24/7- & Beleuchtungs-Badges sowie 1-Tap-Status (*Läuft / Gedrosselt / Defekt*).
+- **Erweiterbarer EV-Fahrzeugkatalog (31 Modelle / 16 Marken):** VW ID.3/ID.4/ID.7, Škoda Enyaq/Elroq, Cupra Born, Tesla Model 3/Y (LFP & NMC), Hyundai IONIQ 5/6 & Kona, Kia EV6/EV3, BMW i4/iX1, Audi Q4 e-tron, Mercedes EQA, Renault Scenic/R5, Volvo EX30, Polestar 2, BYD Dolphin/Seal, MG4, Peugeot e-208, Dacia Spring — inkl. Studio-Renders & bearbeitbarer DC-Ladekurven.
 - **Dynamische Ladeplanung & Live-Lade-Assistent:** Passt Ladestopps unterwegs im Hintergrund an, wenn Live-SoC (OBD2/WiCAN/Home Assistant/EVCC) oder Route vom Plan abweichen; warnt bei voll belegten Ladeparks mit 1-Tap-Alternative und zeigt beim Laden Live-Restzeit sowie „Genug geladen“-Signal.
-- **Lernendes Verbrauchsmodell:** Kalibriert dein Fahrzeug automatisch anhand echter Fahrten (inkl. Temperaturbereiche < 5 °C, 5–20 °C, > 20 °C und Segment-Regression).
-- **Sofort lauffähig ohne API-Key:** OSRM + Open-Meteo (Wetter & Höhenprofil) + OpenStreetMap Overpass funktionieren direkt ohne Registrierung.
+- **Lernendes Verbrauchsmodell:** Kalibriert dein Fahrzeug automatisch anhand echter Fahrten (inkl. Temperaturbereiche `< 5 °C`, `5–20 °C`, `> 20 °C` und Segment-Regression — sauber getrennt pro Beladungsmodus).
+- **Sofort lauffähig ohne API-Key & Security-gehärtet:** OSRM + Open-Meteo + OpenStreetMap Overpass funktionieren direkt ohne Registrierung; strikte CSP/Security-Header, Rate-Limiting, Body-Limits, SSRF-Schutz und Non-Root-Docker-Images inklusive.
 - **Native Android-Auto-App (`android/`):** Direkt im Auto-Display mit Live-OBD2 (BLE WiCAN Pro / OBDLink CX), dynamischer Umplanung, Live-Lade-Assistent und optionalem **AAPS / Nightscout CGM-HUD** (siehe [`android/README.md`](android/README.md)).
 
 ### CI-Checks lokal ausführen
@@ -122,6 +130,8 @@ Alle Variablen sind in [`.env.example`](.env.example) dokumentiert. Ohne `API_TO
 | `API_TOKEN` | Alle `/api/*`-Routen außer `/api/health` und `/api/telemetry/push` verlangen `Authorization: Bearer <Token>`. |
 | `WEBHOOK_SECRET` | Secret für `POST /api/telemetry/push` über Header `X-Webhook-Secret` (alternativ gilt `API_TOKEN`). |
 | `ALLOWED_ORIGINS` | Kommagetrennte erlaubte CORS-Origins (leer = nur Same-Origin). |
+| `RATE_LIMIT_RPM` | Optionales Per-IP-Rate-Limit (Anfragen/Min) für Planungs-, Geocode-, Telemetrie- & Auth-Endpunkte (z. B. `30`). |
+| `TRUST_PROXY` | IP-Extraktion für Rate-Limiting: `none` (Standard in Node/Docker), `proxy` (Reverse Proxy) oder `cloudflare` (Standard auf Workers). |
 | `DATA_DIR` | Node/Docker: Ordner für den persistenten JSON-KV-Speicher (z. B. `/data`). |
 | `TOMTOM_API_KEY` | Optional: Kostenloser TomTom Developer Key (Live-Verkehr & Live-Säulenbelegung). |
 | `ECONTROL_API_KEY` | Optional (Österreich): E-Control Ladestellen-Key (`ECONTROL_REFERER` nutzt sonst automatisch den Request-Origin). |

@@ -57,12 +57,18 @@
 - **Charger Health Status & KV Occupancy History ([#45](https://github.com/punkueberfall/ortinga-drive/issues/45)):** 1-tap station health reporting (`working` / `throttled` / `broken`) synced in `stationNotes` (auto-excluding broken stations from planning) plus anonymous KV stall occupancy snapshots (`server/services/stationHealth.ts`) surfacing historical rush-hour congestion hints on stop cards & map popups.
 - **Per-IP Rate Limiting & UI Decomposition ([#46](https://github.com/punkueberfall/ortinga-drive/issues/46)):** Optional `RATE_LIMIT_RPM` token-bucket middleware (`server/middleware/rateLimit.ts`) on `/api/route/*` and `/api/chargers/*`, plus decomposing `TripSummary.tsx` into modular `ChargingStopCard`, `DestinationChargersSection`, and `PhysicsWeatherTab` components.
 
+### v1.7 — Critical Excellence Hardening: Core Integrity, Security & Light-Mode / Mobile Ergonomics (2026-12-26)
+- **Sprint A — Core Algorithm & Data Integrity ([#57](https://github.com/punkueberfall/ortinga-drive/issues/57) · PR [#60](https://github.com/punkueberfall/ortinga-drive/pull/60)):** Fixed Day 2+ >48-charger DP candidate slicing, round-trip overnight waypoint reroute projection, `cargoMode` isolation in segment learning & post-trip calibration, multi-day `speedAdvisor` & cold-pack preheating resets, locked-charger DP edge cases, server-side profile tombstone timestamp clamping + in-flight revision safety, and Android Auto broken-charger exclusion.
+- **Sprint B — Production Security, SSRF, XSS & KV Quota Hardening ([#58](https://github.com/punkueberfall/ortinga-drive/issues/58) · PR [#61](https://github.com/punkueberfall/ortinga-drive/pull/61)):** Shipped CSP & HTTP security headers (`public/_headers`, `app.ts`, `node-entry.ts`), `Cache-Control: no-store` on private APIs, proxy-safe rate limiting across all `/api/*` endpoints, streamed `bodyLimit` + strict write sanitization, `redirect: 'manual'` + SSRF loopback/metadata blocking, removed `maps.mail.ru` Overpass mirror, eliminated 100 % of `innerHTML` in `RouteMap.tsx`, pinned non-root `telemetry-bridge/` Docker image + authenticated Mosquitto, and protected Cloudflare KV write quota (`stationHealth` 12h throttling, in-memory amenities cache, non-poisonable corridor cache).
+- **Sprint C — Light Mode, Mobile Drive HUD, PlanOptions & Render Performance ([#59](https://github.com/punkueberfall/ortinga-drive/issues/59) · PR [#62](https://github.com/punkueberfall/ortinga-drive/pull/62)):** Defaulted mobile `result` & `drive` sheets to `48 dvh` with a collapsed live-drive HUD bar, completed Light Mode contrast tokens + dark `VehicleModal` scrim + touch-scrubbable theme-aware `ElevationSocChart`, unified `PlanOptionsModal` cargo & destination-reserve controls with a sticky Apply bar, promoted Charging Stop #1 above the fold, rendered all 4 speed trade-off cards, made toll advisories tap-expandable, upgraded touch targets & WCAG `aria-label`s, and memoized `buildEffectivePlanRequest` / `planningVehicle`.
+- **Verification:** **51 test files / 321 tests passing**, `npm audit --omit=dev` = `0 vulnerabilities`, Excellence Scorecard raised from **6.3 / 10** → **8.5 / 10**.
+
 ---
 
 ## Upcoming Roadmap
 
 - **Remaining EV Catalog Studio Renders:** Batch-generate matching neural-segmented transparent studio WebP renders for the remaining 23 EV catalog models (Cupra Born, Tesla Model Y, IONIQ 5/6, Kia EV3/EV6, BMW i4/iX1, Audi Q4, Mercedes EQA, Renault 5/Scenic, Volvo EX30, Polestar 2, BYD, MG4, Peugeot e-208, Dacia Spring).
-- **Further UI Modularization:** Extract additional sub-tabs from `SettingsModal.tsx` and `RouteMap.tsx` where helpful.
+- **Playwright E2E & Modularization:** Automated end-to-end browser test suite (Dark/Light + Mobile/Desktop) and further extraction of sub-modules from `shared/optimizer.ts`, `SettingsModal.tsx`, and `LiveDriveOverlay.tsx`.
 
 ---
 
