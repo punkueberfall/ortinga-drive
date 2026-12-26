@@ -195,6 +195,7 @@ class BolusWizardScreen(carContext: CarContext) : Screen(carContext) {
                 .build(),
         )
 
+        // ListTemplate allows only one titled action here; the first row opens the confirm step.
         val actionStrip = ActionStrip.Builder()
             .addAction(
                 Action.Builder()
@@ -204,12 +205,6 @@ class BolusWizardScreen(carContext: CarContext) : Screen(carContext) {
                         manualAdjustUnits = 0.0
                         invalidate()
                     }
-                    .build(),
-            )
-            .addAction(
-                Action.Builder()
-                    .setTitle(if (directEnabled && activeUnits > 0.0) "Prüfen →" else "Erfassen →")
-                    .setOnClickListener { openConfirm() }
                     .build(),
             )
             .build()
