@@ -67,6 +67,7 @@
 ---
 
 ## Related Documentation
+- [Critical Engineering Excellence Review (v1.6 Audit)](https://github.com/punkueberfall/ortinga-drive/blob/main/docs/excellence-review.md)
 - [Architecture Review & Roadmap (Repo Doc)](https://github.com/punkueberfall/ortinga-drive/blob/main/docs/architecture-review-and-roadmap.md)
 - [UI/UX Design Review (Repo Doc)](https://github.com/punkueberfall/ortinga-drive/blob/main/docs/ui-design-review.md)
 - [Open Issues](https://github.com/punkueberfall/ortinga-drive/issues?q=is%3Aissue+is%3Aopen)

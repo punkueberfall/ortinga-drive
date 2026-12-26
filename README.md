@@ -6,7 +6,7 @@
 
 **Free, privacy-first, open-source self-hosted EV route planner** — built with a real-world EV physics engine, live weather & elevation profiling, dynamic in-drive charging stop replanning, live charging assistant, charging-card cost comparison, live OBD2/WiCAN/Home Assistant/EVCC telemetry, and an optional native **Android Auto** companion app.
 
-> **English summary below** · [Zur deutschen Anleitung springen](#-deutsch--funktionen--self-hosting) · [Roadmap & Release History](docs/ROADMAP.md) · [Wiki](https://github.com/punkueberfall/ortinga-drive/wiki)
+> **English summary below** · [Zur deutschen Anleitung springen](#-deutsch--funktionen--self-hosting) · [Roadmap & Release History](docs/ROADMAP.md) · [Excellence Review](docs/excellence-review.md) · [Wiki](https://github.com/punkueberfall/ortinga-drive/wiki)
 
 ---
 
