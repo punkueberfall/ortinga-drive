@@ -335,14 +335,14 @@ private fun CompanionSetupScreen(prefs: AppPreferences) {
                 ) {
                     Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                         Text(
-                            "Direkte Insulin-Abgabe im Auto",
+                            "Bolus-Einträge im Auto",
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
                             if (directInsulinEnabled) {
-                                "AKTIV: Bolus-Wizard darf nach 2-Schritt-Bestätigung Bolus + KH senden."
+                                "AKTIV: Bolus-Wizard darf nach 2-Schritt-Bestätigung Bolus + KH in Nightscout eintragen. Die Pumpe gibt dadurch nichts ab."
                             } else {
-                                "AUS (Standard): Es werden nur Kohlenhydrate (KH) erfasst, kein Insulin."
+                                "AUS (Standard): Es werden nur Kohlenhydrate (KH) erfasst, kein Bolus."
                             },
                             style = MaterialTheme.typography.bodySmall,
                         )
@@ -374,13 +374,15 @@ private fun CompanionSetupScreen(prefs: AppPreferences) {
         if (showInsulinWarningDialog) {
             AlertDialog(
                 onDismissRequest = { showInsulinWarningDialog = false },
-                title = { Text("Direkte Insulin-Abgabe aktivieren?") },
+                title = { Text("Bolus-Einträge aktivieren?") },
                 text = {
                     Text(
                         "Wenn aktiviert, kann der Bolus-Wizard in Android Auto nach 2-Schritt-Bestätigung " +
-                            "einen Bolus an Nightscout/AAPS senden.\n\n" +
+                            "einen Bolus in Nightscout eintragen.\n\n" +
+                            "Das ist nur ein Eintrag: Die App steuert keine Pumpe und gibt kein Insulin ab. " +
+                            "AAPS kann ihn als bereits abgegebenes Insulin (IOB) zählen.\n\n" +
                             "Sicherheits-Sperren bleiben immer aktiv: frischer BZ (<15 Min.), aktueller IOB, " +
-                            "geladenes AAPS-Profil, Hypo-Sperre, Max-Bolus-Limit & 2-Min.-Duplikatschutz. " +
+                            "geladenes AAPS-Profil, Hypo-Sperre, Max-Bolus-Limit & 15-Min.-Bolus-Sperre. " +
                             "Verwendung auf eigene Verantwortung.",
                     )
                 },

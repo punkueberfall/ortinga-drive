@@ -90,6 +90,28 @@ describe('AAPS-style Bolus Wizard Calculator', () => {
   });
 });
 
+describe('broken bolus profiles', () => {
+  it.each([{ icrGramsPerUnit: 0 }, { isfMgDlPerUnit: 2.2 }, { targetBgMgDl: 6.1 }])(
+    'blocks instead of clamping %o',
+    (broken) => {
+      const res = calculateBolusWizard(
+        {
+          carbsGrams: 30,
+          currentBgMgDl: 150,
+          iobUnits: 0,
+          cobGrams: 0,
+          includeBgCorrection: true,
+          includeIob: true,
+          includeCob: false,
+        },
+        { ...profile, ...broken },
+      );
+      expect(res.recommendedUnits).toBe(0);
+      expect(res.blockedByHypoGuard).toBe(true);
+    },
+  );
+});
+
 describe('shared bolus vectors (also run by the Kotlin unit tests)', async () => {
   const { readFileSync } = await import('node:fs');
   const vectors = JSON.parse(readFileSync('src/bolus/bolus-vectors.json', 'utf8')) as {

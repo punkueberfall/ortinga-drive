@@ -11,6 +11,8 @@ import com.ortinga.sbrp.net.NightscoutAuth
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.ConnectException
+import java.net.UnknownHostException
 import java.time.LocalTime
 
 /** Result of loading the active AAPS profile from Nightscout. */
@@ -21,13 +23,16 @@ data class ProfileLoadResult(
     val message: String? = null,
 )
 
+/** Nightscout answered with an error status. */
+class NightscoutHttpException(val code: Int) : Exception("Nightscout HTTP $code")
+
 /**
  * Nightscout integration for the Android Auto carb logger & optional Bolus Wizard:
  * 1. Fetches the active AAPS profile (ICR, ISF, target BG) from Nightscout `/api/v1/profile.json`,
  *    using the schedule entry valid for the current time of day.
  * 2. By default (`directInsulinDeliveryEnabled == false`), logs carbs only (`Carb Correction`).
  * 3. Only when explicitly enabled in phone Settings (`directInsulinDeliveryEnabled == true`),
- *    allows sending a bolus + carbs treatment (`Meal Bolus` / `Correction Bolus`) with strict
+ *    allows recording a bolus + carbs treatment (`Meal Bolus` / `Correction Bolus`) with strict
  *    max-bolus cap and persisted duplicate guard.
  * 4. Opens AAPS on the phone (parked only).
  */
@@ -71,14 +76,13 @@ class AapsRemoteClient(private val prefs: AppPreferences) {
                     .lowercase().startsWith("mmol")
                 val toMgDl = { v: Double -> if (isMmol) v * MGDL_PER_MMOL else v }
 
-                ProfileLoadResult(
-                    fallback.copy(
-                        icrGramsPerUnit = icr,
-                        isfMgDlPerUnit = toMgDl(rawIsf),
-                        targetBgMgDl = toMgDl((rawLow + rawHigh) / 2.0),
-                    ),
-                    loaded = true,
+                val profile = fallback.copy(
+                    icrGramsPerUnit = icr,
+                    isfMgDlPerUnit = toMgDl(rawIsf),
+                    targetBgMgDl = toMgDl((rawLow + rawHigh) / 2.0),
                 )
+                if (!BolusCalculator.isPlausibleProfile(profile)) error("Profilwerte unplausibel (ICR/ISF/Ziel)")
+                ProfileLoadResult(profile, loaded = true)
             }
         }.getOrElse { ProfileLoadResult(fallback, loaded = false, message = it.message) }
     }
@@ -96,7 +100,7 @@ class AapsRemoteClient(private val prefs: AppPreferences) {
             return@withContext Result.failure(IllegalArgumentException("Keine Kohlenhydrate gewählt."))
         }
         val now = System.currentTimeMillis()
-        if (now - prefs.lastCarbEntryMs < DUPLICATE_GUARD_MS && prefs.lastCarbEntryGrams == carbsGrams) {
+        if (now - prefs.lastCarbEntryMs < duplicateWindowMs() && prefs.lastCarbEntryGrams == carbsGrams) {
             return@withContext Result.failure(
                 IllegalStateException("Gleicher Eintrag ($carbsGrams g) wurde gerade erst gesendet."),
             )
@@ -108,30 +112,12 @@ class AapsRemoteClient(private val prefs: AppPreferences) {
                 ),
             )
 
-        runCatching {
-            val payload = JSONObject().apply {
-                put("eventType", "Carb Correction")
-                put("carbs", carbsGrams)
-                put("notes", note)
-                put("enteredBy", "OrtingaDrive")
-                put("created_at", java.time.Instant.ofEpochMilli(now).toString())
-            }
-            val body = payload.toString().toRequestBody("application/json".toMediaType())
-
-            NightscoutAuth.execute(http, "$base/api/v1/treatments", prefs.nightscoutToken) {
-                it.post(body)
-            }.use { res ->
-                if (!res.isSuccessful) error("Nightscout HTTP ${res.code}")
-                prefs.lastCarbEntryMs = now
-                prefs.lastCarbEntryGrams = carbsGrams
-                prefs.lastBolusUnits = 0.0
-                "$carbsGrams g KH eingetragen (kein Insulin abgegeben)"
-            }
-        }
+        postTreatment(base, "Carb Correction", 0.0, carbsGrams, note, now)
+            .map { "$carbsGrams g KH eingetragen (kein Bolus)" }
     }
 
     /**
-     * Sends a direct insulin bolus (and optional carbs) to Nightscout/AAPS.
+     * Records a bolus (and optional carbs) in Nightscout. This never commands a pump.
      * Strictly gated by [AppPreferences.directInsulinDeliveryEnabled], [AppPreferences.maxCarBolusUnits],
      * and the persisted duplicate guard so accidental double-taps cannot double-dose.
      */
@@ -142,7 +128,7 @@ class AapsRemoteClient(private val prefs: AppPreferences) {
     ): Result<String> = withContext(Dispatchers.IO) {
         if (!prefs.directInsulinDeliveryEnabled) {
             return@withContext Result.failure(
-                IllegalStateException("Direkte Insulinabgabe ist in den Einstellungen deaktiviert."),
+                IllegalStateException("Bolus-Einträge sind in den Einstellungen deaktiviert."),
             )
         }
         if (!insulinUnits.isFinite() || insulinUnits < 0.0) {
@@ -172,9 +158,9 @@ class AapsRemoteClient(private val prefs: AppPreferences) {
             )
         }
         val sameBolus = kotlin.math.abs(prefs.lastBolusUnits - insulinUnits) < 0.01
-        if (now - prefs.lastCarbEntryMs < DUPLICATE_GUARD_MS &&
+        if (now - prefs.lastCarbEntryMs < duplicateWindowMs() &&
             prefs.lastCarbEntryGrams == carbsGrams &&
-            sameBolus
+            (sameBolus || prefs.lastEntryUnconfirmed)
         ) {
             return@withContext Result.failure(
                 IllegalStateException(
@@ -190,12 +176,48 @@ class AapsRemoteClient(private val prefs: AppPreferences) {
                 ),
             )
 
-        runCatching {
-            val eventType = when {
-                insulinUnits > 0.0 && carbsGrams > 0 -> "Meal Bolus"
-                insulinUnits > 0.0 -> "Correction Bolus"
-                else -> "Carb Correction"
+        val eventType = when {
+            insulinUnits > 0.0 && carbsGrams > 0 -> "Meal Bolus"
+            insulinUnits > 0.0 -> "Correction Bolus"
+            else -> "Carb Correction"
+        }
+        postTreatment(base, eventType, insulinUnits, carbsGrams, note, now).map {
+            if (insulinUnits > 0.0) {
+                "In Nightscout eingetragen: ${String.format("%.2f", insulinUnits)} U + $carbsGrams g KH"
+            } else {
+                "$carbsGrams g KH eingetragen (kein Bolus)"
             }
+        }
+    }
+
+    /** An entry with unknown outcome may already be stored, so its repeat is blocked for longer. */
+    private fun duplicateWindowMs(): Long =
+        if (prefs.lastEntryUnconfirmed) BOLUS_LOCKOUT_MS else DUPLICATE_GUARD_MS
+
+    /**
+     * Stores one treatment. The guards are persisted before the request and only released when
+     * Nightscout certainly stored nothing; after a timeout or a proxy error they stay.
+     */
+    private fun postTreatment(
+        base: String,
+        eventType: String,
+        insulinUnits: Double,
+        carbsGrams: Int,
+        note: String,
+        now: Long,
+    ): Result<Unit> {
+        val previousMs = prefs.lastCarbEntryMs
+        val previousGrams = prefs.lastCarbEntryGrams
+        val previousUnits = prefs.lastBolusUnits
+        val previousUnconfirmed = prefs.lastEntryUnconfirmed
+        val previousAttemptMs = prefs.lastBolusAttemptMs
+        prefs.lastCarbEntryMs = now
+        prefs.lastCarbEntryGrams = carbsGrams
+        prefs.lastBolusUnits = insulinUnits
+        prefs.lastEntryUnconfirmed = true
+        if (insulinUnits > 0.0) prefs.lastBolusAttemptMs = now
+
+        return runCatching {
             val payload = JSONObject().apply {
                 put("eventType", eventType)
                 if (insulinUnits > 0.0) put("insulin", insulinUnits)
@@ -205,27 +227,20 @@ class AapsRemoteClient(private val prefs: AppPreferences) {
                 put("created_at", java.time.Instant.ofEpochMilli(now).toString())
             }
             val body = payload.toString().toRequestBody("application/json".toMediaType())
-
-            if (insulinUnits > 0.0) prefs.lastBolusAttemptMs = now
             NightscoutAuth.execute(http, "$base/api/v1/treatments", prefs.nightscoutToken) {
                 it.post(body)
-            }.use { res ->
-                if (!res.isSuccessful) {
-                    // A definite rejection means nothing was stored: release the lock.
-                    if (insulinUnits > 0.0) prefs.lastBolusAttemptMs = 0L
-                    error("Nightscout HTTP ${res.code}")
-                }
-                prefs.lastCarbEntryMs = now
-                prefs.lastCarbEntryGrams = carbsGrams
-                prefs.lastBolusUnits = insulinUnits
-                if (insulinUnits > 0.0) {
-                    // Nightscout stores this as a treatment record; the wording must not
-                    // claim that a pump delivered insulin.
-                    "In Nightscout eingetragen: ${String.format("%.2f", insulinUnits)} U + $carbsGrams g KH"
-                } else {
-                    "$carbsGrams g KH eingetragen (kein Insulin)"
-                }
+            }.use { res -> if (!res.isSuccessful) throw NightscoutHttpException(res.code) }
+            prefs.lastEntryUnconfirmed = false
+        }.recoverCatching { cause ->
+            if (!certainlyNotStored(cause)) {
+                error("Ergebnis unbekannt (${cause.message}). Bitte zuerst in Nightscout/AAPS prüfen.")
             }
+            prefs.lastCarbEntryMs = previousMs
+            prefs.lastCarbEntryGrams = previousGrams
+            prefs.lastBolusUnits = previousUnits
+            prefs.lastEntryUnconfirmed = previousUnconfirmed
+            prefs.lastBolusAttemptMs = previousAttemptMs
+            throw cause
         }
     }
 
@@ -254,6 +269,16 @@ class AapsRemoteClient(private val prefs: AppPreferences) {
 
         /** No second insulin entry from the car within this window. */
         const val BOLUS_LOCKOUT_MS = 15 * 60_000L
+
+        /**
+         * True only when Nightscout cannot have stored the entry: it refused the request (4xx) or
+         * was never reached. 408, 5xx and timeouts can also happen after the entry was saved.
+         */
+        fun certainlyNotStored(error: Throwable): Boolean = when (error) {
+            is NightscoutHttpException -> error.code in 400..499 && error.code != 408
+            is UnknownHostException, is ConnectException -> true
+            else -> false
+        }
 
         /**
          * Picks the value of a Nightscout profile schedule (`[{time, timeAsSeconds, value}]`)
