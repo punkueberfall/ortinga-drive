@@ -10,6 +10,7 @@ import {
   Utensils,
 } from 'lucide-react';
 import { getNetworkById } from '../../../shared/networks';
+import { toggleStationHealth } from '../../lib/stationNotes';
 import type { PlannedChargingStop, StationHealthStatus, StationNote } from '../../../shared/types';
 import { availabilityInfo } from '../../lib/availability';
 import { formatDecimal, useI18n } from '../../lib/i18n';
@@ -67,19 +68,9 @@ export function ChargingStopCard({
 
   const setHealth = (status: StationHealthStatus) => {
     if (!onSaveStationNote) return;
-    const toggled = stNote?.healthStatus === status ? undefined : status;
-    onSaveStationNote(
-      {
-        stationId: stop.station.id,
-        name: stop.station.name,
-        rating: toggled === 'broken' ? 'avoid' : (stNote?.rating ?? 'note'),
-        healthStatus: toggled,
-        note: stNote?.note ?? '',
-        updatedAt: new Date().toISOString(),
-      },
-      stop.station.id,
-    );
-    if (toggled === 'broken') {
+    const next = toggleStationHealth(stNote, stop.station, status);
+    onSaveStationNote(next, stop.station.id);
+    if (next.healthStatus === 'broken') {
       onExcludeCharger(stop.station.id);
     }
   };

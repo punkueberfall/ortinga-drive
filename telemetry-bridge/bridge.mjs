@@ -89,7 +89,8 @@ client.on('message', (topic, payload) => {
     if (Number.isFinite(v) && Math.abs(v) <= 180) state.lng = v;
   }
   if (topic.endsWith('/charging/state')) {
-    state.isCharging = txt.toLowerCase().includes('charging');
+    // Exact: "discharging" and "ready_for_charging" also contain the word.
+    state.isCharging = txt.toLowerCase() === 'charging';
     void pushIfReady(true);
   }
 });
