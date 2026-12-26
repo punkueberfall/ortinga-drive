@@ -23,6 +23,8 @@ services:
       - HA_URL=${HA_URL:-}
       - HA_TOKEN=${HA_TOKEN:-}
       - HA_SOC_ENTITY=${HA_SOC_ENTITY:-sensor.ev_battery_level}
+      - HA_CHARGING_ENTITY=${HA_CHARGING_ENTITY:-}
+      - HA_LOCATION_ENTITY=${HA_LOCATION_ENTITY:-}
       # Optional: EVCC on your local network (e.g. http://evcc.local:7070)
       - EVCC_URL=${EVCC_URL:-}
       # Optional: Secret header (X-Webhook-Secret) for POST /api/telemetry/push (WiCAN / OBD2 / Shortcuts)

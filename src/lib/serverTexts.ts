@@ -209,7 +209,7 @@ export const SERVER_TEXTS: Record<string, string> = {
   'Kein Live-SoC Anbieter konfiguriert.': 'No live charge source is set up.',
   'Live-SoC-Quelle nicht erreichbar.': 'The live charge source cannot be reached.',
   'Home Assistant HTTP {} für {}': 'Home Assistant HTTP {} for {}',
-  'Ungültiger SoC-Wert von Home Assistant: "{}"': 'Invalid charge value from Home Assistant: "{}"',
+  '{} liefert in Home Assistant keinen Zahlenwert.': '{} has no numeric value in Home Assistant.',
   'Kein Fahrzeug mit SoC in EVCC gefunden.': 'No vehicle with a charge level found in EVCC.',
 
   // Consumption calibration

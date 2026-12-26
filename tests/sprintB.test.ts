@@ -52,6 +52,33 @@ describe('Sprint B — Security, KV Quota & Ops Hardening (#58)', () => {
     expect(r3.status).toBe(429);
   });
 
+  it('S2: gives every socket address its own bucket on Node', async () => {
+    clearRateLimitBuckets();
+    const app = createApiApp(() => ({ RATE_LIMIT_RPM: '2', TRUST_PROXY: 'none' }));
+    const check = async (remoteAddress: string) =>
+      (await app.request('/api/auth/check', {}, { incoming: { socket: { remoteAddress } } }))
+        .status;
+    expect([await check('10.0.0.1'), await check('10.0.0.1'), await check('10.0.0.1')]).toEqual([
+      200, 200, 429,
+    ]);
+    expect(await check('10.0.0.2')).toBe(200);
+  });
+
+  it('S2: limits wrong API tokens on every route and then refuses the right one too', async () => {
+    clearRateLimitBuckets();
+    const app = createApiApp(() => ({
+      API_TOKEN: 'tok',
+      RATE_LIMIT_RPM: '2',
+      TRUST_PROXY: 'none',
+    }));
+    const get = async (token: string) =>
+      (await app.request('/api/profile', { headers: { Authorization: `Bearer ${token}` } })).status;
+    // Valid requests never use up the failure budget.
+    for (let i = 0; i < 5; i++) expect(await get('tok')).toBe(200);
+    expect([await get('a'), await get('b'), await get('c')]).toEqual([401, 401, 429]);
+    expect(await get('tok')).toBe(429);
+  });
+
   it('S4: enforces body limits, sanitizes vehicle imageUrl, and caps chargingCards', async () => {
     const app = createApiApp(() => ({}));
 

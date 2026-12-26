@@ -66,6 +66,24 @@ export function resolveHomeAssistantCredentials(
   }
   return null;
 }
+
+/**
+ * Without the API token or an own Home Assistant token, a caller may only read the entities the
+ * operator configured. Otherwise anyone could read any entity through the server's HA_TOKEN.
+ */
+export function homeAssistantEntities(
+  cfg: LiveSocConfig,
+  env: Pick<AppEnv, 'HA_SOC_ENTITY' | 'HA_CHARGING_ENTITY' | 'HA_LOCATION_ENTITY'>,
+  authenticated: boolean,
+): Pick<LiveSocConfig, 'haSocEntity' | 'haChargingEntity' | 'haLocationEntity'> {
+  const trusted: Partial<LiveSocConfig> = authenticated || (cfg.haToken ?? '').trim() ? cfg : {};
+  return {
+    haSocEntity: trusted.haSocEntity || env.HA_SOC_ENTITY || '',
+    haChargingEntity: trusted.haChargingEntity || env.HA_CHARGING_ENTITY || '',
+    haLocationEntity: trusted.haLocationEntity || env.HA_LOCATION_ENTITY || '',
+  };
+}
+
 function isHttpUrl(url: string): boolean {
   try {
     const parsed = new URL(url);
@@ -129,9 +147,7 @@ export function registerTelemetry(app: Hono, getEnv: () => AppEnv) {
         const reading = await fetchHomeAssistantSoc({
           haUrl: ha.url,
           haToken: ha.token,
-          haSocEntity: cfg.haSocEntity || env.HA_SOC_ENTITY || '',
-          haChargingEntity: cfg.haChargingEntity,
-          haLocationEntity: cfg.haLocationEntity,
+          ...homeAssistantEntities(cfg, env, urlPolicy.authenticated),
         });
         return c.json({ ok: true, reading });
       }
