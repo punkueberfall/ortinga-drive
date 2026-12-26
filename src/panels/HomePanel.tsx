@@ -14,7 +14,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { saveRecentPlaces } from '../lib/storage';
+import { recordProfileDeletion, saveRecentPlaces } from '../lib/storage';
 import { useI18n } from '../lib/i18n';
 import { toSelectedPlace, QUICK_ROUTES } from '../lib/places';
 import { useFields } from '../state/planner';
@@ -43,6 +43,7 @@ export function HomePanel({
     favorites,
     recentPlaces,
     setRecentPlaces,
+    setProfileDeletions,
     savedPlans,
     setOrigin,
     setDestination,
@@ -61,6 +62,7 @@ export function HomePanel({
     'favorites',
     'recentPlaces',
     'setRecentPlaces',
+    'setProfileDeletions',
     'savedPlans',
     'setOrigin',
     'setDestination',
@@ -298,6 +300,9 @@ export function HomePanel({
                     const next = recentPlaces.filter((item) => item.id !== rp.id);
                     setRecentPlaces(next);
                     saveRecentPlaces(next);
+                    setProfileDeletions((prev) =>
+                      recordProfileDeletion(prev, 'recentPlaces', rp.id),
+                    );
                   }}
                   className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-white/10 hover:text-slate-200 transition cursor-pointer"
                   title={t('Aus Verlauf entfernen', 'Remove from history')}

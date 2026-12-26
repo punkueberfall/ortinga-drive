@@ -9,7 +9,7 @@ import {
   saveSyncedProfileApi,
   sendActiveRouteApi,
 } from '../src/lib/apiClient.js';
-import { DEFAULT_TRIP_OPTIONS } from '../src/lib/storage.js';
+import { DEFAULT_TRIP_OPTIONS, pushRecentPlace } from '../src/lib/storage.js';
 
 function createFakeKv(options?: { failPut?: boolean; failGet?: boolean }): TelemetryKVLike & {
   store: Map<string, string>;
@@ -132,6 +132,54 @@ describe('P1 #3: KV Profile Sync tombstones & cross-device deletions', () => {
     const body = (await getRes.json()) as { profile: SyncedUserProfile | null };
     expect(body.profile?.recentPlaces).toEqual([]);
     expect(body.profile?.stationNotes).toEqual([]);
+  });
+
+  it('keeps an item added on another device when a client without deletions uploads a stale list', () => {
+    const favorite = (id: string, updatedAt: string) => ({
+      id,
+      label: id,
+      lat: 47,
+      lng: 15,
+      tag: 'favorite' as const,
+      updatedAt,
+    });
+    const old = favorite('old', '2026-12-21T09:00:00.000Z');
+    const fromPc = favorite('from-pc', '2026-12-21T10:01:00.000Z');
+    const first = mergeProfiles(makeProfile({ favorites: [old], deleted: {} }), null);
+    const afterPc = mergeProfiles(
+      makeProfile({
+        favorites: [old, fromPc],
+        deleted: {},
+        updatedAt: '2026-12-21T10:01:00.000Z',
+        baseRevision: first.revision,
+      }),
+      first,
+    );
+    const afterPhone = mergeProfiles(
+      makeProfile({
+        favorites: [old],
+        deleted: {},
+        updatedAt: '2026-12-21T10:02:00.000Z',
+        baseRevision: first.revision,
+      }),
+      afterPc,
+    );
+
+    expect(afterPhone.favorites.map((f) => f.id).sort()).toEqual(['from-pc', 'old']);
+    expect(afterPhone.deleted?.favorites).toBeUndefined();
+  });
+
+  it('keeps the id of a revisited recent place so the merge does not duplicate it', () => {
+    const wien = {
+      id: 'rec-1',
+      label: 'Wien',
+      lat: 48.2082,
+      lng: 16.3738,
+      usedAt: '2026-12-21T09:50:00.000Z',
+    };
+    const next = pushRecentPlace([wien], { label: 'Wien, Österreich', lat: 48.2082, lng: 16.3738 });
+    expect(next.map((r) => r.id)).toEqual(['rec-1']);
+    expect(next[0].usedAt > wien.usedAt).toBe(true);
   });
 
   it('prevents a delayed upload from an older device from resurrecting deleted items while keeping independent new items', () => {
