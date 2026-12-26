@@ -110,7 +110,7 @@ export async function fetchHomeAssistantSoc(
   };
   const socPct = Number(socData.state);
   if (!Number.isFinite(socPct)) {
-    throw new LiveSocError(`Ungültiger SoC-Wert von Home Assistant: "${socData.state}"`);
+    throw new LiveSocError(`${config.haSocEntity} liefert in Home Assistant keinen Zahlenwert.`);
   }
 
   let isCharging: boolean | undefined;

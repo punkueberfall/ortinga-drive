@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { createApiApp, resolveHomeAssistantCredentials } from '../server/app.js';
 import { safeEqual } from '../server/middleware/security.js';
-import { clientTelemetryUrlAllowed } from '../server/routes/telemetry.js';
+import { clientTelemetryUrlAllowed, homeAssistantEntities } from '../server/routes/telemetry.js';
 import { validateRoutePlanRequest } from '../server/validation.js';
 import { escapeHtml } from '../src/lib/html.js';
+import type { LiveSocConfig } from '../shared/types.js';
 
 describe('Home Assistant credential resolution', () => {
   const env = { HA_URL: 'http://ha.local:8123/', HA_TOKEN: 'server-secret' };
@@ -28,6 +29,31 @@ describe('Home Assistant credential resolution', () => {
     expect(
       resolveHomeAssistantCredentials({ haUrl: 'https://my-ha.example', haToken: 'mine' }, env),
     ).toEqual({ url: 'https://my-ha.example', token: 'mine' });
+  });
+});
+
+describe('Home Assistant entities', () => {
+  const env = { HA_SOC_ENTITY: 'sensor.car' };
+  const cfg = {
+    provider: 'homeassistant',
+    haToken: '',
+    haSocEntity: 'alarm_control_panel.home',
+    haLocationEntity: 'person.someone',
+  } as LiveSocConfig;
+
+  it('ignores client entities when only the server token is used', () => {
+    expect(homeAssistantEntities(cfg, env, false)).toEqual({
+      haSocEntity: 'sensor.car',
+      haChargingEntity: '',
+      haLocationEntity: '',
+    });
+  });
+
+  it('accepts client entities with the API token or an own HA token', () => {
+    expect(homeAssistantEntities(cfg, env, true).haSocEntity).toBe('alarm_control_panel.home');
+    expect(homeAssistantEntities({ ...cfg, haToken: 'mine' }, env, false).haLocationEntity).toBe(
+      'person.someone',
+    );
   });
 });
 

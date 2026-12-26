@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { corsForAllowedOrigins, requireApiToken } from './middleware/security.js';
-import { rateLimitByIp } from './middleware/rateLimit.js';
+import { limitFailedAuth, rateLimitByIp } from './middleware/rateLimit.js';
 import { registerTelemetry } from './routes/telemetry.js';
 import { registerProfile } from './routes/profile.js';
 import { registerStations } from './routes/stations.js';
@@ -48,6 +48,7 @@ export function createApiApp(getEnv: () => AppEnv, overrides: Partial<PlanningPr
     }
   });
   app.use('/api/*', corsForAllowedOrigins(getEnv));
+  app.use('/api/*', limitFailedAuth(getEnv));
   app.use('/api/*', requireApiToken(getEnv));
 
   // Streamed body-size limits (protects against chunked-encoding memory exhaustion).

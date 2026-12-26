@@ -7,6 +7,8 @@ export interface AppEnv {
   HA_URL?: string;
   HA_TOKEN?: string;
   HA_SOC_ENTITY?: string;
+  HA_CHARGING_ENTITY?: string;
+  HA_LOCATION_ENTITY?: string;
   EVCC_URL?: string;
   WEBHOOK_SECRET?: string;
   /** When set, every /api route except health and the webhook requires `Authorization: Bearer`. */

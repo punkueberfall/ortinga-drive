@@ -31,9 +31,9 @@ function clientIp(c: Context, trustProxy?: string): string {
       if (last) return last;
     }
   }
-  const connIp = (c.get('clientIp' as never) as string | undefined)?.trim();
-  if (connIp) return connIp;
-  return 'local';
+  // @hono/node-server passes the Node request in `c.env`; Workers have no such field.
+  const node = c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined;
+  return node?.incoming?.socket?.remoteAddress ?? 'local';
 }
 
 function parseRpm(raw: string | undefined): number | null {
@@ -41,6 +41,48 @@ function parseRpm(raw: string | undefined): number | null {
   const n = Number(raw.trim());
   if (!Number.isFinite(n) || n <= 0) return null;
   return Math.min(600, Math.max(1, Math.floor(n)));
+}
+
+/** Refills the bucket of `key` and takes `cost` tokens; `ok` is false when none is left. */
+function takeToken(key: string, rpm: number, now: number, cost: number) {
+  const refillPerMs = rpm / 60_000;
+  const burst = Math.max(2, Math.min(rpm, Math.ceil(rpm / 2) + 1));
+
+  let bucket = buckets.get(key);
+  if (!bucket) {
+    if (buckets.size >= MAX_BUCKETS) {
+      const oldestKey = buckets.keys().next().value;
+      if (oldestKey !== undefined) buckets.delete(oldestKey);
+    }
+    bucket = { tokens: burst, lastRefillMs: now };
+  } else {
+    const elapsed = Math.max(0, now - bucket.lastRefillMs);
+    bucket.tokens = Math.min(burst, bucket.tokens + elapsed * refillPerMs);
+    bucket.lastRefillMs = now;
+    // Refresh insertion order for LRU eviction
+    buckets.delete(key);
+  }
+  const ok = bucket.tokens >= 1;
+  if (ok) bucket.tokens -= cost;
+  buckets.set(key, bucket);
+  return {
+    ok,
+    remaining: Math.floor(bucket.tokens),
+    retryAfterSec: Math.max(1, Math.ceil((1 - bucket.tokens) / refillPerMs / 1000)),
+  };
+}
+
+function tooManyRequests(c: Context, rpm: number, retryAfterSec: number): Response {
+  c.header('Retry-After', String(retryAfterSec));
+  c.header('X-RateLimit-Limit', String(rpm));
+  c.header('X-RateLimit-Remaining', '0');
+  return c.json(
+    {
+      error: 'Zu viele Anfragen in kurzer Zeit. Bitte kurz warten und erneut versuchen.',
+      retryAfterSec,
+    },
+    429,
+  );
 }
 
 /**
@@ -57,45 +99,33 @@ export function rateLimitByIp(
     const rpm = parseRpm(env.RATE_LIMIT_RPM);
     if (!rpm) return next();
 
-    const ip = clientIp(c, env.TRUST_PROXY);
-    const now = nowMs();
-    const refillPerMs = rpm / 60_000;
-    const burst = Math.max(2, Math.min(rpm, Math.ceil(rpm / 2) + 1));
-
-    let bucket = buckets.get(ip);
-    if (!bucket) {
-      if (buckets.size >= MAX_BUCKETS) {
-        const oldestKey = buckets.keys().next().value;
-        if (oldestKey !== undefined) buckets.delete(oldestKey);
-      }
-      bucket = { tokens: burst, lastRefillMs: now };
-    } else {
-      const elapsed = Math.max(0, now - bucket.lastRefillMs);
-      bucket.tokens = Math.min(burst, bucket.tokens + elapsed * refillPerMs);
-      bucket.lastRefillMs = now;
-      // Refresh insertion order for LRU eviction
-      buckets.delete(ip);
-    }
-
-    if (bucket.tokens < 1) {
-      buckets.set(ip, bucket);
-      const retryAfterSec = Math.max(1, Math.ceil((1 - bucket.tokens) / refillPerMs / 1000));
-      c.header('Retry-After', String(retryAfterSec));
-      c.header('X-RateLimit-Limit', String(rpm));
-      c.header('X-RateLimit-Remaining', '0');
-      return c.json(
-        {
-          error: 'Zu viele Anfragen in kurzer Zeit. Bitte kurz warten und erneut versuchen.',
-          retryAfterSec,
-        },
-        429,
-      );
-    }
-
-    bucket.tokens -= 1;
-    buckets.set(ip, bucket);
+    const { ok, remaining, retryAfterSec } = takeToken(
+      clientIp(c, env.TRUST_PROXY),
+      rpm,
+      nowMs(),
+      1,
+    );
+    if (!ok) return tooManyRequests(c, rpm, retryAfterSec);
     c.header('X-RateLimit-Limit', String(rpm));
-    c.header('X-RateLimit-Remaining', String(Math.floor(bucket.tokens)));
+    c.header('X-RateLimit-Remaining', String(remaining));
     return next();
+  };
+}
+
+/**
+ * Slows down guessing of the API token. Only failed attempts (401) count, but once they are used
+ * up every request of that IP is refused, so a correct guess cannot be told apart either.
+ */
+export function limitFailedAuth(getEnv: () => AppEnv): MiddlewareHandler {
+  return async (c, next) => {
+    const env = getEnv();
+    const rpm = parseRpm(env.RATE_LIMIT_RPM);
+    if (!rpm || !env.API_TOKEN || c.req.method === 'OPTIONS') return next();
+
+    const key = `auth:${clientIp(c, env.TRUST_PROXY)}`;
+    const { ok, retryAfterSec } = takeToken(key, rpm, Date.now(), 0);
+    if (!ok) return tooManyRequests(c, rpm, retryAfterSec);
+    await next();
+    if (c.res.status === 401) takeToken(key, rpm, Date.now(), 1);
   };
 }

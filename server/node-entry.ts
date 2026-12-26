@@ -1,5 +1,4 @@
 import { serve } from '@hono/node-server';
-import { getConnInfo } from '@hono/node-server/conninfo';
 import { serveStatic } from '@hono/node-server/serve-static';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,6 +19,8 @@ const app = createApiApp(() => ({
   HA_URL: process.env.HA_URL,
   HA_TOKEN: process.env.HA_TOKEN,
   HA_SOC_ENTITY: process.env.HA_SOC_ENTITY,
+  HA_CHARGING_ENTITY: process.env.HA_CHARGING_ENTITY,
+  HA_LOCATION_ENTITY: process.env.HA_LOCATION_ENTITY,
   EVCC_URL: process.env.EVCC_URL,
   WEBHOOK_SECRET: process.env.WEBHOOK_SECRET,
   API_TOKEN: process.env.API_TOKEN,
@@ -30,16 +31,7 @@ const app = createApiApp(() => ({
   TELEMETRY_KV: localKv,
 }));
 
-// Expose socket IP to rateLimitByIp when running directly behind Node (without proxy headers).
 app.use('*', async (c, next) => {
-  try {
-    const info = getConnInfo(c);
-    if (info?.remote?.address) {
-      c.set('clientIp' as never, info.remote.address as never);
-    }
-  } catch {
-    // Ignore when conninfo is unavailable (e.g. unit test dispatch).
-  }
   await next();
   if (!c.req.path.startsWith('/api/')) {
     c.header('X-Content-Type-Options', 'nosniff');
