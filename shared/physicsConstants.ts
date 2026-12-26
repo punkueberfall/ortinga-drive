@@ -100,3 +100,15 @@ export const Z_P90 = 1.2816;
  */
 export const CALIBRATION_COLD_BELOW_C = 5;
 export const CALIBRATION_WARM_ABOVE_C = 20;
+
+/**
+ * Aerodynamic drag increase (%), added mass (kg), and legal/practical highway speed cap (km/h)
+ * for cargo and towing profiles. `bike_rack` uses the vehicle's own profile values; the remaining
+ * profiles follow published ADAC / EV towing test measurements.
+ */
+export const CARGO_PROFILES = {
+  none: { dragIncreasePct: 0, extraWeightKg: 0, maxSpeedKmh: null },
+  roof_box: { dragIncreasePct: 16, extraWeightKg: 45, maxSpeedKmh: null },
+  trailer_small: { dragIncreasePct: 45, extraWeightKg: 550, maxSpeedKmh: 100 },
+  caravan: { dragIncreasePct: 85, extraWeightKg: 1200, maxSpeedKmh: 90 },
+} as const;

@@ -1,4 +1,5 @@
 import { optimizeChargingStops, replanStopsOnRoute } from '../../shared/optimizer.js';
+import { computeSpeedTradeoffs } from '../../shared/speedAdvisor.js';
 import { visitDistances, roundTripCandidates } from '../../shared/journey.js';
 import { evaluateSubscriptionSavings } from '../../shared/pricing.js';
 import { detectTollAdvisories } from '../../shared/tolls.js';
@@ -204,6 +205,16 @@ export async function evaluateRoute(rawRoute: RawRouteResult, context: PlanningC
     req.options.avoid?.tolls && !tollsNotAvoided,
   );
   const subscriptionAdvice = evaluateSubscriptionSavings(opt.chargingStops);
+  const speedOptions = computeSpeedTradeoffs({
+    samples: baseEnriched.samples,
+    candidates,
+    vehicle: req.vehicle,
+    options: req.options,
+    lockedIds,
+    excludedIds,
+    favoriteIds,
+    trafficDelayMin: finalTrafficDelayMin,
+  });
 
   const response: RoutePlanResponse = {
     routingProvider: provider,
@@ -231,6 +242,7 @@ export async function evaluateRoute(rawRoute: RawRouteResult, context: PlanningC
         Math.floor((i * MAX_CORRIDOR_CHARGERS) / all.length) !==
           Math.floor(((i - 1) * MAX_CORRIDOR_CHARGERS) / all.length),
     ),
+    speedOptions: speedOptions.length >= 2 ? speedOptions : undefined,
     tollAdvisories: tollAdvisories.length > 0 ? tollAdvisories : undefined,
     subscriptionAdvice: subscriptionAdvice.length > 0 ? subscriptionAdvice : undefined,
     summary: {

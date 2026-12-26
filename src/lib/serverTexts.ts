@@ -152,6 +152,13 @@ export const SERVER_TEXTS: Record<string, string> = {
   'Ungültiger Wert für {} (0–100 %).': 'Invalid value for {} (0–100%).',
   'Ungültige Liste fixierter, favorisierter oder ausgeschlossener Lader.':
     'Invalid list of pinned, favorite or excluded chargers.',
+  'Ungültige physikalische Fahrzeugparameter.': 'Invalid physical vehicle parameters.',
+  'Ungültige Ladekurve des Fahrzeugs.': 'Invalid vehicle charging curve.',
+  'Ungültiges Autobahntempo (50–220 km/h).': 'Invalid highway speed (50–220 km/h).',
+  'Ungültige Geschwindigkeitsanpassung (50–150 %).': 'Invalid speed adjustment (50–150%).',
+  'Ungültige Zuladung (0–3500 kg).': 'Invalid extra payload (0–3500 kg).',
+  'Ungültige Mindest-Ladeleistung (11–500 kW).': 'Invalid minimum charging power (11–500 kW).',
+  'Ungültiger Beladungsmodus.': 'Invalid cargo mode.',
   'Zugangstoken fehlt oder ist ungültig.': 'The access token is missing or invalid.',
   'Profil konnte nicht gelesen werden.': 'The profile could not be read.',
   'Ungültiges Profil-Payload.': 'Invalid profile data.',

@@ -2,8 +2,13 @@ import type { RoutePlanRequest } from '../shared/types.js';
 
 const MAX_WAYPOINTS = 10;
 const MAX_CHARGER_ID_LIST = 50;
+const VALID_CARGO_MODES = new Set(['none', 'bike_rack', 'roof_box', 'trailer_small', 'caravan']);
 
 const isFiniteNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const inRange = (v: unknown, min: number, max: number): v is number =>
+  isFiniteNumber(v) && v >= min && v <= max;
+const optInRange = (v: unknown, min: number, max: number): boolean =>
+  v === undefined || inRange(v, min, max);
 
 function isLatLng(v: unknown): boolean {
   if (!v || typeof v !== 'object') return false;
@@ -60,6 +65,45 @@ export function validateRoutePlanRequest(body: unknown): string | null {
     if (!isFiniteNumber(value) || value < 0 || value > 100) {
       return `Ungültiger Wert für ${name} (0–100 %).`;
     }
+  }
+
+  const v = req.vehicle;
+  if (
+    !optInRange(v.curbWeightKg, 500, 6000) ||
+    !optInRange(v.cd, 0.12, 1.2) ||
+    !optInRange(v.frontalAreaM2, 1.0, 8.0) ||
+    !optInRange(v.rollingResistance, 0.003, 0.05) ||
+    !optInRange(v.drivetrainEfficiency, 0.5, 1.0) ||
+    !optInRange(v.regenEfficiency, 0, 1.0)
+  ) {
+    return 'Ungültige physikalische Fahrzeugparameter.';
+  }
+  if (
+    v.chargingCurve !== undefined &&
+    (!Array.isArray(v.chargingCurve) ||
+      v.chargingCurve.length < 2 ||
+      v.chargingCurve.length > 50 ||
+      !v.chargingCurve.every(
+        (pt) =>
+          pt && typeof pt === 'object' && inRange(pt.soc, 0, 100) && inRange(pt.powerKw, 0.5, 1000),
+      ))
+  ) {
+    return 'Ungültige Ladekurve des Fahrzeugs.';
+  }
+  if (!optInRange(o.maxHighwaySpeedKmh, 50, 220)) {
+    return 'Ungültiges Autobahntempo (50–220 km/h).';
+  }
+  if (!optInRange(o.speedAdjustmentPct, 50, 150)) {
+    return 'Ungültige Geschwindigkeitsanpassung (50–150 %).';
+  }
+  if (!optInRange(o.extraWeightKg, 0, 3500)) {
+    return 'Ungültige Zuladung (0–3500 kg).';
+  }
+  if (!optInRange(o.minChargerPowerKw, 11, 500)) {
+    return 'Ungültige Mindest-Ladeleistung (11–500 kW).';
+  }
+  if (o.cargoMode !== undefined && !VALID_CARGO_MODES.has(o.cargoMode)) {
+    return 'Ungültiger Beladungsmodus.';
   }
 
   if (

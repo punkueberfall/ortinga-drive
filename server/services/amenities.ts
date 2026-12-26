@@ -46,7 +46,9 @@ export async function enrichStopsWithNearbyAmenities(
       const lng = s.station.lng.toFixed(5);
       return `nwr(around:250,${lat},${lng})["amenity"~"toilets|restaurant|cafe|fast_food|fuel"];
   nwr(around:250,${lat},${lng})["shop"~"supermarket|bakery|convenience"];
-  node(around:60,${lat},${lng})["covered"="yes"];`;
+  nwr(around:80,${lat},${lng})["covered"="yes"];
+  nwr(around:80,${lat},${lng})["lit"="yes"];
+  nwr(around:120,${lat},${lng})["amenity"="charging_station"];`;
     })
     .join('\n  ');
 
@@ -94,6 +96,8 @@ out center 120;`;
       fastFood: false,
       supermarket: false,
       shelter: false,
+      open24_7: false,
+      lit: false,
       highlights: [],
     };
     const names = new Set<string>();
@@ -115,6 +119,8 @@ out center 120;`;
       if (am === 'fast_food') result.fastFood = true;
       if (shop === 'supermarket' || shop === 'convenience') result.supermarket = true;
       if (tags.covered === 'yes' || tags.roof === 'yes') result.shelter = true;
+      if (tags.lit === 'yes' && dist <= 90) result.lit = true;
+      if (tags.opening_hours && /24\s*\/\s*7/i.test(tags.opening_hours)) result.open24_7 = true;
 
       if (tags.name && (am === 'restaurant' || am === 'cafe' || am === 'fast_food' || shop)) {
         names.add(tags.name);

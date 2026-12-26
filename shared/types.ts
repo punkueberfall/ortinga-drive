@@ -116,6 +116,7 @@ export interface RecentPlace {
 export type ChargeStopStrategy = 'optimal' | 'fewer' | 'fewest';
 export type RouteOptimizationGoal = 'fastest' | 'cheapest' | 'scenic';
 export type WeatherMode = 'realtime' | 'seasonal' | 'manual';
+export type CargoMode = 'none' | 'bike_rack' | 'roof_box' | 'trailer_small' | 'caravan';
 
 export interface CalibrationEntry {
   vehicleId?: string;
@@ -153,6 +154,8 @@ export interface NearbyAmenities {
   fastFood: boolean;
   supermarket: boolean;
   shelter: boolean;
+  open24_7?: boolean;
+  lit?: boolean;
   highlights: string[];
 }
 
@@ -337,6 +340,7 @@ export interface TripOptions {
   maxHighwaySpeedKmh: number;
   speedAdjustmentPct: number; // e.g. 100 = normal
   bikeRackMounted: boolean;
+  cargoMode?: CargoMode;
   extraWeightKg: number;
   useLiveWeather: boolean;
   departureTimeIso?: string; // ISO string for hourly forecast lookup (default = now)
@@ -464,6 +468,18 @@ export interface WeatherSummary {
   precipitationMm: number;
 }
 
+export interface SpeedTradeoffOption {
+  maxHighwaySpeedKmh: number;
+  drivingTimeMin: number;
+  chargingTimeMin: number;
+  totalTripTimeMin: number;
+  stopCount: number;
+  estimatedChargingCostEur: number;
+  avgConsumptionKwh100: number;
+  arrivalSocPct: number;
+  reachable: boolean;
+}
+
 export type RouteAlternativeOption = Omit<RoutePlanResponse, 'alternatives'> & {
   id: string;
   label: string;
@@ -482,6 +498,7 @@ export interface RoutePlanResponse {
   chargingStops: PlannedChargingStop[];
   corridorChargers: ChargerStation[];
   alternatives?: RouteAlternativeOption[];
+  speedOptions?: SpeedTradeoffOption[];
   tollAdvisories?: TollAdvisory[];
   subscriptionAdvice?: SubscriptionAdvice[];
   summary: {

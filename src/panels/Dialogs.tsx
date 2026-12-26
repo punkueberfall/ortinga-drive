@@ -1,8 +1,4 @@
 import { lazy, Suspense } from 'react';
-import { PlaceEditorModal } from '../components/PlaceEditorModal';
-import { PlanOptionsModal } from '../components/PlanOptionsModal';
-import { SettingsModal } from '../components/SettingsModal';
-import { VehicleModal } from '../components/VehicleModal';
 import {
   saveActiveVehicleId,
   saveEControlKey,
@@ -13,6 +9,19 @@ import {
 import { localized } from '../lib/i18n';
 import { useFields } from '../state/planner';
 import { type Planner } from '../features/usePlanner';
+
+const PlaceEditorModal = lazy(() =>
+  import('../components/PlaceEditorModal').then((m) => ({ default: m.PlaceEditorModal })),
+);
+const PlanOptionsModal = lazy(() =>
+  import('../components/PlanOptionsModal').then((m) => ({ default: m.PlanOptionsModal })),
+);
+const SettingsModal = lazy(() =>
+  import('../components/SettingsModal').then((m) => ({ default: m.SettingsModal })),
+);
+const VehicleModal = lazy(() =>
+  import('../components/VehicleModal').then((m) => ({ default: m.VehicleModal })),
+);
 const AndroidAutoDemoModal = lazy(() =>
   import('../bolus/AndroidAutoDemoModal').then((m) => ({ default: m.AndroidAutoDemoModal })),
 );
@@ -115,7 +124,7 @@ export function Dialogs({
   } = planner;
 
   return (
-    <>
+    <Suspense fallback={null}>
       {showVehicleModal && (
         <VehicleModal
           vehicles={vehicles}
@@ -217,6 +226,6 @@ export function Dialogs({
           onClose={() => setShowSettingsModal(false)}
         />
       )}
-    </>
+    </Suspense>
   );
 }
