@@ -1,5 +1,6 @@
 import { BatteryCharging, Bike, ChevronDown, Settings } from 'lucide-react';
 import { resolveCargoMode } from '../../shared/physics';
+import { isCustomTireProfile } from '../../shared/tires';
 import { resolveCatalogVehicleImage } from '../../shared/vehicleCatalog';
 import { PillSlider, Id3CarIllustration } from '../components/Controls';
 import { useVehiclePhoto } from '../lib/vehiclePhoto';
@@ -44,7 +45,7 @@ export function VehicleCard({ planner }: { planner: Pick<Planner, 'activeVehicle
             </div>
           </div>
 
-          <div className="flex items-center gap-2 pt-1">
+          <div className="flex flex-wrap items-center gap-1.5 pt-1">
             <span className="flex items-center gap-1.5 text-sm font-bold text-white num">
               <BatteryCharging className="h-4 w-4 text-brand" />
               {options.startSocPct}%
@@ -59,6 +60,25 @@ export function VehicleCard({ planner }: { planner: Pick<Planner, 'activeVehicle
                     : cargoMode === 'caravan'
                       ? t('Wohnwagen', 'Caravan')
                       : t('Fahrradträger', 'Bike rack')}
+              </span>
+            )}
+            {isCustomTireProfile(options.tireProfile) && options.tireProfile && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-bold text-sky-300">
+                {options.tireProfile.season === 'winter'
+                  ? '❄️'
+                  : options.tireProfile.season === 'all_season'
+                    ? '🌦️'
+                    : '☀️'}{' '}
+                {options.tireProfile.season === 'winter'
+                  ? t('Winter', 'Winter')
+                  : options.tireProfile.season === 'all_season'
+                    ? t('Ganzjahr', 'All-season')
+                    : t('Sommer', 'Summer')}
+                {' · '}
+                {options.tireProfile.efficiencyClass}
+                {options.tireProfile.wheelSizeDelta > 0
+                  ? ` · +${options.tireProfile.wheelSizeDelta}"`
+                  : ''}
               </span>
             )}
           </div>

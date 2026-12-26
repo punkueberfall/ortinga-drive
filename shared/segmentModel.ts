@@ -70,7 +70,7 @@ export function intervalModel(
   next: TripSample,
   plan: { computedAt: string; profile: RouteProfilePoint[] },
   vehicle: VehicleProfile,
-  options: Pick<TripOptions, 'bikeRackMounted' | 'extraWeightKg' | 'cargoMode'>,
+  options: Pick<TripOptions, 'bikeRackMounted' | 'extraWeightKg' | 'cargoMode' | 'tireProfile'>,
 ): TripSample['e'] {
   const ms = next.t - prev.t;
   if (
@@ -114,6 +114,7 @@ export function intervalModel(
     {
       bikeRackMounted: options.bikeRackMounted,
       cargoMode: options.cargoMode,
+      tireProfile: options.tireProfile,
       extraWeightKg: options.extraWeightKg,
       maxHighwaySpeedKmh: MAX_SPEED_KMH,
       speedAdjustmentPct: 100,

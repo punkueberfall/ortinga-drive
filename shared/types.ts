@@ -317,6 +317,20 @@ export interface StopPriceQuote {
   isAdHoc?: boolean;
   idleFeeWarning?: string;
 }
+export type TireSeason = 'summer' | 'all_season' | 'winter';
+export type TireEfficiencyClass = 'A' | 'B' | 'C' | 'D' | 'E';
+export type WheelSizeDelta = 0 | 1 | 2;
+
+export interface TireProfile {
+  season: TireSeason;
+  /** EU Tire Label (EU) 2020/740 rolling resistance efficiency class (A = lowest drag, E = highest). */
+  efficiencyClass: TireEfficiencyClass;
+  /** Rim diameter step above the vehicle's standard aero wheel (0 = OEM aero, 1 = +1", 2 = +2"). */
+  wheelSizeDelta: WheelSizeDelta;
+  /** Optional preset identifier from `TIRE_PRESETS`. */
+  presetId?: string;
+}
+
 export interface SavedRoutePlan {
   id: string;
   name: string;
@@ -352,6 +366,7 @@ export interface TripOptions {
   speedAdjustmentPct: number; // e.g. 100 = normal
   bikeRackMounted: boolean;
   cargoMode?: CargoMode;
+  tireProfile?: TireProfile;
   extraWeightKg: number;
   useLiveWeather: boolean;
   departureTimeIso?: string; // ISO string for hourly forecast lookup (default = now)

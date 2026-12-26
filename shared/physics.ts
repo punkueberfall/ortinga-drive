@@ -31,6 +31,7 @@ import {
   WET_ROAD_ROLLING_FACTOR,
   WIND_HEIGHT_FACTOR,
 } from './physicsConstants.js';
+import { effectiveTirePhysics } from './tires.js';
 
 const DEG_TO_RAD = Math.PI / 180;
 const RAD_TO_DEG = 180 / Math.PI;
@@ -158,7 +159,12 @@ export function calculateSegmentEnergy(
   vehicle: VehicleProfile,
   options: Pick<
     TripOptions,
-    'bikeRackMounted' | 'cargoMode' | 'extraWeightKg' | 'maxHighwaySpeedKmh' | 'speedAdjustmentPct'
+    | 'bikeRackMounted'
+    | 'cargoMode'
+    | 'tireProfile'
+    | 'extraWeightKg'
+    | 'maxHighwaySpeedKmh'
+    | 'speedAdjustmentPct'
   >,
 ): SegmentEnergyResult {
   if (seg.distanceM <= 0.1) {
@@ -198,13 +204,19 @@ export function calculateSegmentEnergy(
   const vCar = effSpeedKmh / 3.6; // m/s
   const durationSec = seg.distanceM / vCar;
 
+  const tire = effectiveTirePhysics(options.tireProfile, vehicle.rollingResistance, seg.tempC);
+
   const totalMassKg =
-    vehicle.curbWeightKg + Math.max(0, options.extraWeightKg || 0) + cargoSpec.extraWeightKg;
+    vehicle.curbWeightKg +
+    Math.max(0, options.extraWeightKg || 0) +
+    cargoSpec.extraWeightKg +
+    tire.extraMassKg;
 
   const rho = airDensityKgM3(seg.tempC, seg.avgElevationM);
   const cargoDragMult = 1 + cargoSpec.dragIncreasePct / 100;
   const learned = vehicle.learnedFactors;
-  const cdA = vehicle.cd * vehicle.frontalAreaM2 * cargoDragMult * (learned?.aero ?? 1);
+  const effectiveCd = vehicle.cd + tire.cdDelta;
+  const cdA = effectiveCd * vehicle.frontalAreaM2 * cargoDragMult * (learned?.aero ?? 1);
 
   // Weather data gives wind at 10 m; the car sees the slower wind near the ground.
   const vHeadwind = (seg.headwindKmh * WIND_HEIGHT_FACTOR) / 3.6;
@@ -216,8 +228,8 @@ export function calculateSegmentEnergy(
   const aeroWheelKwh = (pAeroWatts * durationSec) / 3_600_000;
   const aeroNoWindWheelKwh = (pAeroNoWindWatts * durationSec) / 3_600_000;
 
-  // Rolling resistance (slightly higher on cold/wet tarmac)
-  let crr = vehicle.rollingResistance * (learned?.rolling ?? 1);
+  // Rolling resistance (EU tire label + seasonal compound + cold/wet tarmac)
+  let crr = tire.crr * (learned?.rolling ?? 1);
   if (seg.precipitationMm > WET_ROAD_MIN_PRECIPITATION_MM) crr *= WET_ROAD_ROLLING_FACTOR;
   if (seg.tempC < COLD_TYRE_BELOW_C) crr *= COLD_TYRE_ROLLING_FACTOR;
 
