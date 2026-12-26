@@ -1,0 +1,69 @@
+# ⚡ Ortinga Drive — Roadmap & Release History
+
+> **Open-source, self-hosted EV route planner (AGPL-3.0)** · Real-world EV physics, live weather & elevation, dynamic in-drive replanning, charging-card cost comparison, and native Android Auto.
+
+---
+
+## Release History (Retrospective)
+
+### v1.0 — Public Open-Source Foundation (2026-12-22)
+- **Initial Open-Source Release (`31262e9`):** Self-hosted Cloudflare Workers + Docker Compose (`FileKV` persistence) architecture, 31-model / 16-brand European EV catalog, real-world EV physics engine (air density, wind vectors, elevation/regen, heat-pump COP, cold battery & preconditioning), DP charging-stop optimizer, live OBD2/WiCAN/Home Assistant/EVCC telemetry, charging-card wallet, E-Control AT prices, and native Android Auto app.
+- **GNU AGPL-3.0 Licensing & Showcase (`e91741b`–`b65b4a0`):** Clean open-source licensing, generic EV copy, bilingual EN/DE `README.md`, 2× Retina screenshots, initial DE/EN language toggle, and responsive SoC slider.
+
+### v1.1 — Interactive Map, Scenic Routing & Quota Resilience (2026-12-22)
+- **Full DE/EN i18n, Click-on-Map Pin, Drag-Route-to-Shape & Scenic Mode (`e0c86d1`):**
+  - Complete German/English UI coverage across all panels and modals.
+  - `GET /api/reverse-geocode` (Photon → Nominatim → TomTom fallback) powering click-on-map pins with 1-tap *Destination / + Stop / Start / Favorite* actions.
+  - Drag active route polyline to insert waypoints with live rubber-band preview.
+  - **Scenic / Panorama** optimization goal (TomTom `routeType=thrilling` + motorway avoidance; OSRM `exclude=motorway`).
+- **TomTom QPS Protection (`a78d17d`):** Quantized ~22 km geographic TomTom cell cache (RAM + KV), 2-wide paced batching (`≤ 4.3 QPS`), 429 retry backoff, and automatic Overpass fallback when partial anchors are rate-limited.
+- **Light-Theme & UI Ergonomics (`b6ae7f4`):** Opaque sticky planning footer, rounded vehicle thumbnail framing, deduplicated recent places without `Name (Name)` repetition, and polished Light Theme tokens.
+
+### v1.2 — PWA Auth Resilience & Google Play Android Readiness (2026-12-22 – 2026-12-23)
+- **Expired Proxy Session Recovery ([#1](https://github.com/punkueberfall/ortinga-drive/pull/1)):** Detects Cloudflare Access / auth-proxy redirects on `/api/*` and routes cleanly through `/api/auth/login`.
+- **Android Play Console Readiness ([#2](https://github.com/punkueberfall/ortinga-drive/pull/2), [#3](https://github.com/punkueberfall/ortinga-drive/pull/3)):** `applicationId = com.ortinga.drive`, `compileSdk`/`targetSdk` 36 (AGP 8.9.1), edge-to-edge insets, and explicit runtime location permission flow.
+
+### v1.3 — Offline Maps, Live DE Charger Status & Drive-Mode Intelligence (2026-12-25 – 2026-12-26)
+- **Major Review & Feature Milestone ([#24](https://github.com/punkueberfall/ortinga-drive/pull/24)):**
+  - Live German CCS stall availability via **MobiData BW OCPDB** (`dl-de/by-2-0`).
+  - **Offline Route Maps** (`offlineMap.ts` + service worker tile cache along planned corridors within OpenFreeMap limits).
+  - Drive mode without live SoC (manual SoC projection + off-route deduction), skipped-stop detection, unplanned break charger lookup, complete Android Auto handoff, landscape layout, and automatic English translation of server messages (`serverTexts.ts`).
+- **Precision & Polish ([#25](https://github.com/punkueberfall/ortinga-drive/pull/25)–[#37](https://github.com/punkueberfall/ortinga-drive/pull/37)):**
+  - Real Austrian border polygon for vignette detection (`shared/austria.ts`) & `/cdn-cgi/` service-worker bypass.
+  - Anthracite Dark Theme + softened dark map style (`mapStyle.ts`).
+  - Reliable PWA update prompt & forced `SKIP_WAITING` reload (`applyUpdate.ts`).
+  - Reachable-only backup charger filtering when the next stop is full or out of service ([#33](https://github.com/punkueberfall/ortinga-drive/pull/33)).
+  - Vitest 5 upgrade ([#35](https://github.com/punkueberfall/ortinga-drive/pull/35)) and interactive red-cloud **Sync Error Diagnostics** panel ([#37](https://github.com/punkueberfall/ortinga-drive/pull/37)).
+
+### v1.4 — Architecture Hardening & High-Demand EV Features (2026-12-26 · PR [#48](https://github.com/punkueberfall/ortinga-drive/pull/48))
+- **Strict Physics Validation & CORS Hardening ([#38](https://github.com/punkueberfall/ortinga-drive/issues/38)):** Bounds checks for vehicle physics, charging curves, highway speed, payload, min charger power, and cargo modes; `X-TomTom-Key` & `X-Request-Id` in CORS headers.
+- **DP Optimizer Speedup ([#47](https://github.com/punkueberfall/ortinga-drive/issues/47)):** Binary-search interpolation + single-pass `O(N·(N+S))` pairwise leg & mountain-pass crest precomputation.
+- **Frontend Bundle Code-Splitting ([#39](https://github.com/punkueberfall/ortinga-drive/issues/39)):** Lazy-loaded modals and `LiveDriveOverlay` cutting main JS bundle from 537 kB to 457 kB.
+- **Aerodynamic Cargo & Towing Profiles ([#40](https://github.com/punkueberfall/ortinga-drive/issues/40)):** `None`, `Bike rack`, `Roof box`, `Trailer`, and `Caravan` with drag/mass/speed-cap physics and highway hub preference.
+- **Highway Speed Sweet-Spot Advisor ([#41](https://github.com/punkueberfall/ortinga-drive/issues/41)):** Zero-extra-API in-memory `100 / 115 / 130 km/h` time/stop/cost comparison with 1-tap apply.
+- **24/7 & Lighting Amenities + All-Card Tariff Breakdown ([#42](https://github.com/punkueberfall/ortinga-drive/issues/42)):** OSM `24/7` & `lit=yes` badges plus per-stop side-by-side wallet tariff comparison.
+
+### v1.5 — UI/UX Design Guidelines Polish (2026-12-26 · PR [#54](https://github.com/punkueberfall/ortinga-drive/pull/54))
+- **44 px Touch Targets & Tap Ergonomics ([#49](https://github.com/punkueberfall/ortinga-drive/issues/49)):** Apple HIG / Vercel 44 px floating controls, larger 36 px Home/Work edit buttons, `touch-action: manipulation`, clean tap highlight.
+- **Scroll Containment & Layout Stability ([#50](https://github.com/punkueberfall/ortinga-drive/issues/50)):** `overscroll-behavior: contain` and desktop `scrollbar-gutter: stable`.
+- **Tactile Micro-Interactions ([#51](https://github.com/punkueberfall/ortinga-drive/issues/51)):** Restrained active press feedback (`150 ms` snappy easing, respecting `prefers-reduced-motion`).
+- **Unified Semantic Surface Ladder ([#52](https://github.com/punkueberfall/ortinga-drive/issues/52)):** Cohesive `bg-surface` / `bg-field` / `bg-card` surfaces across Anthracite Dark and Light themes.
+- **Top Indeterminate Progress Bar & Typography ([#53](https://github.com/punkueberfall/ortinga-drive/issues/53)):** Non-layout-shifting top shimmer bar during route calculation and typographic ellipsis consistency.
+
+---
+
+## Upcoming Roadmap (Open Issues)
+
+| Priority | Issue | Category | Milestone Scope |
+| :---: | :---: | --- | --- |
+| **Next** | [#43](https://github.com/punkueberfall/ortinga-drive/issues/43) | `ev-feature`, `roadmap` | **Multi-Day Trips & Overnight Hotel Charging:** Optional per-waypoint `departureSocPct` override so overnight AC hotel charges reset the next leg's starting SoC cleanly. |
+| **Next** | [#44](https://github.com/punkueberfall/ortinga-drive/issues/44) | `ev-feature`, `roadmap` | **Strict "My Wallet Networks Only" Filter & Pull-Through Stalls:** 1-tap partner-network strict mode + OSM pull-through / trailer-friendly stall metadata and badges. |
+| **Planned** | [#45](https://github.com/punkueberfall/ortinga-drive/issues/45) | `ev-feature`, `roadmap` | **Charger Reliability & Occupancy History:** 1-tap station health tags (working / throttled / broken) synced in profile + optional rush-hour congestion tracking in KV. |
+| **Planned** | [#46](https://github.com/punkueberfall/ortinga-drive/issues/46) | `architecture`, `roadmap` | **Public-Instance Rate Limiting & UI Decomposition:** Optional per-IP token-bucket limiter on `/api/route/plan` and modularizing `TripSummary.tsx` / `SettingsModal.tsx`. |
+
+---
+
+## Related Documentation
+- [Architecture Review & Roadmap (Repo Doc)](https://github.com/punkueberfall/ortinga-drive/blob/main/docs/architecture-review-and-roadmap.md)
+- [UI/UX Design Review (Repo Doc)](https://github.com/punkueberfall/ortinga-drive/blob/main/docs/ui-design-review.md)
+- [Open Issues](https://github.com/punkueberfall/ortinga-drive/issues?q=is%3Aissue+is%3Aopen)
