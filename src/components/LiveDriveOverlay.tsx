@@ -425,11 +425,11 @@ export function LiveDriveOverlay({
             </div>
           </div>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-2.5">
           <button
             type="button"
             onClick={() => setAutoDynamic((v) => !v)}
-            className={`flex h-9 items-center gap-1 rounded-full px-2.5 text-[11px] font-bold transition cursor-pointer ${
+            className={`flex h-11 items-center gap-1 rounded-full px-3 text-xs font-bold transition cursor-pointer ${
               autoDynamic
                 ? 'bg-brand-fill/20 text-brand border border-brand/35'
                 : 'bg-card text-slate-400 border border-white/10'
@@ -439,15 +439,15 @@ export function LiveDriveOverlay({
               'Automatic background replanning on SoC drift or detour',
             )}
           >
-            <Sparkles className="h-3 w-3" />
+            <Sparkles className="h-3.5 w-3.5" />
             {autoDynamic ? 'Auto' : t('Manuell', 'Manual')}
           </button>
           <button
             type="button"
             onClick={onClose}
-            className="flex h-9 items-center gap-1 rounded-full bg-rose-500/15 px-3 text-xs font-bold text-rose-300 hover:bg-rose-500/25 transition cursor-pointer"
+            className="flex h-11 items-center gap-1 rounded-full bg-rose-500/15 px-3.5 text-xs font-bold text-rose-300 hover:bg-rose-500/25 transition cursor-pointer"
           >
-            <X className="h-3.5 w-3.5" /> {t('Beenden', 'End')}
+            <X className="h-4 w-4" /> {t('Beenden', 'End')}
           </button>
         </div>
       </div>
@@ -839,10 +839,10 @@ export function LiveDriveOverlay({
               type="button"
               onClick={checkNextStopAvailability}
               disabled={checkingAvail}
-              className="flex h-8 shrink-0 items-center gap-1 rounded-full bg-white/8 px-2.5 text-[11px] font-semibold text-slate-200 hover:bg-white/15 disabled:opacity-40 cursor-pointer"
+              className="flex min-h-10 shrink-0 items-center gap-1.5 rounded-full bg-white/8 px-3 text-xs font-semibold text-slate-200 hover:bg-white/15 disabled:opacity-40 cursor-pointer"
               title={t('Live-Belegung jetzt aktualisieren', 'Refresh live availability now')}
             >
-              <RefreshCw className={`h-3 w-3 ${checkingAvail ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`h-3.5 w-3.5 ${checkingAvail ? 'animate-spin' : ''}`} />
               {t('Belegung', 'Status')}
             </button>
           </div>

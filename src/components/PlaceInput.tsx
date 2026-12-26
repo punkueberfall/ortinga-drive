@@ -271,6 +271,7 @@ export function PlaceInput({
         {query && !loading && (
           <button
             type="button"
+            aria-label={t('Eingabe leeren', 'Clear input')}
             onClick={() => {
               setQuery('');
               setSuggestions([]);
@@ -278,24 +279,25 @@ export function PlaceInput({
               inputRef.current?.focus();
               if (localPlaces.length > 0) setOpen(true);
             }}
-            className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-slate-100 transition"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-slate-100 transition cursor-pointer"
             title={t('Eingabe leeren', 'Clear input')}
           >
-            <X className="h-3.5 w-3.5" />
+            <X aria-hidden="true" className="h-4 w-4" />
           </button>
         )}
         {allowGps && (
           <button
             type="button"
+            aria-label={t('Aktuellen GPS-Standort verwenden', 'Use current GPS location')}
             onClick={handleGps}
             disabled={gpsLoading}
-            className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-emerald-400 transition"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-emerald-400 transition cursor-pointer"
             title={t('Aktuellen GPS-Standort verwenden', 'Use current GPS location')}
           >
             {gpsLoading ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
-              <LocateFixed className="h-4 w-4" />
+              <LocateFixed aria-hidden="true" className="h-4 w-4" />
             )}
           </button>
         )}

@@ -690,10 +690,11 @@ export function SettingsModal({
                           {card.id.startsWith('custom-') && (
                             <button
                               type="button"
+                              aria-label={t(`${card.name} löschen`, `Delete ${card.name}`)}
                               onClick={() => deleteCard(card.id)}
-                              className="text-slate-400 hover:text-rose-400 cursor-pointer"
+                              className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:bg-rose-500/15 hover:text-rose-400 cursor-pointer"
                             >
-                              <Trash2 className="h-4 w-4" />
+                              <Trash2 aria-hidden="true" className="h-4 w-4" />
                             </button>
                           )}
                         </div>

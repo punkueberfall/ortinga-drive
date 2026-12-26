@@ -2,7 +2,7 @@ import { useRoutePlanner } from '../lib/useRoutePlanner';
 import { routeStatus } from '../../shared/journey';
 import { buildEffectivePlanRequest, selectRoute } from '../lib/planning';
 import { useSheet } from '../lib/useSheet';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { clearTripSession, loadTripSession, saveTripSession } from '../lib/tripSession';
 import type { TripOptions, VehicleProfile } from '../../shared/types';
 import { DEFAULT_VEHICLES } from '../../shared/vehicles';
@@ -103,25 +103,43 @@ export function usePlanning(sheet: ReturnType<typeof useSheet>) {
     vehicles.find((v) => v.id === activeVehicleId) ?? vehicles[0] ?? DEFAULT_VEHICLES[0];
   const handleSelectAlternative = (altId: string) => {
     setPlan((current) => (current ? selectRoute(current, altId) : null));
-    sheet.setLevel(2);
+    sheet.setLevel(1);
     sheet.body.current?.scrollTo(0, 0);
   };
 
-  const currentPlan = buildEffectivePlanRequest({
-    origin,
-    destination,
-    waypoints,
-    vehicle: activeVehicle,
-    options,
-    calibrationHistory,
-    drivenSegments,
-    stationNotes,
-    lockedChargerIds,
-    excludedChargerIds,
-    tomtomKey,
-    econtrolKey,
-    ocmKey,
-  });
+  const currentPlan = useMemo(
+    () =>
+      buildEffectivePlanRequest({
+        origin,
+        destination,
+        waypoints,
+        vehicle: activeVehicle,
+        options,
+        calibrationHistory,
+        drivenSegments,
+        stationNotes,
+        lockedChargerIds,
+        excludedChargerIds,
+        tomtomKey,
+        econtrolKey,
+        ocmKey,
+      }),
+    [
+      origin,
+      destination,
+      waypoints,
+      activeVehicle,
+      options,
+      calibrationHistory,
+      drivenSegments,
+      stationNotes,
+      lockedChargerIds,
+      excludedChargerIds,
+      tomtomKey,
+      econtrolKey,
+      ocmKey,
+    ],
+  );
   const currentInputs = currentPlan.fingerprint;
   const stale = currentInputs !== plannedInputs;
   /** Trip options with the arrival reserve that applies to the current destination. */
@@ -180,7 +198,7 @@ export function usePlanning(sheet: ReturnType<typeof useSheet>) {
     if (overrides?.stayInDrive) {
       return result;
     }
-    sheet.setLevel(2);
+    sheet.setLevel(1);
     sheet.body.current?.scrollTo(0, 0);
     if (result) {
       setReviewTrip(false);

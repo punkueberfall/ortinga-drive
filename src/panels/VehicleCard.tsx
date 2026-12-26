@@ -58,7 +58,7 @@ export function VehicleCard({ planner }: { planner: Pick<Planner, 'activeVehicle
                     ? t('Anhänger', 'Trailer')
                     : cargoMode === 'caravan'
                       ? t('Wohnwagen', 'Caravan')
-                      : t('Rennrad', 'Road bike')}
+                      : t('Fahrradträger', 'Bike rack')}
               </span>
             )}
           </div>
@@ -68,7 +68,11 @@ export function VehicleCard({ planner }: { planner: Pick<Planner, 'activeVehicle
           <button
             type="button"
             onClick={() => setShowVehicleModal(true)}
-            className="mb-0.5 flex h-8 w-8 items-center justify-center rounded-full text-slate-300 hover:bg-white/10 hover:text-white transition cursor-pointer"
+            aria-label={t(
+              'Fahrzeug & Ladekurve konfigurieren',
+              'Configure vehicle & charging curve',
+            )}
+            className="mb-0.5 flex h-10 w-10 items-center justify-center rounded-full text-slate-300 hover:bg-white/10 hover:text-white transition cursor-pointer"
             title={t('Fahrzeug & Ladekurve konfigurieren', 'Configure vehicle & charging curve')}
           >
             <Settings className="h-4 w-4" />
@@ -118,6 +122,7 @@ export function VehicleCard({ planner }: { planner: Pick<Planner, 'activeVehicle
 
       {/* Start-SoC Pill Slider */}
       <PillSlider
+        ariaLabel={t('Start-Akkustand (%)', 'Starting battery level (%)')}
         value={options.startSocPct}
         min={10}
         max={100}

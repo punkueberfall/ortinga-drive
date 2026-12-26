@@ -107,7 +107,7 @@ export function VehicleModal({
     .join(' ');
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-3 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm">
       <div
         ref={dialogRef}
         role="dialog"

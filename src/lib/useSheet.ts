@@ -43,7 +43,8 @@ export function useSheet(view: string) {
   const body = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    setLevel(view === 'home' ? 1 : 2);
+    // Keep the live map visible on home, result, and live drive; full-height only for pickers/lists.
+    setLevel(view === 'home' || view === 'result' || view === 'drive' ? 1 : 2);
     body.current?.scrollTo(0, 0);
   }, [view]);
 

@@ -99,7 +99,7 @@ export function ChargingStopCard({
               </span>
               {net && (
                 <span
-                  className="rounded-md px-1.5 py-0.5 text-[10px] font-bold text-white"
+                  className="rounded-md px-1.5 py-0.5 text-[10px] font-bold text-always-white"
                   style={{ backgroundColor: `${net.color}dd` }}
                 >
                   {net.name}
@@ -153,16 +153,20 @@ export function ChargingStopCard({
             <button
               type="button"
               onClick={() => onExcludeCharger(stop.station.id)}
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700/80 text-slate-400 hover:border-rose-500/50 hover:text-rose-300 transition cursor-pointer"
+              aria-label={t(
+                'Diesen Lader ausschließen & neu planen',
+                'Exclude this charger & replan',
+              )}
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-700/80 text-slate-400 hover:border-rose-500/50 hover:text-rose-300 transition cursor-pointer"
               title={t('Diesen Lader ausschließen & neu planen', 'Exclude this charger & replan')}
             >
-              <Ban className="h-3.5 w-3.5" />
+              <Ban className="h-4 w-4" />
             </button>
           </div>
         </div>
 
         {/* Charge Progress Row */}
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-950/90 px-3 py-2 text-xs num">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-card px-3 py-2 text-xs num">
           <div className="flex items-center gap-1.5 font-bold">
             <span className="text-amber-300">{Math.round(stop.arrivalSocPct)} %</span>
             <ArrowRight className="h-3.5 w-3.5 text-slate-500" />
@@ -271,7 +275,7 @@ export function ChargingStopCard({
                 'Check Google Maps reviews & Street View',
               )}
             >
-              Reviews <ExternalLink className="h-2.5 w-2.5" />
+              {t('Bewertungen', 'Reviews')} <ExternalLink className="h-2.5 w-2.5" />
             </a>
             <a
               href={`https://www.plugshare.com/?latitude=${stop.station.lat.toFixed(5)}&longitude=${stop.station.lng.toFixed(5)}&spanLat=0.02&spanLng=0.02`}
@@ -287,13 +291,14 @@ export function ChargingStopCard({
 
         <details>
           <summary className="cursor-pointer py-2 text-sm text-slate-200">
-            {t('Tarife, Status & Alternativen', 'Tariffs, health & backups')} (
-            {stop.alternatives.length})
+            {stop.alternatives.length > 0
+              ? `${t('Tarife, Status & Alternativen', 'Tariffs, health & backups')} (${stop.alternatives.length})`
+              : t('Tarife & Stationsstatus', 'Tariffs & station health')}
           </summary>
 
           {/* All-Card Tariff Comparison Table */}
           {stop.allQuotes && stop.allQuotes.length > 1 && (
-            <div className="mb-2 space-y-1 rounded-xl bg-slate-950/75 p-2.5 text-[11px] num">
+            <div className="mb-2 space-y-1 rounded-xl bg-card p-2.5 text-[11px] num">
               <div className="font-semibold text-slate-300">
                 {t('Ladekarten-Vergleich an diesem Stopp', 'Card tariff comparison here')}
               </div>
@@ -356,7 +361,7 @@ export function ChargingStopCard({
               </div>
 
               {stNote?.note && !isEditingNote && (
-                <div className="rounded-lg bg-slate-950/70 px-2.5 py-1.5 text-[11px] text-slate-300">
+                <div className="rounded-lg bg-card px-2.5 py-1.5 text-[11px] text-slate-300">
                   📝 {stNote.note}
                 </div>
               )}

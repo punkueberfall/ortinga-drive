@@ -1,6 +1,6 @@
 import { BatteryCharging, CloudRain, CloudSun, Thermometer, Wind } from 'lucide-react';
 import type { RoutePlanResponse } from '../../../shared/types';
-import { useI18n } from '../../lib/i18n';
+import { formatDecimal, useI18n } from '../../lib/i18n';
 import { ElevationSocChart } from '../ElevationSocChart';
 
 interface PhysicsWeatherTabProps {
@@ -41,7 +41,7 @@ export function PhysicsWeatherTab({ plan, minChargerSoc }: PhysicsWeatherTabProp
         </div>
 
         <div className="grid grid-cols-3 gap-2 text-xs num">
-          <div className="rounded-xl bg-slate-950/80 p-2.5">
+          <div className="rounded-xl bg-card p-2.5">
             <div className="flex items-center gap-1 text-[11px] text-slate-400">
               <Thermometer className="h-3 w-3 text-rose-400" /> {t('Temperatur', 'Temperature')}
             </div>
@@ -51,7 +51,7 @@ export function PhysicsWeatherTab({ plan, minChargerSoc }: PhysicsWeatherTabProp
             </div>
           </div>
 
-          <div className="rounded-xl bg-slate-950/80 p-2.5">
+          <div className="rounded-xl bg-card p-2.5">
             <div className="flex items-center gap-1 text-[11px] text-slate-400">
               <Wind className="h-3 w-3 text-sky-400" /> {t('Windvektor', 'Wind vector')}
             </div>
@@ -79,7 +79,7 @@ export function PhysicsWeatherTab({ plan, minChargerSoc }: PhysicsWeatherTabProp
             </div>
           </div>
 
-          <div className="rounded-xl bg-slate-950/80 p-2.5">
+          <div className="rounded-xl bg-card p-2.5">
             <div className="flex items-center gap-1 text-[11px] text-slate-400">
               <CloudRain className="h-3 w-3 text-indigo-400" /> {t('Fahrbahn', 'Road')}
             </div>
@@ -87,7 +87,7 @@ export function PhysicsWeatherTab({ plan, minChargerSoc }: PhysicsWeatherTabProp
               {weather.precipitationMm > 0.2 ? t('Nass', 'Wet') : t('Trocken', 'Dry')}
             </div>
             <div className="text-[10px] text-slate-400">
-              {weather.precipitationMm.toFixed(1)} mm/h
+              {formatDecimal(weather.precipitationMm, 1)} mm/h
             </div>
           </div>
         </div>
@@ -110,39 +110,45 @@ export function PhysicsWeatherTab({ plan, minChargerSoc }: PhysicsWeatherTabProp
           <div
             style={{ width: `${pct(energyBreakdown.aerodynamicKwh)}%` }}
             className="bg-sky-500"
-            title={`Luftwiderstand inkl. Wind: ${energyBreakdown.aerodynamicKwh.toFixed(1)} kWh`}
+            title={t(
+              `Luftwiderstand inkl. Wind: ${formatDecimal(energyBreakdown.aerodynamicKwh, 1)} kWh`,
+              `Aerodynamic drag incl. wind: ${formatDecimal(energyBreakdown.aerodynamicKwh, 1)} kWh`,
+            )}
           />
           <div
             style={{ width: `${pct(energyBreakdown.rollingKwh)}%` }}
             className="bg-indigo-400"
-            title={`Rollwiderstand: ${energyBreakdown.rollingKwh.toFixed(1)} kWh`}
+            title={t(
+              `Rollwiderstand: ${formatDecimal(energyBreakdown.rollingKwh, 1)} kWh`,
+              `Rolling resistance: ${formatDecimal(energyBreakdown.rollingKwh, 1)} kWh`,
+            )}
           />
           <div
             style={{ width: `${pct(Math.max(0, energyBreakdown.elevationNetKwh))}%` }}
             className="bg-amber-400"
             title={t(
-              `Höhenprofil (netto): ${energyBreakdown.elevationNetKwh.toFixed(1)} kWh`,
-              `Elevation profile (net): ${energyBreakdown.elevationNetKwh.toFixed(1)} kWh`,
+              `Höhenprofil (netto): ${formatDecimal(energyBreakdown.elevationNetKwh, 1)} kWh`,
+              `Elevation profile (net): ${formatDecimal(energyBreakdown.elevationNetKwh, 1)} kWh`,
             )}
           />
           <div
             style={{ width: `${pct(energyBreakdown.hvacAndAuxKwh)}%` }}
             className="bg-rose-400"
             title={t(
-              `Wärmepumpe / Klima / Bordelektronik: ${energyBreakdown.hvacAndAuxKwh.toFixed(1)} kWh`,
-              `Heat pump / HVAC / auxiliaries: ${energyBreakdown.hvacAndAuxKwh.toFixed(1)} kWh`,
+              `Wärmepumpe / Klima / Bordelektronik: ${formatDecimal(energyBreakdown.hvacAndAuxKwh, 1)} kWh`,
+              `Heat pump / HVAC / auxiliaries: ${formatDecimal(energyBreakdown.hvacAndAuxKwh, 1)} kWh`,
             )}
           />
         </div>
 
         <div className="grid grid-cols-2 gap-2 text-xs text-slate-300 num">
-          <div className="flex items-center justify-between rounded-xl bg-slate-950/75 px-2.5 py-1.5">
+          <div className="flex items-center justify-between rounded-xl bg-card px-2.5 py-1.5">
             <span className="flex items-center gap-1.5 text-slate-400">
               <span className="h-2.5 w-2.5 rounded-full bg-sky-500" />{' '}
               {t('Luft & Wind', 'Aero & Wind')}
             </span>
             <span className="font-bold">
-              {energyBreakdown.aerodynamicKwh.toFixed(1)} kWh
+              {formatDecimal(energyBreakdown.aerodynamicKwh, 1)} kWh
               {Math.abs(energyBreakdown.windImpactKwh) >= 0.4 && (
                 <span
                   className={`ml-1 text-[10px] ${
@@ -150,34 +156,34 @@ export function PhysicsWeatherTab({ plan, minChargerSoc }: PhysicsWeatherTabProp
                   }`}
                 >
                   ({energyBreakdown.windImpactKwh > 0 ? '+' : ''}
-                  {energyBreakdown.windImpactKwh.toFixed(1)})
+                  {formatDecimal(energyBreakdown.windImpactKwh, 1)})
                 </span>
               )}
             </span>
           </div>
-          <div className="flex items-center justify-between rounded-xl bg-slate-950/75 px-2.5 py-1.5">
+          <div className="flex items-center justify-between rounded-xl bg-card px-2.5 py-1.5">
             <span className="flex items-center gap-1.5 text-slate-400">
               <span className="h-2.5 w-2.5 rounded-full bg-indigo-400" />{' '}
               {t('Rollwiderstand', 'Rolling')}
             </span>
-            <span className="font-bold">{energyBreakdown.rollingKwh.toFixed(1)} kWh</span>
+            <span className="font-bold">{formatDecimal(energyBreakdown.rollingKwh, 1)} kWh</span>
           </div>
-          <div className="flex items-center justify-between rounded-xl bg-slate-950/75 px-2.5 py-1.5">
+          <div className="flex items-center justify-between rounded-xl bg-card px-2.5 py-1.5">
             <span className="flex items-center gap-1.5 text-slate-400">
               <span className="h-2.5 w-2.5 rounded-full bg-amber-400" />{' '}
               {t('Höhe (netto)', 'Elevation (net)')}
             </span>
             <span className="font-bold">
               {energyBreakdown.elevationNetKwh >= 0 ? '+' : ''}
-              {energyBreakdown.elevationNetKwh.toFixed(1)} kWh
+              {formatDecimal(energyBreakdown.elevationNetKwh, 1)} kWh
             </span>
           </div>
-          <div className="flex items-center justify-between rounded-xl bg-slate-950/75 px-2.5 py-1.5">
+          <div className="flex items-center justify-between rounded-xl bg-card px-2.5 py-1.5">
             <span className="flex items-center gap-1.5 text-slate-400">
               <span className="h-2.5 w-2.5 rounded-full bg-rose-400" />{' '}
               {t('Wärmepumpe/Aux', 'HVAC / Aux')}
             </span>
-            <span className="font-bold">{energyBreakdown.hvacAndAuxKwh.toFixed(1)} kWh</span>
+            <span className="font-bold">{formatDecimal(energyBreakdown.hvacAndAuxKwh, 1)} kWh</span>
           </div>
         </div>
       </div>

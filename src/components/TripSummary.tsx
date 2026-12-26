@@ -120,6 +120,7 @@ export function TripSummary({
   const [carHandoff, setCarHandoff] = useState<CarHandoffResult | null>(null);
   const [editingNoteStationId, setEditingNoteStationId] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
+  const [expandedTollId, setExpandedTollId] = useState<string | null>(null);
   const [destChargers, setDestChargers] = useState<ChargerStation[] | null>(null);
   const [loadingDestChargers, setLoadingDestChargers] = useState(false);
   const [destChargersError, setDestChargersError] = useState<string | null>(null);
@@ -579,13 +580,17 @@ export function TripSummary({
               {t('Zeit · Stopps · Kosten', 'Time · Stops · Cost')}
             </span>
           </div>
-          <div className="grid grid-cols-3 gap-1.5">
+          <div
+            className={`grid gap-1.5 ${
+              plan.speedOptions.length >= 4 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'
+            }`}
+          >
             {(() => {
               const reachableOpts = plan.speedOptions.filter((o) => o.reachable);
               const bestTime = reachableOpts.length
                 ? Math.min(...reachableOpts.map((o) => o.totalTripTimeMin))
                 : Infinity;
-              return plan.speedOptions.slice(0, 3).map((opt) => {
+              return plan.speedOptions.map((opt) => {
                 const isCurrent =
                   maxHighwaySpeedKmh !== undefined &&
                   Math.abs(opt.maxHighwaySpeedKmh - maxHighwaySpeedKmh) <= 2;
@@ -599,7 +604,7 @@ export function TripSummary({
                     className={`rounded-xl border p-2 text-left transition num ${
                       isCurrent
                         ? 'border-brand/60 bg-brand-fill/15 text-white'
-                        : 'border-slate-700/80 bg-slate-950/70 text-slate-200 hover:border-sky-400/60 cursor-pointer'
+                        : 'border-white/10 bg-card text-slate-200 hover:border-sky-400/60 cursor-pointer'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-1">
@@ -624,26 +629,47 @@ export function TripSummary({
         </section>
       )}
 
-      {/* AT/EU Toll, Section Toll & IG-L Advisories */}
+      {/* AT/EU Toll, Section Toll & IG-L Advisories (tap-expandable for mobile touch) */}
       {plan.tollAdvisories && plan.tollAdvisories.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          {plan.tollAdvisories.map((toll) => (
-            <span
-              key={toll.id}
-              title={serverText(toll.detail)}
-              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${
-                toll.kind === 'igl'
-                  ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
-                  : toll.kind === 'section-toll'
-                    ? 'border-amber-500/35 bg-amber-500/10 text-amber-200'
-                    : 'border-slate-700 bg-slate-900/90 text-slate-300'
-              }`}
-            >
-              <span>{toll.country}</span>
-              <span>•</span>
-              <span>{serverText(toll.label)}</span>
-            </span>
-          ))}
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {plan.tollAdvisories.map((toll) => {
+              const expanded = expandedTollId === toll.id;
+              return (
+                <button
+                  key={toll.id}
+                  type="button"
+                  aria-expanded={expanded}
+                  onClick={() => setExpandedTollId(expanded ? null : toll.id)}
+                  title={serverText(toll.detail)}
+                  className={`inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                    toll.kind === 'igl'
+                      ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
+                      : toll.kind === 'section-toll'
+                        ? 'border-amber-500/35 bg-amber-500/10 text-amber-200'
+                        : 'border-slate-700 bg-card text-slate-300'
+                  } ${expanded ? 'ring-2 ring-brand/50' : ''}`}
+                >
+                  <span>{toll.country}</span>
+                  <span>•</span>
+                  <span>{serverText(toll.label)}</span>
+                </button>
+              );
+            })}
+          </div>
+          {expandedTollId &&
+            (() => {
+              const activeToll = plan.tollAdvisories.find((x) => x.id === expandedTollId);
+              if (!activeToll) return null;
+              return (
+                <div className="rounded-xl border border-white/10 bg-card px-3 py-2 text-xs text-slate-200">
+                  <span className="font-bold text-white">
+                    {activeToll.country} · {serverText(activeToll.label)}:
+                  </span>{' '}
+                  {serverText(activeToll.detail)}
+                </div>
+              );
+            })()}
         </div>
       )}
 
@@ -662,8 +688,9 @@ export function TripSummary({
         </div>
       )}
 
-      {canStart && onApplyCalibration && (
-        <details open={reviewTrip || undefined} className="rounded-xl border border-slate-700">
+      {/* Post-trip calibration sits above the timeline ONLY right after finishing a drive */}
+      {canStart && onApplyCalibration && reviewTrip && (
+        <details open className="rounded-xl border border-slate-700">
           <summary className="cursor-pointer p-3 text-sm font-bold text-slate-200">
             {t('Verbrauch nach der Fahrt auswerten', 'Calibrate consumption after drive')}
           </summary>
@@ -825,6 +852,25 @@ export function TripSummary({
 
       {/* TAB 2: Full Physics, Elevation, Weather & Energy Breakdown */}
       {activeTab === 'physics' && <PhysicsWeatherTab plan={plan} minChargerSoc={minChargerSoc} />}
+
+      {/* Pre-drive calibration sits neatly below the timeline so Charging Stop #1 stays above the fold */}
+      {canStart && onApplyCalibration && !reviewTrip && (
+        <details className="rounded-xl border border-slate-700">
+          <summary className="cursor-pointer p-3 text-sm font-bold text-slate-200">
+            {t('Verbrauch nach der Fahrt auswerten', 'Calibrate consumption after drive')}
+          </summary>
+          <TripReview
+            plan={plan}
+            history={calibrationHistory}
+            capacity={capacity}
+            rack={!!bikeRackMounted}
+            adjustment={calibration?.adjustment ?? currentCalibrationPct}
+            calibration={calibration}
+            reading={reading}
+            save={onApplyCalibration}
+          />
+        </details>
+      )}
     </div>
   );
 }

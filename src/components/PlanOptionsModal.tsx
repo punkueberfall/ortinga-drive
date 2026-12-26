@@ -203,7 +203,7 @@ export function PlanOptionsModal({
                 {[
                   { label: t('Alltag', 'Daily'), speed: 130, rack: false, reserve: 15 },
                   { label: 'Eco', speed: 110, rack: false, reserve: 15 },
-                  { label: t('Gravelbike', 'Bike rack'), speed: 120, rack: true, reserve: 20 },
+                  { label: t('Fahrradträger', 'Bike rack'), speed: 120, rack: true, reserve: 20 },
                   { label: 'Winter', speed: 115, rack: false, reserve: 20 },
                 ].map(({ label, speed, rack, reserve }) => (
                   <button
@@ -404,38 +404,6 @@ export function PlanOptionsModal({
                   />
                 </div>
 
-                <div className="flex min-h-[60px] items-center justify-between gap-3 py-2.5">
-                  <div className="flex items-start gap-3">
-                    <Bike className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" />
-                    <div>
-                      <div className="text-sm font-medium text-slate-100">
-                        {t('Fahrradträger montiert', 'Bike rack mounted')}
-                      </div>
-                      <div className="text-xs text-slate-400">
-                        {t(
-                          '+18 % Luftwiderstand & +42 kg Heckträger-Gewicht',
-                          '+18% aero drag & +42 kg rear rack weight',
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                  <Switch
-                    checked={resolveCargoMode(draft) === 'bike_rack'}
-                    ariaLabel={t('Fahrradträger montiert', 'Bike rack mounted')}
-                    onChange={(checked) =>
-                      setDraft({
-                        ...draft,
-                        bikeRackMounted: checked,
-                        cargoMode: checked
-                          ? 'bike_rack'
-                          : resolveCargoMode(draft) === 'bike_rack'
-                            ? 'none'
-                            : draft.cargoMode,
-                      })
-                    }
-                  />
-                </div>
-
                 {/* Meal / Coffee Break Stop Planner */}
                 <div className="py-3 space-y-2.5">
                   <div className="flex items-center justify-between gap-3">
@@ -530,7 +498,8 @@ export function PlanOptionsModal({
             <div className="rounded-2xl bg-card p-4 space-y-4">
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-sm">
-                  <span className="font-semibold text-white">
+                  <span className="flex items-center gap-1.5 font-semibold text-white">
+                    <Bike className="h-4 w-4 text-amber-300" />
                     {t('Beladung & Anhänger', 'Cargo & towing')}
                   </span>
                   <span className="text-[11px] text-slate-400">
@@ -549,7 +518,7 @@ export function PlanOptionsModal({
                           '+85% drag · +1200 kg · max 90 km/h',
                         );
                       if (cm === 'bike_rack')
-                        return t('Heckträger-Luftwiderstand aktiv', 'Bike rack drag active');
+                        return t('+18 % Luftwiderstand · +42 kg', '+18% drag · +42 kg');
                       return t('Standard-Aerodynamik', 'Standard aerodynamics');
                     })()}
                   </span>
@@ -558,7 +527,7 @@ export function PlanOptionsModal({
                   {(
                     [
                       { id: 'none', label: t('Keine', 'None') },
-                      { id: 'bike_rack', label: t('Rad', 'Bike') },
+                      { id: 'bike_rack', label: t('Fahrrad', 'Bike rack') },
                       { id: 'roof_box', label: t('Dachbox', 'Roof box') },
                       { id: 'trailer_small', label: t('Anhänger', 'Trailer') },
                       { id: 'caravan', label: t('Wohnw.', 'Caravan') },
@@ -743,15 +712,13 @@ export function PlanOptionsModal({
               <div className="divide-y divide-white/8 rounded-2xl bg-card px-4">
                 <button
                   type="button"
-                  onClick={() => {
-                    handleSave();
-                    onEditNetworks();
-                  }}
-                  className="flex min-h-[54px] w-full items-center justify-between text-sm text-slate-100 hover:text-emerald-300 transition cursor-pointer"
+                  onClick={() => onEditNetworks()}
+                  className="flex min-h-[54px] w-full items-center justify-between gap-2 text-sm text-slate-100 hover:text-emerald-300 transition cursor-pointer"
                 >
-                  <span>{t('Ladekarten-Wallet', 'Charging cards')}</span>
-                  <span className="flex items-center gap-1.5 text-slate-400 num">
-                    {activeCardsCount} {t('aktiv', 'active')} <ChevronRight className="h-4 w-4" />
+                  <span>{t('Ladekarten & Ladenetzwerke', 'Charging cards & networks')}</span>
+                  <span className="flex items-center gap-1.5 text-xs text-slate-400 num">
+                    {activeCardsCount} {t('Karten', 'cards')} · {preferredCount}{' '}
+                    {t('Netze', 'networks')} <ChevronRight className="h-4 w-4" />
                   </span>
                 </button>
 
@@ -775,20 +742,6 @@ export function PlanOptionsModal({
                     }
                   />
                 </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleSave();
-                    onEditNetworks();
-                  }}
-                  className="flex min-h-[54px] w-full items-center justify-between text-sm text-slate-100 hover:text-emerald-300 transition cursor-pointer"
-                >
-                  <span>{t('Bevorzugte Ladenetzwerke', 'Preferred charging networks')}</span>
-                  <span className="flex items-center gap-1.5 text-slate-400 num">
-                    {preferredCount} <ChevronRight className="h-4 w-4" />
-                  </span>
-                </button>
 
                 <div className="flex min-h-[54px] items-center justify-between text-sm text-slate-100">
                   <span>{t('Ausgeschlossene Lader', 'Excluded chargers')}</span>
@@ -923,6 +876,14 @@ export function PlanOptionsModal({
                   }
                 />
                 <div className="py-3.5 space-y-2.5">
+                  {chargeAtDestination && (
+                    <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-[11px] font-medium text-amber-200">
+                      {t(
+                        `Aktiv für dieses Ziel: plant mit ${CHARGE_AT_DESTINATION_SOC_PCT} % Ankunft (Regler unten schaltet die Option automatisch aus).`,
+                        `Active for this destination: plans for ${CHARGE_AT_DESTINATION_SOC_PCT}% arrival (adjusting below turns this off automatically).`,
+                      )}
+                    </div>
+                  )}
                   <PillSlider
                     label={t('Am Ziel', 'At destination')}
                     value={draft.minDestinationSocPct}
@@ -931,7 +892,13 @@ export function PlanOptionsModal({
                     step={5}
                     unit="%"
                     compact
-                    onChange={(val) => setDraft({ ...draft, minDestinationSocPct: val })}
+                    onChange={(val) =>
+                      setDraft({
+                        ...draft,
+                        minDestinationSocPct: val,
+                        chargeAtDestination: undefined,
+                      })
+                    }
                   />
                   <div className="flex flex-wrap gap-1.5 text-[11px]">
                     {[
@@ -945,9 +912,15 @@ export function PlanOptionsModal({
                       <button
                         key={preset.val}
                         type="button"
-                        onClick={() => setDraft({ ...draft, minDestinationSocPct: preset.val })}
+                        onClick={() =>
+                          setDraft({
+                            ...draft,
+                            minDestinationSocPct: preset.val,
+                            chargeAtDestination: undefined,
+                          })
+                        }
                         className={`rounded-full px-2.5 py-1 font-semibold transition cursor-pointer ${
-                          draft.minDestinationSocPct === preset.val
+                          !chargeAtDestination && draft.minDestinationSocPct === preset.val
                             ? 'bg-brand-fill text-on-brand-fill'
                             : 'bg-card-hover text-slate-300 hover:text-white'
                         }`}
@@ -961,6 +934,18 @@ export function PlanOptionsModal({
             </div>
           </div>
         )}
+
+        {/* Sticky Bottom Apply Bar for thumb-friendly mobile reach */}
+        <div className="sticky bottom-0 z-10 border-t border-white/10 bg-surface/95 px-5 py-3 backdrop-blur-md">
+          <button
+            type="button"
+            onClick={handleSave}
+            className="flex h-11 w-full items-center justify-center gap-2 rounded-2xl bg-brand-fill text-sm font-bold text-on-brand-fill hover:bg-brand-fill-hover transition cursor-pointer shadow-lg"
+          >
+            <Check className="h-4 w-4 stroke-[2.5]" />
+            {t('Einstellungen übernehmen', 'Apply settings')}
+          </button>
+        </div>
       </div>
     </div>
   );

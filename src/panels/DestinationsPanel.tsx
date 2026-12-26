@@ -243,7 +243,7 @@ export function DestinationsPanel({
                   next[idx] = { ...wp, departureSocPct: nextSoc };
                   setWaypoints(next);
                 }}
-                className={`flex h-9 shrink-0 items-center gap-1 rounded-xl px-2 text-[11px] font-bold transition cursor-pointer num ${
+                className={`flex h-11 shrink-0 items-center gap-1 rounded-xl px-2.5 text-xs font-bold transition cursor-pointer num ${
                   wp.departureSocPct
                     ? 'bg-violet-500/20 text-violet-200 border border-violet-400/40'
                     : 'bg-field text-slate-400 hover:text-violet-200'
@@ -510,7 +510,7 @@ export function DestinationsPanel({
                 : 'text-slate-300 hover:text-white'
             }`}
           >
-            {t('Scenic', 'Scenic')}
+            {t('Panorama', 'Scenic')}
           </button>
         </div>
 
