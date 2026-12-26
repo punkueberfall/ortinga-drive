@@ -1,29 +1,40 @@
 import { findCorridorChargers } from '../services/chargers.js';
 import { buildCorridorCacheKey } from '../services/kvCache.js';
 import { type RawRoutePoint } from '../services/routing.js';
-import { enrichRouteWithElevationAndWeather } from '../services/weatherElevation.js';
+import {
+  enrichRouteWithElevationAndWeather,
+  type TripPause,
+} from '../services/weatherElevation.js';
 import type { PlanningContext } from './providers.js';
 import type { RawRouteResult } from '../services/routing.js';
-export async function loadCorridor(rawRoute: RawRouteResult, context: PlanningContext) {
+export async function loadCorridor(
+  rawRoute: RawRouteResult,
+  context: PlanningContext,
+  basePauses: TripPause[],
+) {
   const { req, providers, tomtomApiKey, ocmApiKey, econtrolApiKey, econtrolReferer } = context;
   const weatherKeyExtra = `${req.options.weatherMode}:${req.options.departureTimeIso?.slice(0, 16) ?? 'now'}:${req.options.manualTempC}:${req.options.manualHeadwindMode}:${req.options.manualWindKmh}`;
-  const weatherCacheKey = buildCorridorCacheKey('wx', rawRoute.sampledPoints, weatherKeyExtra);
   const chargerCacheKey = buildCorridorCacheKey(
     'chg',
     rawRoute.sampledPoints,
     `${req.options.minChargerPowerKw}:${tomtomApiKey ? 'tt' : 'osm'}:${ocmApiKey ? 'ocm' : 'no'}:${econtrolApiKey ? 'ec' : 'no'}`,
   );
 
-  const loadWeather = async (
-    points: RawRoutePoint[] = rawRoute.sampledPoints,
-    cacheKey: string = weatherCacheKey,
-  ) => {
+  const loadWeather = async (points: RawRoutePoint[], pauses: TripPause[], keyExtra = '') => {
+    const pauseKey = pauses
+      .map((p) => `${Math.round(p.km)}=${p.minutes === 'overnight' ? 'n' : Math.round(p.minutes)}`)
+      .join(',');
+    const cacheKey = buildCorridorCacheKey(
+      'wx',
+      points,
+      `${weatherKeyExtra}${keyExtra}:${pauseKey}`,
+    );
     const cached =
       await providers.cache?.get<Awaited<ReturnType<typeof enrichRouteWithElevationAndWeather>>>(
         cacheKey,
       );
     if (cached) return cached;
-    const fresh = await providers.enrichRouteWithElevationAndWeather(points, req.options);
+    const fresh = await providers.enrichRouteWithElevationAndWeather(points, req.options, pauses);
     // Degraded results (interpolated elevation, manual weather fallback) would otherwise
     // pin the fallback for 15 minutes even after the provider recovered.
     // Route caches live for minutes and stay in memory: KV writes are too scarce for them.
@@ -67,9 +78,12 @@ export async function loadCorridor(rawRoute: RawRouteResult, context: PlanningCo
     return bundled;
   };
 
-  const [baseEnriched, chargerBundle] = await Promise.all([loadWeather(), loadChargers()]);
+  const [baseEnriched, chargerBundle] = await Promise.all([
+    loadWeather(rawRoute.sampledPoints, basePauses),
+    loadChargers(),
+  ]);
   const chargerRes = chargerBundle;
   const econtrolWarnings = chargerBundle.econtrolWarnings;
 
-  return { baseEnriched, chargerRes, econtrolWarnings, loadWeather, weatherKeyExtra };
+  return { baseEnriched, chargerRes, econtrolWarnings, loadWeather };
 }

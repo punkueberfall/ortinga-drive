@@ -119,3 +119,36 @@ describe('OSRM server without exclude support', () => {
     expect(body.warnings.join()).not.toContain('OSRM');
   });
 });
+
+describe('weather along a trip with stops', () => {
+  it('asks for the forecast after charging and overnight stops', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => osrmResponse(String(url))),
+    );
+    const providers = offlineProviders([charger]);
+    const weather = vi.fn(providers.enrichRouteWithElevationAndWeather!);
+    const app = createApiApp(() => ({}), {
+      ...providers,
+      enrichRouteWithElevationAndWeather: weather,
+    });
+    const res = await app.request('/api/route/plan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        origin: { lat: 47, lng: 15 },
+        waypoints: [{ lat: 47, lng: 16, label: 'Hotel', departureSocPct: 80 }],
+        destination: { lat: 47, lng: 20 },
+        vehicle: DEFAULT_VEHICLES[0],
+        options: DEFAULT_TRIP_OPTIONS,
+      }),
+    });
+    const plan = (await res.json()) as RoutePlanResponse;
+    expect(plan.chargingStops).toHaveLength(1);
+    expect(weather.mock.calls[0][2]).toEqual([{ km: expect.any(Number), minutes: 'overnight' }]);
+    const [overnight, charging] = weather.mock.calls.at(-1)![2]!;
+    expect(overnight.minutes).toBe('overnight');
+    expect(charging.minutes).toBeGreaterThan(5);
+    expect(charging.km).toBeGreaterThan(overnight.km);
+  });
+});

@@ -122,24 +122,58 @@ function findClosestHourIndex(times: string[], targetEpochMs: number): number {
   return bestIdx;
 }
 
+/** Time spent standing at a route km: minutes, or until the next morning. */
+export interface TripPause {
+  km: number;
+  minutes: number | 'overnight';
+}
+
+/**
+ * Arrival time (epoch ms) at every point, including the pauses before it.
+ * shortcut: after an overnight stop the trip goes on at 08:00 local solar time and after at least
+ * 6 h, use a planned departure per day once the app asks for one.
+ */
+export function arrivalTimesMs(
+  points: Array<Pick<RawRoutePoint, 'distanceKm' | 'speedKmh' | 'lng'>>,
+  departureTimeMs: number,
+  pauses: TripPause[] = [],
+): number[] {
+  const HOUR = 3_600_000;
+  const DAY = 24 * HOUR;
+  const pending = [...pauses].sort((a, b) => a.km - b.km);
+  let now = departureTimeMs;
+  return points.map((point, i) => {
+    if (i > 0) {
+      const dKm = Math.max(0, point.distanceKm - points[i - 1].distanceKm);
+      now += (dKm / Math.max(30, point.speedKmh)) * HOUR;
+    }
+    const arrival = now;
+    while (pending.length && pending[0].km <= point.distanceKm) {
+      const { minutes } = pending.shift()!;
+      if (minutes === 'overnight') {
+        const morningUtc = (8 - point.lng / 15) * HOUR;
+        now = Math.ceil((now + 6 * HOUR - morningUtc) / DAY) * DAY + morningUtc;
+      } else {
+        now += minutes * 60_000;
+      }
+    }
+    return arrival;
+  });
+}
+
 /**
  * Fetches hourly weather (temp, wind speed, wind direction, precipitation) along 2..7 anchors
  * on the route via Open-Meteo Forecast API (100% free, no key) and picks the exact forecast hour
- * corresponding to `departureTime + estimated drive time` at each anchor!
+ * corresponding to the estimated arrival time (driving, charging and overnight stops) there.
  */
 async function fetchWeatherAnchors(
   points: RawRoutePoint[],
   departureTimeMs: number,
+  pauses: TripPause[],
 ): Promise<WeatherAnchor[] | null> {
   if (points.length === 0) return null;
 
-  // Estimate cumulative drive time (ms) at each point so anchor forecasts match real arrival hour
-  const cumMs: number[] = [0];
-  for (let i = 1; i < points.length; i++) {
-    const dKm = Math.max(0, points[i].distanceKm - points[i - 1].distanceKm);
-    const spd = Math.max(30, points[i].speedKmh);
-    cumMs.push(cumMs[i - 1] + (dKm / spd) * 3_600_000);
-  }
+  const arrivals = arrivalTimesMs(points, departureTimeMs, pauses);
 
   const anchorCount = Math.min(7, Math.max(2, Math.ceil(points.length / 14)));
   const anchorMeta: Array<{ pt: RawRoutePoint; arrivalMs: number }> = [];
@@ -150,7 +184,7 @@ async function fetchWeatherAnchors(
     );
     anchorMeta.push({
       pt: points[idx],
-      arrivalMs: departureTimeMs + (cumMs[idx] ?? 0),
+      arrivalMs: arrivals[idx],
     });
   }
 
@@ -219,6 +253,7 @@ function interpolateAnchor(anchors: WeatherAnchor[], distanceKm: number): Weathe
 export async function enrichRouteWithElevationAndWeather(
   points: RawRoutePoint[],
   options: TripOptions,
+  pauses: TripPause[] = [],
 ): Promise<{
   samples: RouteSample[];
   weather: WeatherSummary;
@@ -247,7 +282,9 @@ export async function enrichRouteWithElevationAndWeather(
 
   const [rawElevations, weatherAnchors] = await Promise.all([
     fetchElevations(points),
-    weatherMode === 'realtime' ? fetchWeatherAnchors(points, departureMs) : Promise.resolve(null),
+    weatherMode === 'realtime'
+      ? fetchWeatherAnchors(points, departureMs, pauses)
+      : Promise.resolve(null),
   ]);
 
   const { elevations, missing: missingElevations } = fillElevationGaps(points, rawElevations);

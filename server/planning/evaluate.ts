@@ -4,12 +4,12 @@ import { visitDistances, roundTripCandidates } from '../../shared/journey.js';
 import { evaluateSubscriptionSavings } from '../../shared/pricing.js';
 import { detectTollAdvisories } from '../../shared/tolls.js';
 import type { LatLng, RoutePlanResponse, WaypointChargeReset } from '../../shared/types.js';
-import { buildCorridorCacheKey } from '../services/kvCache.js';
 import { recordAndEnrichStationHealth } from '../services/stationHealth.js';
 import { type RawRoutePoint } from '../services/routing.js';
 import type { PlanningContext } from './providers.js';
 import type { RawRouteResult } from '../services/routing.js';
 import { loadCorridor } from './corridor.js';
+import type { TripPause } from '../services/weatherElevation.js';
 import { errorName, logEvent } from '../lib/log.js';
 /**
  * Merges user waypoints and chosen charging stops in true driving order along the base route.
@@ -32,6 +32,9 @@ function buildOrderedReroutePoints(
   return { points: [start, ...combined.map((c) => c.pt), end], combined };
 }
 
+const overnightPauses = (resets: WaypointChargeReset[]): TripPause[] =>
+  resets.map((r) => ({ km: r.km, minutes: 'overnight' }));
+
 const MAX_CORRIDOR_CHARGERS = 80;
 
 export async function evaluateRoute(
@@ -48,8 +51,6 @@ export async function evaluateRoute(
     departureSocPct: w.departureSocPct,
   }));
 
-  const { baseEnriched, chargerRes, econtrolWarnings, loadWeather, weatherKeyExtra } =
-    await loadCorridor(rawRoute, context);
   const lockedTargets = req.lockedChargerTargets ?? {};
   const lockedIds = Array.from(
     new Set([...(req.lockedChargerIds ?? []), ...Object.keys(lockedTargets)]),
@@ -65,6 +66,12 @@ export async function evaluateRoute(
         : null,
     )
     .filter((r): r is WaypointChargeReset => r !== null);
+
+  const { baseEnriched, chargerRes, econtrolWarnings, loadWeather } = await loadCorridor(
+    rawRoute,
+    context,
+    overnightPauses(baseWaypointResets),
+  );
 
   const candidates = isRoundTrip
     ? roundTripCandidates(
@@ -172,12 +179,6 @@ export async function evaluateRoute(
         }
       }
 
-      // Re-evaluate the chosen stops on the real geometry (detours included), so arrival SoC
-      // at every charger reflects the actual road distance, elevation and weather.
-      const reroutedWeather = await loadWeather(
-        rerouted.sampledPoints,
-        buildCorridorCacheKey('wx', rerouted.sampledPoints, `${weatherKeyExtra}:via`),
-      );
       // Use the exact outbound waypoint distances already matched alongside destination & stops
       // (never re-run visitDistances(userWaypoints, ...) alone, which can snap onto the return leg!).
       const reroutedWaypointResets: WaypointChargeReset[] = userWaypoints
@@ -188,6 +189,20 @@ export async function evaluateRoute(
             : null;
         })
         .filter((r): r is WaypointChargeReset => r !== null);
+
+      // Re-evaluate the chosen stops on the real geometry (detours included), so arrival SoC
+      // at every charger reflects the actual road distance, elevation and weather.
+      const reroutedWeather = await loadWeather(
+        rerouted.sampledPoints,
+        [
+          ...overnightPauses(reroutedWaypointResets),
+          ...opt.chargingStops.map((stop, i) => ({
+            km: rerouted.stopKms[i],
+            minutes: stop.chargeTimeMin + stop.overheadTimeMin,
+          })),
+        ],
+        ':via',
+      );
 
       const replanned = replanStopsOnRoute(
         reroutedWeather.samples,

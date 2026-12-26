@@ -40,6 +40,42 @@ describe('#17: optimizer edge cases', () => {
     expect(result.chargingStops).toHaveLength(0);
   });
 
+  it('plans legs that need more than nine stops', () => {
+    const result = optimizeChargingStops(
+      syntheticSamples(2600),
+      syntheticChargers(2600),
+      vehicle,
+      options,
+    );
+    expect(result.chargingStops.length).toBeGreaterThan(9);
+    expect(result.warnings.join(' ')).not.toMatch(/keine/);
+    expect(result.arrivalSocPct).toBeGreaterThanOrEqual(options.minDestinationSocPct - 0.5);
+  });
+
+  it('never charges a full battery further on a descent', () => {
+    // 40 km down from 2000 m, then flat: what the descent adds above 100 % is lost.
+    const descent = (km: number) =>
+      syntheticSamples(km, { speedKmh: 60, tempC: 20 }).map((s) => ({
+        ...s,
+        elevationM: Math.max(300, 2000 - s.distanceKm * 42.5),
+      }));
+    const full = { ...options, startSocPct: 100, preheatedAtDeparture: false };
+    const result = optimizeChargingStops(descent(120), [], vehicle, full);
+    expect(Math.max(...result.profile.map((p) => p.socPct))).toBe(100);
+    const atBottom = result.profile.find((p) => p.distanceKm >= 40)!;
+    expect(atBottom.socPct).toBe(100);
+    // The flat part after it costs the same as on its own.
+    const flat = optimizeChargingStops(
+      descent(120)
+        .filter((s) => s.distanceKm >= 40)
+        .map((s) => ({ ...s, distanceKm: s.distanceKm - 40 })),
+      [],
+      vehicle,
+      full,
+    );
+    expect(result.arrivalSocPct).toBeCloseTo(flat.arrivalSocPct, 0);
+  });
+
   it('is deterministic for identical input', () => {
     const a = optimizeChargingStops(
       syntheticSamples(500),
