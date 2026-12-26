@@ -69,6 +69,29 @@ describe('#17: optimizer edge cases', () => {
     }
   });
 
+  it('finds cheap chargers for the cheapest goal among many powerful expensive ones', () => {
+    const expensive = syntheticChargers(600, 9, 350);
+    const cheap = syntheticChargers(600, 45, 150).map((c) => ({
+      ...c,
+      id: `cheap-${c.routeKm}`,
+      networkId: 'cheap',
+    }));
+    const goal = {
+      ...options,
+      routeOptimizationGoal: 'cheapest' as const,
+      chargingCards: [],
+      networkPricesEurPerKwh: { ionity: 0.79, cheap: 0.29 },
+    };
+    const few = optimizeChargingStops(syntheticSamples(600), cheap, vehicle, goal);
+    const many = optimizeChargingStops(
+      syntheticSamples(600),
+      [...expensive, ...cheap],
+      vehicle,
+      goal,
+    );
+    expect(many.estimatedChargingCostEur).toBeLessThanOrEqual(few.estimatedChargingCostEur * 1.05);
+  });
+
   it('respects a lower user charge target', () => {
     const result = optimizeChargingStops(
       syntheticSamples(600),

@@ -349,6 +349,38 @@ function computeStationPreferencePenaltyMin(
 }
 
 /**
+ * Rough cost of one typical 30 kWh stop, weighted like the 'cheapest' objective of the solver.
+ * Without the price, the preselection would drop cheap chargers before the solver sees them.
+ */
+function cheapestStopCost(
+  station: ChargerStation,
+  options: TripOptions,
+  lockedIds: Set<string>,
+  favoriteIds: Set<string>,
+): number {
+  const chargeTimeMin = (30 / Math.min(100, Math.max(1, station.maxPowerKw))) * 60;
+  const { bestQuote } = evaluateStopPricing({
+    networkId: station.networkId,
+    energyAddedKwh: 30,
+    chargeTimeMin,
+    adHocPrice: station.adHocPrice,
+    chargingCards: options.chargingCards,
+    networkPricesEurPerKwh: options.networkPricesEurPerKwh,
+    fallbackPriceEurPerKwh: options.defaultFallbackPriceEurPerKwh,
+  });
+  const detourMin = ((station.distanceFromRouteKm * 2) / DETOUR_AVG_SPEED_KMH) * 60;
+  return cheapestObjective(
+    bestQuote.estimatedCostEur,
+    chargeTimeMin + detourMin,
+    computeStationPreferencePenaltyMin(station, options, lockedIds, favoriteIds),
+  );
+}
+
+function cheapestObjective(costEur: number, timeMin: number, preferencePenaltyMin: number): number {
+  return costEur * 5.0 + timeMin * 0.22 + preferencePenaltyMin * 0.45;
+}
+
+/**
  * Downsamples dense corridor chargers within `[startKm, endKm]` to at most ~48 high-quality
  * candidates while always preserving locked & favorite chargers and evenly covering the leg.
  */
@@ -371,6 +403,12 @@ function selectDpCandidates(
   const sliceKm = spanKm / sliceCount;
   const kept = new Map<string, ChargerStation>();
   for (const c of pinned) kept.set(c.id + '@' + c.routeKm, c);
+  const score = (c: ChargerStation) =>
+    options.routeOptimizationGoal === 'cheapest'
+      ? -cheapestStopCost(c, options, lockedIds, favoriteIds)
+      : c.maxPowerKw * 0.4 -
+        c.distanceFromRouteKm * 18 -
+        computeStationPreferencePenaltyMin(c, options, lockedIds, favoriteIds) * 3;
 
   for (let s = 0; s < sliceCount; s++) {
     const lo = startKm + s * sliceKm;
@@ -378,19 +416,10 @@ function selectDpCandidates(
     const isLast = s === sliceCount - 1;
     const inSlice = others
       .filter((c) => c.routeKm >= lo && (isLast ? c.routeKm <= hi : c.routeKm < hi))
-      .sort((a, b) => {
-        const aScore =
-          a.maxPowerKw * 0.4 -
-          a.distanceFromRouteKm * 18 -
-          computeStationPreferencePenaltyMin(a, options, lockedIds, favoriteIds) * 3;
-        const bScore =
-          b.maxPowerKw * 0.4 -
-          b.distanceFromRouteKm * 18 -
-          computeStationPreferencePenaltyMin(b, options, lockedIds, favoriteIds) * 3;
-        return bScore - aScore;
-      })
+      .map((c) => ({ c, score: score(c) }))
+      .sort((a, b) => b.score - a.score)
       .slice(0, 2);
-    for (const c of inSlice) kept.set(c.id + '@' + c.routeKm, c);
+    for (const { c } of inSlice) kept.set(c.id + '@' + c.routeKm, c);
   }
 
   return Array.from(kept.values()).sort((a, b) => a.routeKm - b.routeKm);
@@ -707,7 +736,7 @@ function solveChargingStopsDp(params: {
           // Objective function: 'fastest' minimizes total trip time; 'cheapest' minimizes € cost!
           const edgeCost =
             goal === 'cheapest'
-              ? costEur * 5.0 + timeCostMin * 0.22 + prefPenaltyMin * 0.45
+              ? cheapestObjective(costEur, timeCostMin, prefPenaltyMin)
               : timeCostMin + prefPenaltyMin + costEur * 0.12;
 
           const nextCost = recU.cost + edgeCost;
