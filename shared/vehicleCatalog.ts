@@ -39,6 +39,7 @@ export const VEHICLE_CATALOG: CatalogVehicle[] = [
     year: '2024+',
     name: 'VW ID.4 Pro (77 kWh)',
     subtitle: '210 kW / 286 PS • NMC • APP550',
+    imageUrl: '/vehicles/vw-id4-pro.webp',
     colorHex: '#334155',
     colorName: 'Scale Silver',
     chemistry: 'NMC',
@@ -232,6 +233,7 @@ export const VEHICLE_CATALOG: CatalogVehicle[] = [
     segment: 'Limousine',
     year: '2024+',
     name: 'Tesla Model 3 RWD Highland (60 kWh)',
+    imageUrl: '/vehicles/tesla-model-3-rwd.webp',
     subtitle: '208 kW / 283 PS • LFP • Effizienz-Referenz',
     colorHex: '#e2e8f0',
     colorName: 'Pearl White',
@@ -1140,6 +1142,17 @@ const CATALOG_BIKE_IMAGE_BY_ID = new Map<string, string>(
   VEHICLE_CATALOG.filter((v) => v.bikeRackImageUrl).map((v) => [v.id, v.bikeRackImageUrl!]),
 );
 
+/** Bump whenever studio vehicle WebPs are re-processed so browsers bypass stale HTTP cache. */
+export const VEHICLE_IMAGE_ASSET_VERSION = '2';
+
+function withAssetVersion(url: string | undefined): string | undefined {
+  if (!url) return undefined;
+  if (url.startsWith('/vehicles/') && !url.includes('?')) {
+    return `${url}?v=${VEHICLE_IMAGE_ASSET_VERSION}`;
+  }
+  return url;
+}
+
 /**
  * Resolves the built-in studio image for a vehicle profile, falling back to a lookup by ID so
  * profiles saved before `imageUrl` was added automatically pick up newly added catalog renders.
@@ -1153,7 +1166,7 @@ export function resolveCatalogVehicleImage(
 ): string | undefined {
   if (bikeRackMounted) {
     const bikeImg = bikeRackImageUrl || CATALOG_BIKE_IMAGE_BY_ID.get(vehicleId);
-    if (bikeImg) return bikeImg;
+    if (bikeImg) return withAssetVersion(bikeImg);
   }
-  return imageUrl || CATALOG_IMAGE_BY_ID.get(vehicleId);
+  return withAssetVersion(imageUrl || CATALOG_IMAGE_BY_ID.get(vehicleId));
 }

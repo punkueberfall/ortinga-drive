@@ -8,6 +8,7 @@ import {
   toVehicleProfile,
   VEHICLE_CATALOG,
   VEHICLE_CATALOG_BRANDS,
+  VEHICLE_IMAGE_ASSET_VERSION,
 } from '../shared/vehicleCatalog.js';
 
 describe('Open-source EV vehicle catalog', () => {
@@ -68,22 +69,25 @@ describe('Open-source EV vehicle catalog', () => {
   });
 
   it('resolves studio vehicle images (including bike-rack variants & legacy profiles) and verifies asset files exist', () => {
+    const v = `?v=${VEHICLE_IMAGE_ASSET_VERSION}`;
     expect(resolveCatalogVehicleImage('vw-id3-neo-life-50-lfp')).toBe(
-      '/vehicles/vw-id3-neo-life.webp',
+      `/vehicles/vw-id3-neo-life.webp${v}`,
     );
     expect(resolveCatalogVehicleImage('vw-id3-neo-life-50-lfp', undefined, true)).toBe(
-      '/vehicles/vw-id3-neo-life-bike.webp',
+      `/vehicles/vw-id3-neo-life-bike.webp${v}`,
     );
-    expect(resolveCatalogVehicleImage('vw-id3-pro-59-nmc')).toBe('/vehicles/vw-id3-pro.webp');
+    expect(resolveCatalogVehicleImage('vw-id3-pro-59-nmc')).toBe(`/vehicles/vw-id3-pro.webp${v}`);
     expect(resolveCatalogVehicleImage('vw-id3-pro-59-nmc', undefined, true)).toBe(
-      '/vehicles/vw-id3-pro-bike.webp',
+      `/vehicles/vw-id3-pro-bike.webp${v}`,
     );
-    expect(resolveCatalogVehicleImage('vw-id3-pro-s-77-nmc')).toBe('/vehicles/vw-id3-pro-s.webp');
+    expect(resolveCatalogVehicleImage('vw-id3-pro-s-77-nmc')).toBe(
+      `/vehicles/vw-id3-pro-s.webp${v}`,
+    );
     expect(resolveCatalogVehicleImage('vw-id3-pro-s-77-nmc', undefined, true)).toBe(
-      '/vehicles/vw-id3-pro-s-bike.webp',
+      `/vehicles/vw-id3-pro-s-bike.webp${v}`,
     );
     expect(resolveCatalogVehicleImage('custom-ev', '/vehicles/custom.webp')).toBe(
-      '/vehicles/custom.webp',
+      `/vehicles/custom.webp${v}`,
     );
 
     const withImages = VEHICLE_CATALOG.filter((v) => v.imageUrl || v.bikeRackImageUrl);
