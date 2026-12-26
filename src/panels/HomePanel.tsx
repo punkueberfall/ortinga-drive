@@ -165,10 +165,10 @@ export function HomePanel({
                 e.stopPropagation();
                 setPlaceEditor({ mode: 'home', initialPlace: homePlace });
               }}
-              className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-white/5 text-slate-400 hover:bg-white/15 hover:text-white transition cursor-pointer"
+              className="absolute right-1 top-1 flex h-9 w-9 items-center justify-center rounded-full bg-white/5 text-slate-400 hover:bg-white/15 hover:text-white transition cursor-pointer"
               title={t('Heimatadresse ändern', 'Change home address')}
             >
-              <Pencil className="h-3 w-3" />
+              <Pencil className="h-3.5 w-3.5" />
             </button>
           )}
         </div>
@@ -211,10 +211,10 @@ export function HomePanel({
                 e.stopPropagation();
                 setPlaceEditor({ mode: 'work', initialPlace: workPlace });
               }}
-              className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-white/5 text-slate-400 hover:bg-white/15 hover:text-white transition cursor-pointer"
+              className="absolute right-1 top-1 flex h-9 w-9 items-center justify-center rounded-full bg-white/5 text-slate-400 hover:bg-white/15 hover:text-white transition cursor-pointer"
               title={t('Arbeitsadresse ändern', 'Change work address')}
             >
-              <Pencil className="h-3 w-3" />
+              <Pencil className="h-3.5 w-3.5" />
             </button>
           )}
         </div>

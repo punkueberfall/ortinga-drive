@@ -56,7 +56,7 @@ export function Toolbar({
                 ? t('Dunkel', 'Dark')
                 : t('Hell', 'Light'))
           }
-          className="pointer-events-auto flex h-10 items-center gap-2 rounded-full border border-white/10 bg-surface/95 px-3 text-xs shadow-lg"
+          className="pointer-events-auto flex h-11 min-w-11 items-center justify-center gap-2 rounded-full border border-white/10 bg-surface/92 px-3 text-xs font-semibold shadow-lg backdrop-blur-xl hover:bg-field transition cursor-pointer"
         >
           {mode === 'system' ? (
             <Monitor size={17} />
@@ -82,7 +82,7 @@ export function Toolbar({
               'Synchronisierung fehlgeschlagen, Details anzeigen',
               'Sync failed, show details',
             )}
-            className="pointer-events-auto flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-full border border-rose-500/45 bg-rose-950/85 px-3 text-[11px] font-semibold text-rose-200 shadow-xl backdrop-blur-xl hover:bg-rose-900/80 transition cursor-pointer"
+            className="pointer-events-auto flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full border border-rose-500/45 bg-rose-950/85 px-3 text-[11px] font-semibold text-rose-200 shadow-lg backdrop-blur-xl hover:bg-rose-900/80 transition cursor-pointer"
             title={
               cloudSyncError ||
               t(
@@ -96,7 +96,7 @@ export function Toolbar({
           </button>
         ) : (
           <span
-            className="pointer-events-auto hidden md:flex h-10 items-center gap-1.5 rounded-full border border-white/10 bg-surface/90 px-3 text-[11px] font-semibold text-slate-300 shadow-xl backdrop-blur-xl"
+            className="pointer-events-auto hidden md:flex h-11 items-center gap-1.5 rounded-full border border-white/10 bg-surface/92 px-3.5 text-[11px] font-semibold text-slate-300 shadow-lg backdrop-blur-xl"
             title={
               cloudSyncStatus === 'synced'
                 ? t(
@@ -132,7 +132,7 @@ export function Toolbar({
               {cloudSyncStatus === 'synced'
                 ? t('KV Sync', 'KV sync')
                 : cloudSyncStatus === 'saving'
-                  ? t('Sync...', 'Syncing...')
+                  ? t('Sync…', 'Syncing…')
                   : cloudSyncStatus === 'pending'
                     ? t('Ausstehend', 'Pending')
                     : t('Lokal', 'Local')}
@@ -142,10 +142,10 @@ export function Toolbar({
         <button
           type="button"
           onClick={handleFetchLiveSoc}
-          className={`pointer-events-auto flex h-10 items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold shadow-xl backdrop-blur-xl transition cursor-pointer ${
+          className={`pointer-events-auto flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold shadow-lg backdrop-blur-xl transition cursor-pointer ${
             liveSocReading
               ? 'border-brand/50 bg-card/95 text-brand'
-              : 'border-white/10 bg-surface/90 text-slate-200 hover:bg-field'
+              : 'border-white/10 bg-surface/92 text-slate-200 hover:bg-field'
           }`}
           title={t('Live-Akkustand vom Auto abrufen', 'Fetch live battery level from the car')}
         >
@@ -162,7 +162,7 @@ export function Toolbar({
         <button
           type="button"
           onClick={() => openOptions('charging')}
-          className="pointer-events-auto flex h-10 items-center gap-1.5 rounded-full border border-white/10 bg-surface/90 px-3.5 text-xs font-semibold text-slate-200 shadow-xl backdrop-blur-xl hover:bg-field transition cursor-pointer"
+          className="pointer-events-auto flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full border border-white/10 bg-surface/92 px-3.5 text-xs font-semibold text-slate-200 shadow-lg backdrop-blur-xl hover:bg-field transition cursor-pointer"
           title={t(
             'Ladepräferenzen, Stalls & Max-Ladelimit',
             'Charging preferences, stalls & max limit',
@@ -176,7 +176,7 @@ export function Toolbar({
           <button
             type="button"
             onClick={() => setShowAutoDemoModal(true)}
-            className="pointer-events-auto flex h-10 items-center gap-1.5 rounded-full border border-brand/35 bg-surface/90 px-3.5 text-xs font-semibold text-brand shadow-xl backdrop-blur-xl hover:bg-field transition cursor-pointer"
+            className="pointer-events-auto flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full border border-brand/35 bg-surface/92 px-3.5 text-xs font-semibold text-brand shadow-lg backdrop-blur-xl hover:bg-field transition cursor-pointer"
             title={t(
               'Android Auto & AAPS Bolus-Wizard Simulator',
               'Android Auto & AAPS bolus wizard simulator',
@@ -193,7 +193,7 @@ export function Toolbar({
             setSettingsInitialTab('tomtom');
             setShowSettingsModal(true);
           }}
-          className="pointer-events-auto flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-surface/90 text-slate-200 shadow-xl backdrop-blur-xl hover:bg-field transition cursor-pointer"
+          className="pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-surface/92 text-slate-200 shadow-lg backdrop-blur-xl hover:bg-field transition cursor-pointer"
           title={t(
             'Sprache, API-Keys, Ladekarten & Live-SoC Einstellungen',
             'Language, API keys, charging cards & Live SoC settings',

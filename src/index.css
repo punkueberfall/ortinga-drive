@@ -197,6 +197,40 @@
 .planner[data-theme=light] .maplibregl-ctrl-attrib a { color:#0f172a !important; }
 .planner[data-theme=light] .maplibregl-marker { color:white; }
 .planner :focus-visible { outline:3px solid #0ea5e9; outline-offset:3px; }
+.planner {
+  text-rendering: optimizeLegibility;
+}
+/* Vercel Web Interface Guidelines & Apple HIG: zero 300ms tap delay, clean tap highlight, tactile press */
+.planner :is(button, a, summary, [role="button"], [role="switch"]) {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.planner button:not(:disabled) {
+  transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+  transition-duration: 150ms;
+}
+.planner button:not(:disabled):active {
+  transform: scale(0.982);
+}
+.planner-scroll {
+  overscroll-behavior: contain;
+}
+@media (min-width: 1024px) {
+  .planner-scroll {
+    scrollbar-gutter: stable;
+  }
+}
+@keyframes ortinga-progress {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+.ortinga-progress-bar {
+  animation: ortinga-progress 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
 .planner [class~="text-[10px]"], .planner [class~="text-[11px]"] { font-size:0.75rem; }
 @media not all and (min-width: 1024px) {
   .planner input:not([type=range]) { font-size:16px; }
@@ -207,6 +241,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .planner *, .planner *::before, .planner *::after { transition-duration:0s !important; animation-duration:0s !important; }
+  .planner button:not(:disabled):active { transform:none; }
 }
 
 .planner[data-theme=light] :is(.text-slate-950,.text-slate-900) { color:#102739; }
