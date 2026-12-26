@@ -1,5 +1,6 @@
 import { BatteryCharging, Bike, ChevronDown, Settings } from 'lucide-react';
 import { resolveCargoMode } from '../../shared/physics';
+import { resolveCatalogVehicleImage } from '../../shared/vehicleCatalog';
 import { PillSlider, Id3CarIllustration } from '../components/Controls';
 import { useVehiclePhoto } from '../lib/vehiclePhoto';
 import { useFields } from '../state/planner';
@@ -14,7 +15,15 @@ export function VehicleCard({ planner }: { planner: Pick<Planner, 'activeVehicle
     'setShowVehicleModal',
   );
   const { activeVehicle } = planner;
+  const cargoMode = resolveCargoMode(options);
+  const bikeRackActive = cargoMode === 'bike_rack' || options.bikeRackMounted;
   const photo = useVehiclePhoto(activeVehicle.id);
+  const catalogImage = resolveCatalogVehicleImage(
+    activeVehicle.id,
+    activeVehicle.imageUrl,
+    bikeRackActive,
+    activeVehicle.bikeRackImageUrl,
+  );
 
   return (
     <div className="rounded-[22px] bg-card p-4 space-y-3 border border-white/5">
@@ -40,16 +49,16 @@ export function VehicleCard({ planner }: { planner: Pick<Planner, 'activeVehicle
               <BatteryCharging className="h-4 w-4 text-brand" />
               {options.startSocPct}%
             </span>
-            {resolveCargoMode(options) !== 'none' && (
+            {cargoMode !== 'none' && (
               <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/15 px-2 py-0.5 text-[10px] font-bold text-amber-300">
                 <Bike className="h-3 w-3" />{' '}
-                {resolveCargoMode(options) === 'roof_box'
+                {cargoMode === 'roof_box'
                   ? t('Dachbox', 'Roof box')
-                  : resolveCargoMode(options) === 'trailer_small'
+                  : cargoMode === 'trailer_small'
                     ? t('Anhänger', 'Trailer')
-                    : resolveCargoMode(options) === 'caravan'
+                    : cargoMode === 'caravan'
                       ? t('Wohnwagen', 'Caravan')
-                      : t('Träger', 'Rack')}
+                      : t('Rennrad', 'Road bike')}
               </span>
             )}
           </div>
@@ -81,10 +90,25 @@ export function VehicleCard({ planner }: { planner: Pick<Planner, 'activeVehicle
                   className="h-full w-full object-cover object-center"
                 />
               </div>
+            ) : catalogImage ? (
+              <img
+                src={catalogImage}
+                alt={
+                  bikeRackActive
+                    ? t(
+                        `${activeVehicle.name} mit Fahrradträger & Rennrad`,
+                        `${activeVehicle.name} with bike rack & road bike`,
+                      )
+                    : activeVehicle.name
+                }
+                loading="eager"
+                decoding="async"
+                className="-mt-2 h-[84px] w-[184px] object-contain object-right"
+              />
             ) : (
               <Id3CarIllustration
                 bodyColor={activeVehicle.colorHex}
-                bikeRackMounted={options.bikeRackMounted}
+                bikeRackMounted={bikeRackActive}
                 className="w-44 h-[70px] -mt-2"
               />
             )}

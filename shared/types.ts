@@ -23,6 +23,10 @@ export interface VehicleProfile {
   subtitle: string;
   colorHex: string;
   colorName: string;
+  /** Optional relative path to a transparent studio vehicle render under `public/vehicles/`. */
+  imageUrl?: string;
+  /** Optional transparent studio render with mounted rear bike rack & road bike. */
+  bikeRackImageUrl?: string;
   chemistry: 'LFP' | 'NMC';
   batteryUsableKwh: number;
   motorPowerKw: number;

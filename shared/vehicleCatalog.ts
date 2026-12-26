@@ -1132,3 +1132,28 @@ export function toVehicleProfile(entry: CatalogVehicle): VehicleProfile {
     chargingCurve: profile.chargingCurve.map((pt) => ({ ...pt })),
   };
 }
+
+const CATALOG_IMAGE_BY_ID = new Map<string, string>(
+  VEHICLE_CATALOG.filter((v) => v.imageUrl).map((v) => [v.id, v.imageUrl!]),
+);
+const CATALOG_BIKE_IMAGE_BY_ID = new Map<string, string>(
+  VEHICLE_CATALOG.filter((v) => v.bikeRackImageUrl).map((v) => [v.id, v.bikeRackImageUrl!]),
+);
+
+/**
+ * Resolves the built-in studio image for a vehicle profile, falling back to a lookup by ID so
+ * profiles saved before `imageUrl` was added automatically pick up newly added catalog renders.
+ * When `bikeRackMounted` is true, prefers the mounted rear bike-rack + road-bike studio variant.
+ */
+export function resolveCatalogVehicleImage(
+  vehicleId: string,
+  imageUrl?: string,
+  bikeRackMounted = false,
+  bikeRackImageUrl?: string,
+): string | undefined {
+  if (bikeRackMounted) {
+    const bikeImg = bikeRackImageUrl || CATALOG_BIKE_IMAGE_BY_ID.get(vehicleId);
+    if (bikeImg) return bikeImg;
+  }
+  return imageUrl || CATALOG_IMAGE_BY_ID.get(vehicleId);
+}

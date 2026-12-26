@@ -219,6 +219,7 @@ export function PlanOptionsModal({
                         ...draft,
                         maxHighwaySpeedKmh: speed,
                         bikeRackMounted: rack,
+                        cargoMode: rack ? 'bike_rack' : 'none',
                         minDestinationSocPct: reserve,
                       })
                     }
@@ -419,9 +420,19 @@ export function PlanOptionsModal({
                     </div>
                   </div>
                   <Switch
-                    checked={draft.bikeRackMounted}
+                    checked={resolveCargoMode(draft) === 'bike_rack'}
                     ariaLabel={t('Fahrradträger montiert', 'Bike rack mounted')}
-                    onChange={(checked) => setDraft({ ...draft, bikeRackMounted: checked })}
+                    onChange={(checked) =>
+                      setDraft({
+                        ...draft,
+                        bikeRackMounted: checked,
+                        cargoMode: checked
+                          ? 'bike_rack'
+                          : resolveCargoMode(draft) === 'bike_rack'
+                            ? 'none'
+                            : draft.cargoMode,
+                      })
+                    }
                   />
                 </div>
 

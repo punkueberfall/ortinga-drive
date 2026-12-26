@@ -15,6 +15,7 @@ import { simulateChargingSession } from '../../shared/physics';
 import type { VehicleProfile } from '../../shared/types';
 import {
   filterVehicleCatalog,
+  resolveCatalogVehicleImage,
   toVehicleProfile,
   VEHICLE_CATALOG,
   VEHICLE_CATALOG_BRANDS,
@@ -245,6 +246,17 @@ export function VehicleModal({
                             {entry.chemistry}
                           </span>
                         </div>
+                        {entry.imageUrl && (
+                          <div className="my-2 flex h-16 items-center justify-center">
+                            <img
+                              src={entry.imageUrl}
+                              alt={entry.name}
+                              loading="lazy"
+                              decoding="async"
+                              className="max-h-16 w-auto object-contain"
+                            />
+                          </div>
+                        )}
                         <div className="mt-1 text-xs font-bold text-white">{entry.name}</div>
                         <div className="mt-0.5 text-[11px] text-slate-400">
                           {entry.batteryUsableKwh} kWh • max. {entry.maxDcPowerKw} kW DC •{' '}
@@ -299,6 +311,7 @@ export function VehicleModal({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 {vehicles.map((v) => {
                   const isSelected = v.id === draft.id;
+                  const thumb = resolveCatalogVehicleImage(v.id, v.imageUrl);
                   return (
                     <div
                       key={v.id}
@@ -322,6 +335,17 @@ export function VehicleModal({
                             {v.chemistry}
                           </span>
                         </div>
+                        {thumb && (
+                          <div className="my-1.5 flex h-14 items-center justify-center">
+                            <img
+                              src={thumb}
+                              alt={v.name}
+                              loading="lazy"
+                              decoding="async"
+                              className="max-h-14 w-auto object-contain"
+                            />
+                          </div>
+                        )}
                         <div className="mt-1.5 pr-5 text-xs font-bold text-white">{v.name}</div>
                         <div className="mt-0.5 text-[11px] text-slate-400">
                           {v.batteryUsableKwh} kWh • max. {v.maxDcPowerKw} kW DC
@@ -654,6 +678,7 @@ export function VehicleModal({
 function VehiclePhotoSection({ vehicle }: { vehicle: VehicleProfile }) {
   const { t } = useI18n();
   const photo = useVehiclePhoto(vehicle.id);
+  const catalogImage = resolveCatalogVehicleImage(vehicle.id, vehicle.imageUrl);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -687,6 +712,8 @@ function VehiclePhotoSection({ vehicle }: { vehicle: VehicleProfile }) {
             alt={t(`Foto von ${vehicle.name}`, `Photo of ${vehicle.name}`)}
             className="max-h-20 max-w-40 object-contain"
           />
+        ) : catalogImage ? (
+          <img src={catalogImage} alt={vehicle.name} className="max-h-20 max-w-40 object-contain" />
         ) : (
           <Id3CarIllustration bodyColor={vehicle.colorHex} className="h-20 w-40" />
         )}
