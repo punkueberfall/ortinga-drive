@@ -134,8 +134,22 @@ export function useTripActions({
   const handleApplyCalibration = (m: Measurement) => {
     if (!plan || calibrationHistory.some((e) => e.tripId === plan.computedAt)) return;
     const rack = options.bikeRackMounted;
-    const planned = planningVehicle(calibrationHistory, drivenSegments, activeVehicle, rack);
-    const band = bandCalibration(plan, calibrationHistory, activeVehicle, rack, planned.vehicle);
+    const cargoMode = options.cargoMode ?? (rack ? 'bike_rack' : 'none');
+    const planned = planningVehicle(
+      calibrationHistory,
+      drivenSegments,
+      activeVehicle,
+      rack,
+      cargoMode,
+    );
+    const band = bandCalibration(
+      plan,
+      calibrationHistory,
+      activeVehicle,
+      rack,
+      planned.vehicle,
+      cargoMode,
+    );
     const result = assessTrip(
       plan,
       activeVehicle.batteryUsableKwh,
@@ -158,6 +172,7 @@ export function useTripActions({
       actualArrivalSocPct,
       deltaSocPct: Number(deltaSoc.toFixed(1)),
       bikeRackMounted: options.bikeRackMounted,
+      cargoMode,
       avgTempC: plan.weather.avgTempC,
       appliedAdjustmentPct: result.next,
       impliedAdjustmentPct: Number(result.implied.toFixed(1)),

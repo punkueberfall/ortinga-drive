@@ -74,12 +74,16 @@ export function buildActiveCarRoute(
     expectedSocProfile: compactExpectedSocProfile(plan.profile),
     waypoints: itinerary(plan)
       .filter((v) => v.stopIndex < 0)
-      .map(({ place, km }) => ({
-        label: place.label,
-        lat: place.lat,
-        lng: place.lng,
-        km: Number(km.toFixed(1)),
-      })),
+      .map(({ place, km }) => {
+        const dep = 'departureSocPct' in place ? place.departureSocPct : undefined;
+        return {
+          label: place.label,
+          lat: place.lat,
+          lng: place.lng,
+          km: Number(km.toFixed(1)),
+          ...(typeof dep === 'number' ? { departureSocPct: dep } : {}),
+        };
+      }),
     chargingStops,
     path: thin(roadPoints(plan), PATH_POINTS).map((p) => [
       Number(p.lat.toFixed(5)),

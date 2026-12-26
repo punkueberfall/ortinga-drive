@@ -56,6 +56,7 @@ export function buildEffectivePlanRequest(input: PlanRequestInput): {
     input.drivenSegments ?? [],
     input.vehicle,
     input.options.bikeRackMounted,
+    input.options.cargoMode,
   ).vehicle;
 
   const validWaypoints = input.waypoints.filter((w): w is SelectedPlace => Boolean(w));

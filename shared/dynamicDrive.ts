@@ -52,9 +52,16 @@ export function estimateSoc(
   let shift = 0;
   if (manual) {
     const from = comparisonKm(plan, manual.km, manual.socPct);
-    const charged = plan.chargingStops.some(
-      (s) => s.distanceFromStartKm > from && s.distanceFromStartKm < km,
-    );
+    const charged =
+      plan.chargingStops.some((s) => s.distanceFromStartKm > from && s.distanceFromStartKm < km) ||
+      plan.profile.some(
+        (p, idx) =>
+          idx > 0 &&
+          p.distanceKm > from &&
+          p.distanceKm < km &&
+          p.distanceKm === plan.profile[idx - 1].distanceKm &&
+          p.socPct > plan.profile[idx - 1].socPct,
+      );
     if (km <= from) return clampSoc(manual.socPct);
     if (!charged) shift = manual.socPct - (expectedSoc(plan.profile, from) ?? manual.socPct);
   }
@@ -68,6 +75,19 @@ const chargedSoc = (stops: PlannedChargingStop[]) =>
 
 function averageSocPerKm(plan: RoutePlanResponse): number {
   const { startSocPct, arrivalSocPct, totalDistanceKm } = plan.summary;
+  if (plan.profile.length >= 2) {
+    let drivingSocUsed = 0;
+    for (let i = 1; i < plan.profile.length; i++) {
+      const prev = plan.profile[i - 1];
+      const curr = plan.profile[i];
+      if (curr.distanceKm > prev.distanceKm) {
+        drivingSocUsed += prev.socPct - curr.socPct;
+      }
+    }
+    if (drivingSocUsed > 0) {
+      return drivingSocUsed / Math.max(1, totalDistanceKm);
+    }
+  }
   const used = startSocPct + chargedSoc(plan.chargingStops) - arrivalSocPct;
   return Math.max(0, used / Math.max(1, totalDistanceKm));
 }

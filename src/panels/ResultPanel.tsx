@@ -90,6 +90,7 @@ export function ResultPanel({
     drivenSegments,
     activeVehicle,
     options.bikeRackMounted,
+    options.cargoMode,
   );
   const tripCalibration = {
     ...bandCalibration(
@@ -98,6 +99,7 @@ export function ResultPanel({
       activeVehicle,
       options.bikeRackMounted,
       learning.vehicle,
+      options.cargoMode,
     ),
     learned: learning.fit,
   };
@@ -201,6 +203,7 @@ export function ResultPanel({
           calibrationHistory,
           activeVehicle,
           options.bikeRackMounted,
+          options.cargoMode,
         )}
         stationNotes={stationNotes}
         reading={liveSocReading}

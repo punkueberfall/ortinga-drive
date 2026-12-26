@@ -24,8 +24,8 @@ function buildOrderedReroutePoints(
   const middleUserPts = basePoints.slice(1, -1);
 
   const distances = visitDistances(middleUserPts, sampledPoints);
-  const combined: Array<{ pt: LatLng; km: number; charger?: boolean }> = [
-    ...middleUserPts.map((pt, i) => ({ pt, km: distances[i] })),
+  const combined: Array<{ pt: LatLng; km: number; charger?: boolean; userWpIndex?: number }> = [
+    ...middleUserPts.map((pt, i) => ({ pt, km: distances[i], userWpIndex: i })),
     ...stops.map((s) => ({ pt: { lat: s.lat, lng: s.lng }, km: s.routeKm, charger: true })),
   ].sort((a, b) => a.km - b.km);
 
@@ -34,7 +34,11 @@ function buildOrderedReroutePoints(
 
 const MAX_CORRIDOR_CHARGERS = 80;
 
-export async function evaluateRoute(rawRoute: RawRouteResult, context: PlanningContext) {
+export async function evaluateRoute(
+  rawRoute: RawRouteResult,
+  context: PlanningContext,
+  opts: { isAlternative?: boolean } = {},
+) {
   const { req, env, providers, tomtomApiKey, baseRoutePoints, useLiveTraffic } = context;
   const isRoundTrip = Boolean(req.options.roundTrip);
   const userWaypoints = (req.waypoints ?? []).map((w, idx) => ({
@@ -112,7 +116,13 @@ export async function evaluateRoute(rawRoute: RawRouteResult, context: PlanningC
       );
       const positions = visitDistances(orderedPts.points.slice(1, -1), road.sampledPoints);
       const stopKms = positions.filter((_, i) => orderedPts.combined[i].charger);
-      return { ...road, stopKms };
+      const userWpKms = new Map<number, number>();
+      orderedPts.combined.forEach((entry, i) => {
+        if (entry.userWpIndex !== undefined) {
+          userWpKms.set(entry.userWpIndex, positions[i]);
+        }
+      });
+      return { ...road, stopKms, userWpKms };
     };
 
     try {
@@ -163,18 +173,15 @@ export async function evaluateRoute(rawRoute: RawRouteResult, context: PlanningC
         rerouted.sampledPoints,
         buildCorridorCacheKey('wx', rerouted.sampledPoints, `${weatherKeyExtra}:via`),
       );
-      const reroutedWpDistances =
-        baseWaypointResets.length > 0 ? visitDistances(userWaypoints, rerouted.sampledPoints) : [];
+      // Use the exact outbound waypoint distances already matched alongside destination & stops
+      // (never re-run visitDistances(userWaypoints, ...) alone, which can snap onto the return leg!).
       const reroutedWaypointResets: WaypointChargeReset[] = userWaypoints
-        .map((wp, idx) =>
-          typeof wp.departureSocPct === 'number'
-            ? {
-                km: reroutedWpDistances[idx],
-                label: wp.label,
-                departureSocPct: wp.departureSocPct,
-              }
-            : null,
-        )
+        .map((wp, idx) => {
+          const km = rerouted.userWpKms.get(idx);
+          return typeof wp.departureSocPct === 'number' && typeof km === 'number'
+            ? { km, label: wp.label, departureSocPct: wp.departureSocPct }
+            : null;
+        })
         .filter((r): r is WaypointChargeReset => r !== null);
 
       const replanned = replanStopsOnRoute(
@@ -235,16 +242,20 @@ export async function evaluateRoute(rawRoute: RawRouteResult, context: PlanningC
     req.options.avoid?.tolls && !tollsNotAvoided,
   );
   const subscriptionAdvice = evaluateSubscriptionSavings(opt.chargingStops);
-  const speedOptions = computeSpeedTradeoffs({
-    samples: baseEnriched.samples,
-    candidates,
-    vehicle: req.vehicle,
-    options: req.options,
-    lockedIds,
-    excludedIds,
-    favoriteIds,
-    trafficDelayMin: finalTrafficDelayMin,
-  });
+  // Skip speed advisor DP sweeps on non-primary alternatives to cut Workers CPU in half
+  const speedOptions = opts.isAlternative
+    ? []
+    : computeSpeedTradeoffs({
+        samples: baseEnriched.samples,
+        candidates,
+        vehicle: req.vehicle,
+        options: req.options,
+        lockedIds,
+        excludedIds,
+        favoriteIds,
+        waypointResets: baseWaypointResets,
+        trafficDelayMin: finalTrafficDelayMin,
+      });
 
   const response: RoutePlanResponse = {
     routingProvider: provider,

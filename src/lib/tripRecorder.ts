@@ -6,7 +6,12 @@ import {
   type TripSample,
 } from '../../shared/tripLog';
 import { mergeSegments, segmentsFromLog } from '../../shared/segmentModel';
-import type { DrivenSegment, LiveSocReading, RoutePlanResponse } from '../../shared/types';
+import type {
+  CargoMode,
+  DrivenSegment,
+  LiveSocReading,
+  RoutePlanResponse,
+} from '../../shared/types';
 import type { Fix } from '../../shared/tracking';
 import { uploadTripLogApi } from './apiClient';
 import { loadPendingSegments, loadTripLog, savePendingSegments, saveTripLog } from './storage';
@@ -15,6 +20,7 @@ export interface RecorderVehicle {
   vehicleId: string;
   capacityKwh: number;
   bikeRackMounted: boolean;
+  cargoMode?: CargoMode;
 }
 
 /** Sends a finished, not yet stored recording to the server; keeps it for a retry otherwise. */
@@ -31,10 +37,13 @@ export async function flushTripLog(): Promise<void> {
 export function beginTripLog(vehicle: RecorderVehicle, now = Date.now()): TripLog {
   const last = loadTripLog();
   const lastT = last?.samples.at(-1)?.t ?? Date.parse(last?.startedAt ?? '');
+  const lastCargo = last ? (last.cargoMode ?? (last.bikeRackMounted ? 'bike_rack' : 'none')) : null;
+  const nextCargo = vehicle.cargoMode ?? (vehicle.bikeRackMounted ? 'bike_rack' : 'none');
   if (
     last &&
     !last.endedAt &&
     last.vehicleId === vehicle.vehicleId &&
+    lastCargo === nextCargo &&
     now - lastT < RESUME_WITHIN_MS
   )
     return last;
@@ -125,14 +134,14 @@ export function useTripRecorder({
     });
   }, []);
 
-  const { vehicleId, capacityKwh, bikeRackMounted } = vehicle;
+  const { vehicleId, capacityKwh, bikeRackMounted, cargoMode } = vehicle;
   useEffect(() => {
-    log.current = beginTripLog({ vehicleId, capacityKwh, bikeRackMounted });
+    log.current = beginTripLog({ vehicleId, capacityKwh, bikeRackMounted, cargoMode });
     setCounts({
       samples: log.current.samples.length,
       readings: log.current.samples.filter((s) => s.socPct !== null).length,
     });
-  }, [vehicleId, capacityKwh, bikeRackMounted]);
+  }, [vehicleId, capacityKwh, bikeRackMounted, cargoMode]);
 
   const base = useCallback((t: number): TripSample | null => {
     const { plan: p, fix: f, km: k, offRoute: off, reading: r } = latest.current;

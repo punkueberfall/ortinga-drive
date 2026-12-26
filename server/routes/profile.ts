@@ -80,7 +80,12 @@ function openWaypoints(route: ActiveCarRoute | null, pos: LatLng, drivenKm: unkn
   }
   return waypoints
     .filter((w) => w.km > km + WAYPOINT_REACHED_KM)
-    .map(({ label, lat, lng }) => ({ label, lat, lng }));
+    .map(({ label, lat, lng, departureSocPct }) => ({
+      label,
+      lat,
+      lng,
+      ...(typeof departureSocPct === 'number' ? { departureSocPct } : {}),
+    }));
 }
 
 export function registerProfile(
@@ -252,9 +257,23 @@ export function registerProfile(
       profile?.vehicles?.find((v) => v.id === profile.activeVehicleId) ??
       profile?.vehicles?.[0] ??
       DEFAULT_VEHICLES[0];
+    const profOpts = profile?.options;
     const baseOptions: TripOptions = {
       ...FALLBACK_TRIP_OPTIONS,
-      ...(profile?.options ?? {}),
+      ...(profOpts ?? {}),
+      avoid: { ...FALLBACK_TRIP_OPTIONS.avoid, ...(profOpts?.avoid ?? {}) },
+      amenities: { ...FALLBACK_TRIP_OPTIONS.amenities, ...(profOpts?.amenities ?? {}) },
+      networkPreferences: {
+        ...FALLBACK_TRIP_OPTIONS.networkPreferences,
+        ...(profOpts?.networkPreferences ?? {}),
+      },
+      networkPricesEurPerKwh: {
+        ...FALLBACK_TRIP_OPTIONS.networkPricesEurPerKwh,
+        ...(profOpts?.networkPricesEurPerKwh ?? {}),
+      },
+      chargingCards: Array.isArray(profOpts?.chargingCards)
+        ? profOpts.chargingCards
+        : FALLBACK_TRIP_OPTIONS.chargingCards.map((c) => ({ ...c })),
       // The sent route knows the reserves of this trip; the profile only has the defaults.
       ...(activeRoute?.minChargerArrivalSocPct !== undefined && {
         minChargerArrivalSocPct: activeRoute.minChargerArrivalSocPct,
@@ -276,13 +295,16 @@ export function registerProfile(
       profile?.drivenSegments ?? [],
       baseVehicle,
       baseOptions.bikeRackMounted,
+      baseOptions.cargoMode,
     ).vehicle;
 
     const stationNotes = profile?.stationNotes ?? [];
     const excludedChargerIds = Array.from(
       new Set([
         ...(Array.isArray(body.excludeChargerIds) ? body.excludeChargerIds.slice(0, 20) : []),
-        ...stationNotes.filter((n) => n.rating === 'avoid').map((n) => n.stationId),
+        ...stationNotes
+          .filter((n) => n.rating === 'avoid' || n.healthStatus === 'broken')
+          .map((n) => n.stationId),
       ]),
     );
     const favoriteChargerIds = stationNotes

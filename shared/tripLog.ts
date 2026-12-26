@@ -29,11 +29,14 @@ export interface TripSample {
   e?: [number, number, number, number, number];
 }
 
+import type { CargoMode } from './types.js';
+
 export interface TripLog {
   id: string;
   vehicleId: string;
   capacityKwh: number;
   bikeRackMounted: boolean;
+  cargoMode?: CargoMode;
   startedAt: string;
   endedAt?: string;
   uploadedAt?: string;
