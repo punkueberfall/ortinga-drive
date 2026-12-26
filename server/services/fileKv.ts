@@ -18,6 +18,7 @@ export function createFileKv(dataDir: string): TelemetryKVLike {
   const filePath = path.join(dataDir, 'ortinga-kv.json');
   let cache: StoreShape | null = null;
   let writeChain: Promise<void> = Promise.resolve();
+  let jobChain: Promise<unknown> = Promise.resolve();
 
   // Only a missing file is an empty store. Anything else throws, or the next put would
   // overwrite a damaged file with an empty one.
@@ -80,6 +81,12 @@ export function createFileKv(dataDir: string): TelemetryKVLike {
       };
       writeChain = writeChain.then(run, run);
       return writeChain;
+    },
+
+    exclusive<T>(job: () => Promise<T>): Promise<T> {
+      const run = jobChain.then(job, job);
+      jobChain = run;
+      return run;
     },
   };
 }

@@ -1,5 +1,6 @@
 import { haversineDistanceM } from '../../shared/physics.js';
 import type { LatLng, RouteAvoidOptions } from '../../shared/types.js';
+import { NoRouteError } from '../lib/errors.js';
 import { providerFetch } from '../lib/http.js';
 
 export interface RawRoutePoint {
@@ -244,6 +245,9 @@ async function fetchOsrmRoutes(
     );
   }
   if (!res.ok) {
+    // OSRM also answers HTTP 400 when the places are not connected or no road is near.
+    const { code } = (await res.json().catch(() => ({}))) as { code?: string };
+    if (code === 'NoRoute' || code === 'NoSegment') throw new NoRouteError();
     throw new Error(`OSRM Routing HTTP ${res.status}`);
   }
 

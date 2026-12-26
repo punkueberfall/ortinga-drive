@@ -17,7 +17,8 @@ import type {
   TripOptions,
 } from '../../shared/types.js';
 import { DEFAULT_VEHICLES } from '../../shared/vehicles.js';
-import { NoRouteError, planTrip } from '../planning/plan.js';
+import { NoRouteError } from '../lib/errors.js';
+import { planTrip } from '../planning/plan.js';
 import { defaultProviders, type PlanningProviders } from '../planning/providers.js';
 import { getActiveCarRoute, saveActiveCarRoute } from '../services/activeRoute.js';
 import { getSyncedProfile, ProfileReadError, saveSyncedProfile } from '../services/profileSync.js';
