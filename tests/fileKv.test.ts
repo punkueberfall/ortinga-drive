@@ -4,6 +4,10 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApiApp } from '../server/app';
 import { createFileKv } from '../server/services/fileKv.js';
+import { getSyncedProfile, saveSyncedProfile } from '../server/services/profileSync.js';
+import type { SyncedUserProfile } from '../shared/types';
+import { DEFAULT_VEHICLES } from '../shared/vehicles';
+import { DEFAULT_TRIP_OPTIONS } from '../src/lib/storage';
 import { offlineProviders } from './support/offlineProviders';
 
 const tempDirs: string[] = [];
@@ -22,6 +26,29 @@ afterEach(async () => {
 });
 
 describe('File-backed persistent KV for Docker / self-hosting', () => {
+  it('keeps the changes of all devices that save at the same time', async () => {
+    const kv = createFileKv(await makeTempDir());
+    const devices = ['a', 'b', 'c', 'd'];
+    await Promise.all(
+      devices.map((id) =>
+        saveSyncedProfile(
+          {
+            vehicles: DEFAULT_VEHICLES,
+            activeVehicleId: DEFAULT_VEHICLES[0].id,
+            options: DEFAULT_TRIP_OPTIONS,
+            favorites: [{ id, label: id, lat: 47, lng: 15, tag: 'favorite' }],
+            savedPlans: [],
+            deleted: {},
+            updatedAt: '2026-12-26T10:00:00.000Z',
+          } as unknown as SyncedUserProfile,
+          kv,
+        ),
+      ),
+    );
+    const stored = await getSyncedProfile(kv);
+    expect(stored?.favorites.map((f) => f.id).sort()).toEqual(devices);
+  });
+
   it('persists values atomically across separate store instances', async () => {
     const dir = await makeTempDir();
     const kv1 = createFileKv(dir);

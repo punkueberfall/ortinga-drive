@@ -4,6 +4,8 @@ import { providerFetch } from '../lib/http.js';
 export interface TelemetryKVLike {
   get(key: string): Promise<string | null>;
   put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
+  /** Runs read-modify-write jobs one after another. Cloudflare KV has no such lock. */
+  exclusive?<T>(job: () => Promise<T>): Promise<T>;
 }
 
 const TELEMETRY_KV_KEY = 'latest_vehicle_telemetry_v1';

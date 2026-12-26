@@ -7,8 +7,9 @@ import type {
 } from '../../shared/types.js';
 import type { AppEnv } from '../environment.js';
 import { evaluateRoute } from './evaluate.js';
+import { NoRouteError } from '../lib/errors.js';
 import { providerConfig, type PlanningProviders } from './providers.js';
-export class NoRouteError extends Error {}
+
 export async function planTrip(
   req: RoutePlanRequest,
   env: AppEnv,
@@ -43,7 +44,7 @@ export async function planTrip(
     scenic,
   );
 
-  if (!rawRoutes.length) throw new NoRouteError('Keine befahrbare Route gefunden.');
+  if (!rawRoutes.length) throw new NoRouteError();
   const context = { ...config, req, env, providers, baseRoutePoints, useLiveTraffic };
   const evaluate = (route: (typeof rawRoutes)[number], isAlternative = false) =>
     evaluateRoute(route, context, { isAlternative });

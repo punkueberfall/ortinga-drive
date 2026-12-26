@@ -2,7 +2,8 @@ import { Hono } from 'hono';
 import type { RoutePlanRequest } from '../../shared/types.js';
 import { validateRoutePlanRequest } from '../validation.js';
 import type { AppEnv } from '../environment.js';
-import { planTrip, NoRouteError } from '../planning/plan.js';
+import { NoRouteError } from '../lib/errors.js';
+import { planTrip } from '../planning/plan.js';
 import type { PlanningProviders } from '../planning/providers.js';
 export function registerPlanning(app: Hono, getEnv: () => AppEnv, providers: PlanningProviders) {
   app.post('/api/route/plan', async (c) => {

@@ -67,6 +67,37 @@ async function plan(options: Partial<typeof DEFAULT_TRIP_OPTIONS>) {
   return { status: res.status, body: (await res.json()) as RoutePlanResponse };
 }
 
+describe('places without a road between them', () => {
+  const planWith = async (response: () => Response) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => response()),
+    );
+    const app = createApiApp(() => ({}), offlineProviders([charger]));
+    return app.request('/api/route/plan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        origin: { lat: 47, lng: 15 },
+        destination: { lat: 64.1, lng: -21.9 },
+        vehicle: DEFAULT_VEHICLES[0],
+        options: DEFAULT_TRIP_OPTIONS,
+      }),
+    });
+  };
+
+  it('answers 422 with a clear message instead of a server error', async () => {
+    const res = await planWith(() => Response.json({ code: 'NoRoute' }, { status: 400 }));
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({ error: 'Keine befahrbare Route gefunden.' });
+  });
+
+  it('still reports other routing errors as errors', async () => {
+    const res = await planWith(() => Response.json({ code: 'InvalidQuery' }, { status: 400 }));
+    expect(res.status).toBeGreaterThanOrEqual(500);
+  });
+});
+
 describe('OSRM server without exclude support', () => {
   const stubPublicOsrm = () => {
     const urls: string[] = [];

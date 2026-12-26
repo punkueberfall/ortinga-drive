@@ -587,21 +587,39 @@ export interface SaveProfileResult {
   profile: SyncedUserProfile;
 }
 
+/**
+ * Merges a device's profile into the stored one.
+ * shortcut: on Cloudflare KV two devices saving at the same moment can still overwrite each other
+ * until the next save of the first one, move the profile to a Durable Object if that matters.
+ */
 export async function saveSyncedProfile(
   profile: SyncedUserProfile,
   kv?: TelemetryKVLike,
 ): Promise<SaveProfileResult> {
-  const kvEnabled = Boolean(kv);
+  if (!kv) {
+    // No await between reading and writing, so parallel saves cannot interleave.
+    memoryProfile = mergeProfiles(profile, memoryProfile);
+    const { updatedAt } = memoryProfile;
+    return {
+      savedAt: updatedAt,
+      kvEnabled: false,
+      persistedToKv: false,
+      profile: memoryProfile,
+    };
+  }
+  return kv.exclusive ? kv.exclusive(() => mergeIntoKv(profile, kv)) : mergeIntoKv(profile, kv);
+}
+
+async function mergeIntoKv(
+  profile: SyncedUserProfile,
+  kv: TelemetryKVLike,
+): Promise<SaveProfileResult> {
   // Throws ProfileReadError: never merge against a profile we failed to read.
   const existing = await getSyncedProfile(kv);
   const merged = mergeProfiles(profile, existing);
-  if (!kvEnabled) {
-    memoryProfile = merged;
-    return { savedAt: merged.updatedAt, kvEnabled: false, persistedToKv: false, profile: merged };
-  }
 
   try {
-    await kv!.put(PROFILE_KV_KEY, JSON.stringify(merged));
+    await kv.put(PROFILE_KV_KEY, JSON.stringify(merged));
     return { savedAt: merged.updatedAt, kvEnabled: true, persistedToKv: true, profile: merged };
   } catch (err) {
     return {
