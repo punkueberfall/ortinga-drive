@@ -39,6 +39,15 @@ object BolusCalculator {
         mgDl.isFinite() && mgDl >= MIN_PLAUSIBLE_MGDL && mgDl <= MAX_PLAUSIBLE_MGDL
 
     /**
+     * Profile values outside these ranges are a broken or misread profile (e.g. a ratio of 0 or
+     * mmol values read as mg/dL). They block the suggestion instead of being clamped into a dose.
+     */
+    fun isPlausibleProfile(profile: BolusProfile): Boolean =
+        profile.icrGramsPerUnit in 1.0..200.0 &&
+            profile.isfMgDlPerUnit in 5.0..1000.0 &&
+            profile.targetBgMgDl in 70.0..200.0
+
+    /**
      * Accepts a source timestamp only when it exists and is not in the future.
      * A missing timestamp must never be replaced by "now": that would make any stale or
      * injected value look fresh and defeat [MAX_BG_AGE_MS].
@@ -98,7 +107,7 @@ object BolusCalculator {
         val inputsValid = listOf(
             currentBgMgDl, iobUnits, cobGrams, manualAdjustUnits,
             profile.icrGramsPerUnit, profile.isfMgDlPerUnit, profile.targetBgMgDl, profile.maxBolusUnits,
-        ).all { it.isFinite() }
+        ).all { it.isFinite() } && isPlausibleProfile(profile)
 
         if (!inputsValid || currentBgMgDl <= profile.lowGuardMgDl) {
             return BolusCalculation(

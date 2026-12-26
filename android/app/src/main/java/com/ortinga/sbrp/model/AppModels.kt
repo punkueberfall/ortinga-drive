@@ -154,6 +154,11 @@ class AppPreferences(context: Context) {
         get() = prefs.getInt("last_carb_entry_grams", 0)
         set(value) = prefs.edit { putInt("last_carb_entry_grams", value) }
 
+    /** True while it is unknown whether Nightscout stored the last entry (timeout, proxy error). */
+    var lastEntryUnconfirmed: Boolean
+        get() = prefs.getBoolean("last_entry_unconfirmed", false)
+        set(value) = prefs.edit { putBoolean("last_entry_unconfirmed", value) }
+
     /**
      * When the last insulin entry was attempted. Set *before* the request so that a timeout
      * with unknown outcome still blocks an immediate retry.
@@ -167,14 +172,14 @@ class AppPreferences(context: Context) {
         set(value) = prefs.edit { putFloat("last_bolus_units", value.toFloat()) }
 
     /**
-     * Opt-in safety switch: direct insulin delivery from Android Auto is OFF by default.
-     * Only when explicitly enabled in phone settings may BolusWizardScreen send insulin units.
+     * Opt-in safety switch: bolus entries from Android Auto are OFF by default.
+     * Only when explicitly enabled in phone settings may BolusWizardScreen record insulin units.
      */
     var directInsulinDeliveryEnabled: Boolean
         get() = prefs.getBoolean("direct_insulin_delivery_enabled", false)
         set(value) = prefs.edit { putBoolean("direct_insulin_delivery_enabled", value) }
 
-    /** Hard cap for direct insulin boluses triggered from Android Auto (default 6.0 U). */
+    /** Hard cap for bolus entries triggered from Android Auto (default 6.0 U). */
     var maxCarBolusUnits: Double
         get() = prefs.getFloat("max_car_bolus_units", 6.0f).toDouble().coerceIn(0.5, 15.0)
         set(value) = prefs.edit { putFloat("max_car_bolus_units", value.coerceIn(0.5, 15.0).toFloat()) }

@@ -233,8 +233,8 @@ export function AndroidAutoDemoModal({
     setCobGrams((prev) => prev + carbs);
     setSentFeedback(
       units > 0
-        ? `AAPS Bolus-Befehl gesendet: ${units.toFixed(2)} U Bolus + ${carbs} g KH!`
-        : `Nur Kohlenhydrate erfasst: ${carbs} g KH (kein Insulin — Direktabgabe in Settings AUS).`,
+        ? `Simulation: ${units.toFixed(2)} U + ${carbs} g KH eingetragen (keine Abgabe).`
+        : `Nur Kohlenhydrate erfasst: ${carbs} g KH (kein Bolus-Eintrag — in Settings AUS).`,
     );
     setManualAdjustU(0);
     setScreenMode('navigation');
@@ -431,7 +431,7 @@ export function AndroidAutoDemoModal({
             <div className="mb-1.5 flex items-center justify-between px-2 text-[11px] text-slate-400">
               <span>12,9&quot; Infotainment • Android Auto Coolwalk</span>
               <div className="flex items-center gap-3">
-                <span className="text-sky-300">AAPS 4.0.2 Remote gekoppelt</span>
+                <span className="text-sky-300">Simulation, nicht mit AAPS verbunden</span>
                 <span>5G</span>
                 <span>20:05</span>
               </div>
@@ -791,8 +791,8 @@ export function AndroidAutoDemoModal({
                         <div>
                           <div className="text-[10px] uppercase tracking-wider text-slate-400">
                             {directInsulinEnabled
-                              ? 'Bolus-Vorschlag (Direktabgabe AN)'
-                              : 'Bolus-Vorschlag (nur Info — Abgabe AUS)'}
+                              ? 'Bolus-Vorschlag (Eintrag möglich)'
+                              : 'Bolus-Vorschlag (nur Info)'}
                           </div>
                           <div
                             className={`text-2xl font-black tabular-nums leading-none ${
@@ -862,13 +862,13 @@ export function AndroidAutoDemoModal({
                     <div className="space-y-1">
                       <div className="text-xs font-bold uppercase tracking-wider text-sky-400">
                         {directInsulinEnabled
-                          ? '2-Schritt-Bestätigung • Direkte Insulin-Abgabe AKTIV'
-                          : '2-Schritt-Bestätigung • Nur Kohlenhydrate (Insulin AUS)'}
+                          ? '2-Schritt-Bestätigung • Bolus-Eintrag AKTIV'
+                          : '2-Schritt-Bestätigung • Nur Kohlenhydrate'}
                       </div>
                       <div className="text-2xl font-black text-white">
                         {directInsulinEnabled
                           ? `${wizardCalc.recommendedUnits.toFixed(2)} U Bolus + ${wizardCarbs} g KH`
-                          : `${wizardCarbs} g KH (kein Insulin)`}
+                          : `${wizardCarbs} g KH (kein Bolus)`}
                       </div>
                       <div className="text-xs text-slate-400">
                         BZ {formatGlucose(glucoseMgDl, unit)} {unit} {trend.arrow} • IOB{' '}
@@ -893,9 +893,7 @@ export function AndroidAutoDemoModal({
                             : 'bg-emerald-500 shadow-emerald-500/20 hover:bg-emerald-400'
                         }`}
                       >
-                        {directInsulinEnabled
-                          ? '✓ Bolus & KH jetzt absenden'
-                          : '✓ Nur KH eintragen'}
+                        {directInsulinEnabled ? '✓ Bolus & KH eintragen' : '✓ Nur KH eintragen'}
                       </button>
                     </div>
                   </div>
@@ -1129,11 +1127,11 @@ export function AndroidAutoDemoModal({
               <label className="flex items-center justify-between rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 cursor-pointer">
                 <div>
                   <div className="font-semibold text-amber-200">
-                    Direkte Insulin-Abgabe im Auto erlauben (Opt-in)
+                    Bolus-Einträge im Auto erlauben (Opt-in)
                   </div>
                   <div className="text-[11px] text-slate-300">
                     {directInsulinEnabled
-                      ? 'AKTIV: Bolus-Wizard sendet Insulin + KH nach 2-Schritt-Bestätigung.'
+                      ? 'AKTIV: Bolus-Wizard trägt Bolus + KH nach 2-Schritt-Bestätigung ein. Keine Pumpen-Abgabe.'
                       : 'Standardmäßig AUS — im Auto werden nur KH erfasst, Vorschlag ist reine Info.'}
                   </div>
                 </div>

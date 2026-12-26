@@ -31,8 +31,8 @@ import androidx.lifecycle.LifecycleOwner
  *
  * - Default (`directInsulinDeliveryEnabled == false`): logs carbs only (`Carb Correction`);
  *   bolus suggestion is informational only.
- * - Opt-in (`directInsulinDeliveryEnabled == true` in phone Settings): allows sending
- *   calculated insulin + carbs after 2-step confirmation, strictly gated by fresh BG/IOB,
+ * - Opt-in (`directInsulinDeliveryEnabled == true` in phone Settings): allows recording
+ *   calculated insulin + carbs in Nightscout (never commands a pump) after 2-step confirmation, strictly gated by fresh BG/IOB,
  *   loaded AAPS profile, hypo guard, max-bolus cap, and persisted duplicate guard.
  * - Every action that changes or sends insulin is parked-only, and the dose is recomputed
  *   and re-validated at the moment of sending.
@@ -99,9 +99,9 @@ class BolusWizardScreen(carContext: CarContext) : Screen(carContext) {
         val bg = "BZ ${reading.formattedValue(prefs.useMmol)} $unitStr"
         if (calc.blockedByHypo) return "$bg • Hypo-Schutz: kein Insulin"
         val modeSuffix = if (directEnabled) {
-            " (Direktabgabe AKTIV)"
+            " (Eintrag möglich)"
         } else {
-            " (nur Info — Direktabgabe in Settings AUS)"
+            " (nur Info)"
         }
         val capSuffix = if (calc.cappedByMaxBolus) " • Max-Bolus erreicht" else ""
         return "$bg • Vorschlag ${String.format("%.2f", calc.recommendedUnits)} U$modeSuffix$capSuffix"
@@ -115,7 +115,8 @@ class BolusWizardScreen(carContext: CarContext) : Screen(carContext) {
             } else {
                 ""
             }
-            "Zuletzt vor $ageMin Min.: ${bolusPart}${prefs.lastCarbEntryGrams} g erfasst"
+            val state = if (prefs.lastEntryUnconfirmed) "gesendet, Ergebnis unbekannt" else "erfasst"
+            "Zuletzt vor $ageMin Min.: ${bolusPart}${prefs.lastCarbEntryGrams} g $state"
         } else {
             null
         }
@@ -133,7 +134,7 @@ class BolusWizardScreen(carContext: CarContext) : Screen(carContext) {
         }
 
         val primaryTitle = if (directEnabled && activeUnits > 0.0) {
-            "Senden: ${String.format("%.2f", activeUnits)} U + $carbsGrams g KH →"
+            "Eintragen: ${String.format("%.2f", activeUnits)} U + $carbsGrams g KH →"
         } else {
             "Erfassen: $carbsGrams g KH →"
         }
@@ -255,14 +256,15 @@ class BolusWizardScreen(carContext: CarContext) : Screen(carContext) {
 
         val summary = buildString {
             if (directEnabled && unitsToSend > 0.0) {
-                append("⚡ ${String.format("%.2f", unitsToSend)} U Insulin + $gramsToSend g KH senden?\n")
+                append("${String.format("%.2f", unitsToSend)} U + $gramsToSend g KH in Nightscout eintragen?\n")
+                append("Nur ein Eintrag: Die Pumpe gibt dadurch kein Insulin ab.\n")
                 append(suggestionText())
             } else {
                 append("$gramsToSend g Kohlenhydrate in Nightscout eintragen?\n")
                 if (!directEnabled) {
-                    append("Es wird kein Insulin abgegeben (in Einstellungen deaktiviert).\n")
+                    append("Kein Bolus-Eintrag (in Einstellungen deaktiviert).\n")
                 } else {
-                    append("Insulin gesperrt (${blockedReason ?: "Hypo-Schutz / 0 U"}) — nur KH.\n")
+                    append("Bolus gesperrt (${blockedReason ?: "Hypo-Schutz / 0 U"}) — nur KH.\n")
                 }
                 append(suggestionText())
             }
@@ -271,12 +273,12 @@ class BolusWizardScreen(carContext: CarContext) : Screen(carContext) {
 
         val primaryBtnTitle = when {
             sending -> "Sende..."
-            directEnabled && unitsToSend > 0.0 -> "✓ ${String.format("%.2f", unitsToSend)} U + ${gramsToSend}g senden"
+            directEnabled && unitsToSend > 0.0 -> "✓ ${String.format("%.2f", unitsToSend)} U + ${gramsToSend}g eintragen"
             else -> "✓ $gramsToSend g eintragen"
         }
 
         return MessageTemplate.Builder(summary)
-            .setTitle(if (directEnabled && unitsToSend > 0.0) "Bolus bestätigen" else "KH-Eintrag bestätigen")
+            .setTitle(if (directEnabled && unitsToSend > 0.0) "Bolus-Eintrag bestätigen" else "KH-Eintrag bestätigen")
             .setHeaderAction(Action.BACK)
             .addAction(
                 Action.Builder()

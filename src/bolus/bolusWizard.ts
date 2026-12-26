@@ -35,6 +35,18 @@ export function roundToStep(value: number, step: number): number {
   return Number((Math.round(value / safeStep) * safeStep).toFixed(2));
 }
 
+/** Same ranges as BolusCalculator.kt: a broken profile blocks the suggestion. */
+function isPlausibleProfile(p: BolusProfile): boolean {
+  return (
+    p.icrGramsPerUnit >= 1 &&
+    p.icrGramsPerUnit <= 200 &&
+    p.isfMgDlPerUnit >= 5 &&
+    p.isfMgDlPerUnit <= 1000 &&
+    p.targetBgMgDl >= 70 &&
+    p.targetBgMgDl <= 200
+  );
+}
+
 /**
  * Standard AAPS-style Bolus Wizard calculation using ICR, ISF, target BG, IOB, and optional COB.
  */
@@ -49,18 +61,20 @@ export function calculateBolusWizard(
   const iob = Math.max(0, input.iobUnits);
   const cob = Math.max(0, input.cobGrams);
 
-  // Any non-finite input (missing sensor value, broken profile) must block insulin, never pass the guard
-  const inputsValid = [
-    input.currentBgMgDl,
-    input.iobUnits,
-    input.carbsGrams,
-    input.cobGrams,
-    input.manualAdjustUnits ?? 0,
-    profile.icrGramsPerUnit,
-    profile.isfMgDlPerUnit,
-    profile.targetBgMgDl,
-    profile.maxBolusUnits,
-  ].every(Number.isFinite);
+  // Any non-finite input (missing sensor value) or broken profile must block insulin, never pass the guard
+  const inputsValid =
+    isPlausibleProfile(profile) &&
+    [
+      input.currentBgMgDl,
+      input.iobUnits,
+      input.carbsGrams,
+      input.cobGrams,
+      input.manualAdjustUnits ?? 0,
+      profile.icrGramsPerUnit,
+      profile.isfMgDlPerUnit,
+      profile.targetBgMgDl,
+      profile.maxBolusUnits,
+    ].every(Number.isFinite);
   if (!inputsValid) {
     warnings.push('Ungültige oder fehlende Werte (BZ, IOB oder Profil): kein Bolus-Vorschlag.');
   }

@@ -4,8 +4,10 @@ import com.ortinga.sbrp.model.GlucoseReading
 import com.ortinga.sbrp.model.GlucoseTrend
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
@@ -56,6 +58,35 @@ class BolusCalculatorTest {
         assertNull(BolusCalculator.acceptedTimestamp(now + 2 * 60_000L, now))
         assertEquals(now + 30_000L, BolusCalculator.acceptedTimestamp(now + 30_000L, now))
         assertEquals(now - 1_000L, BolusCalculator.acceptedTimestamp(now - 1_000L, now))
+    }
+
+    @Test
+    fun implausibleProfilesBlockInsteadOfBeingClamped() {
+        val good = BolusProfile()
+        val broken = listOf(
+            good.copy(icrGramsPerUnit = 0.0),
+            good.copy(isfMgDlPerUnit = 2.2),
+            good.copy(targetBgMgDl = 6.1),
+            good.copy(targetBgMgDl = Double.NaN),
+        )
+        assertTrue(BolusCalculator.isPlausibleProfile(good))
+        for (profile in broken) {
+            val res = BolusCalculator.calculate(30, 150.0, 0.0, 0.0, profile)
+            assertEquals("$profile", 0.0, res.recommendedUnits, 0.0)
+            assertTrue("$profile", res.blockedByHypo)
+        }
+    }
+
+    @Test
+    fun onlyDefiniteFailuresReleaseTheDuplicateGuards() {
+        listOf(400, 401, 403, 429).forEach {
+            assertTrue("$it", AapsRemoteClient.certainlyNotStored(NightscoutHttpException(it)))
+        }
+        listOf(408, 500, 502, 504, 524).forEach {
+            assertFalse("$it", AapsRemoteClient.certainlyNotStored(NightscoutHttpException(it)))
+        }
+        assertTrue(AapsRemoteClient.certainlyNotStored(java.net.UnknownHostException()))
+        assertFalse(AapsRemoteClient.certainlyNotStored(java.net.SocketTimeoutException()))
     }
 
     /** Same vectors as tests/bolusWizard.test.ts, so both calculators stay identical. */
