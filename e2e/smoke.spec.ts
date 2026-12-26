@@ -1,5 +1,6 @@
-import { expect, test } from '@playwright/test';
-import type { RoutePlanResponse } from '../shared/types';
+import { expect, test, type Page } from '@playwright/test';
+import { mergeProfiles } from '../server/services/profileSync';
+import type { RoutePlanResponse, SyncedUserProfile } from '../shared/types';
 
 const GRAZ_MUNICH_PLAN_FIXTURE: RoutePlanResponse = {
   routingProvider: 'osrm',
@@ -384,5 +385,63 @@ test.describe('Ortinga Drive E2E Smoke Suite', () => {
     await page.waitForTimeout(1500);
     expect(planRequests).toHaveLength(2);
     await expect(page.getByText(/Graz → München/).first()).toBeVisible();
+  });
+
+  test('6. A change on one device keeps what another device added (#70)', async ({ browser }) => {
+    let stored: SyncedUserProfile | null = null;
+    const openDevice = async () => {
+      const page = await (await browser.newContext()).newPage();
+      await page.route('https://tiles.openfreemap.org/**', (route) =>
+        route.fulfill({ json: { version: 8, sources: {}, layers: [] } }),
+      );
+      await page.route('**/api/route/plan', (route) =>
+        route.fulfill({ json: GRAZ_MUNICH_PLAN_FIXTURE }),
+      );
+      // The server's real merge on a profile shared by both devices.
+      await page.route('**/api/profile', (route) => {
+        if (route.request().method() === 'PUT') {
+          stored = mergeProfiles(route.request().postDataJSON() as SyncedUserProfile, stored);
+        }
+        return route.fulfill({
+          json: { ok: true, kvEnabled: true, persistedToKv: true, savedAt: '', profile: stored },
+        });
+      });
+      const loaded = page.waitForResponse('**/api/profile');
+      await page.goto('/');
+      await loaded;
+      return page;
+    };
+    const planTrip = async (page: Page) => {
+      await page.getByRole('button', { name: /Graz → München/ }).click();
+      await page
+        .locator('summary', { hasText: /Tarife/ })
+        .first()
+        .click();
+    };
+
+    const phone = await openDevice();
+    const laptop = await openDevice();
+
+    await planTrip(laptop);
+    await laptop.getByRole('button', { name: 'Merken' }).click();
+    await expect.poll(() => stored?.stationNotes?.length).toBe(1);
+
+    // The phone has not seen the note yet and saves its own change.
+    const saved = phone.waitForRequest(
+      (r) => r.url().endsWith('/api/profile') && r.method() === 'PUT',
+    );
+    await planTrip(phone);
+    expect(((await saved).postDataJSON() as SyncedUserProfile).stationNotes).toEqual([]);
+    await expect(phone.getByRole('button', { name: 'Lieblingslader' })).toBeVisible();
+    expect((stored as SyncedUserProfile | null)?.stationNotes).toHaveLength(1);
+
+    await laptop.reload();
+    await laptop
+      .locator('summary', { hasText: /Tarife/ })
+      .first()
+      .click();
+    await expect(laptop.getByRole('button', { name: 'Lieblingslader' })).toBeVisible();
+    await phone.context().close();
+    await laptop.context().close();
   });
 });
