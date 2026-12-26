@@ -3,6 +3,8 @@
 > **Initial Audit Baseline:** `main` @ `1778bb3` (v1.6) · **Date:** 2026-12-26 · **Initial Tests:** 48 files / 302 tests (`62.82 %` statements)
 > **Remediation Completed (`v1.7`):** Sprints A, B & C merged into `main` via PR [#60](https://github.com/punkueberfall/ortinga-drive/pull/60) (`ef7b534`), PR [#61](https://github.com/punkueberfall/ortinga-drive/pull/61) (`fd710b7`), and PR [#62](https://github.com/punkueberfall/ortinga-drive/pull/62) (`0ab5ec0`) · **Post-Fix Baseline:** **51 test files / 321 tests passing** (`63.86 %` statements, `57.11 %` branches, `65.54 %` lines) · `npm audit --omit=dev` = `0 vulnerabilities`.
 >
+> **Correction (2026-12-26):** A later review found that finding #5 / S2 was not fully fixed in `v1.7`: on Node/Docker all clients still shared one rate limit, and wrong API tokens were never slowed down. Both are fixed since [#83](https://github.com/punkueberfall/ortinga-drive/pull/83). The scores below are a self-assessment and were not updated.
+>
 > **Purpose:** An unfiltered, evidence-based audit across **Architecture & Algorithmic Correctness**, **Security & Backend Operations**, and **UI/UX, Accessibility & Driver Workflows**. Every finding below is tied to exact file paths, line numbers, concrete failure/exploit scenarios, and verified fixes.
 
 ---
