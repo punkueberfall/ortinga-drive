@@ -124,7 +124,12 @@ export function effectiveTirePhysics(
     return { crr: baseCrr, cdDelta: 0, extraMassKg: 0 };
   }
 
-  let crr = TIRE_EFFICIENCY_CRR[profile.efficiencyClass] ?? baseCrr;
+  // The vehicle value already describes its factory (class A) tires on the road, so the label only
+  // scales it. Using the drum-test label value directly would make every choice too efficient.
+  let crr =
+    baseCrr *
+    ((TIRE_EFFICIENCY_CRR[profile.efficiencyClass] ?? TIRE_EFFICIENCY_CRR.A) /
+      TIRE_EFFICIENCY_CRR.A);
   if (profile.season === 'summer') {
     // Pure summer compounds stiffen slightly near freezing.
     if (tempC < 4) crr += 0.0003;

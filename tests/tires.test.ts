@@ -33,6 +33,22 @@ describe('Tire & Wheel Physics Model (EU 2020/740, #63)', () => {
     expect(isCustomTireProfile(DEFAULT_TIRE_PROFILE)).toBe(false);
   });
 
+  it('never plans less energy than without a tire choice (#74)', () => {
+    const energy = (tireProfile?: TireProfile) =>
+      calculateSegmentEnergy({ ...highwaySegment, tempC: 5 }, vehicle, {
+        ...DEFAULT_TRIP_OPTIONS,
+        tireProfile,
+      }).totalKwh;
+    const baseline = energy();
+    expect(energy(DEFAULT_TIRE_PROFILE)).toBeCloseTo(baseline, 6);
+    for (const { season, efficiencyClass } of TIRE_PRESETS) {
+      expect(
+        energy({ season, efficiencyClass, wheelSizeDelta: 0 }),
+        `${season} ${efficiencyClass}`,
+      ).toBeGreaterThanOrEqual(baseline - 1e-9);
+    }
+  });
+
   it('increases rolling resistance and segment energy monotonically from EU Label A to E', () => {
     const classes: TireEfficiencyClass[] = ['A', 'B', 'C', 'D', 'E'];
     const energies = classes.map((efficiencyClass) =>
