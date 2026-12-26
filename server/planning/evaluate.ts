@@ -50,7 +50,10 @@ export async function evaluateRoute(
 
   const { baseEnriched, chargerRes, econtrolWarnings, loadWeather, weatherKeyExtra } =
     await loadCorridor(rawRoute, context);
-  const lockedIds = req.lockedChargerIds ?? [];
+  const lockedTargets = req.lockedChargerTargets ?? {};
+  const lockedIds = Array.from(
+    new Set([...(req.lockedChargerIds ?? []), ...Object.keys(lockedTargets)]),
+  );
   const excludedIds = [...(req.excludedChargerIds ?? [])];
   const favoriteIds = req.favoriteChargerIds ?? [];
 
@@ -83,6 +86,7 @@ export async function evaluateRoute(
     excludedIds,
     favoriteIds,
     baseWaypointResets,
+    lockedTargets,
   );
 
   let provider = rawRoute.provider;
@@ -147,6 +151,7 @@ export async function evaluateRoute(
             [...excludedIds, suspect.station.id],
             favoriteIds,
             baseWaypointResets,
+            lockedTargets,
           );
 
           if (altOpt.chargingStops.length > 0) {
@@ -191,6 +196,7 @@ export async function evaluateRoute(
         req.options,
         rerouted.stopKms,
         reroutedWaypointResets,
+        lockedTargets,
       );
 
       opt = { ...replanned, warnings: [...opt.warnings, ...replanned.warnings] };
@@ -254,6 +260,7 @@ export async function evaluateRoute(
         excludedIds,
         favoriteIds,
         waypointResets: baseWaypointResets,
+        lockedTargets,
         trafficDelayMin: finalTrafficDelayMin,
       });
 

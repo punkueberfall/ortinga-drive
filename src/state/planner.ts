@@ -72,6 +72,7 @@ export interface PlannerState {
   } | null;
   reviewTrip: boolean;
   lockedChargerIds: string[];
+  lockedChargerTargets: Record<string, number>;
   excludedChargerIds: string[];
   showVehicleModal: boolean;
   showSettingsModal: boolean;
@@ -129,6 +130,7 @@ export function initialState(): PlannerState {
     // navigation
     reviewTrip: false,
     lockedChargerIds: [],
+    lockedChargerTargets: {},
     excludedChargerIds: [],
     // dialogs
     showVehicleModal: false,
@@ -191,6 +193,7 @@ export function createPlannerStore(initial = initialState()) {
       setPlaceEditor: setter('placeEditor'),
       setReviewTrip: setter('reviewTrip'),
       setLockedChargerIds: setter('lockedChargerIds'),
+      setLockedChargerTargets: setter('lockedChargerTargets'),
       setExcludedChargerIds: setter('excludedChargerIds'),
       setShowVehicleModal: setter('showVehicleModal'),
       setShowSettingsModal: setter('showSettingsModal'),

@@ -3,7 +3,12 @@ import { OfflineMapButton } from './OfflineMapButton';
 import { RouteComparison } from './RouteComparison';
 import type { Measurement, TripCalibration } from '../../shared/calibration';
 import type { LiveSocReading } from '../../shared/types';
-import { itinerary, routeStatus } from '../../shared/journey';
+import {
+  estimateTripCostBreakdown,
+  findAlpineDip,
+  itinerary,
+  routeStatus,
+} from '../../shared/journey';
 import { arrivalSocBand } from '../../shared/uncertainty';
 import {
   Activity,
@@ -64,10 +69,13 @@ interface TripSummaryProps {
   destinationReserve: number;
   bikeRackMounted?: boolean;
   departureTimeIso?: string;
+  homeElectricityPriceEurPerKwh?: number;
+  lockedChargerTargets?: Record<string, number>;
   tomtomKey?: string;
   econtrolKey?: string;
   onSwapCharger: (oldId: string, newId: string) => void;
   onExcludeCharger: (chargerId: string) => void;
+  onSetStopTarget?: (chargerId: string, targetSocPct: number | null) => void;
   onSelectAlternative?: (altId: string) => void;
   maxHighwaySpeedKmh?: number;
   onSelectSpeed?: (speedKmh: number) => void;
@@ -101,10 +109,13 @@ export function TripSummary({
   destinationReserve,
   bikeRackMounted,
   departureTimeIso,
+  homeElectricityPriceEurPerKwh,
+  lockedChargerTargets,
   tomtomKey,
   econtrolKey,
   onSwapCharger,
   onExcludeCharger,
+  onSetStopTarget,
   onSelectAlternative,
   maxHighwaySpeedKmh,
   onSelectSpeed,
@@ -121,6 +132,7 @@ export function TripSummary({
   const [editingNoteStationId, setEditingNoteStationId] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
   const [expandedTollId, setExpandedTollId] = useState<string | null>(null);
+  const [showCostBreakdown, setShowCostBreakdown] = useState(false);
   const [destChargers, setDestChargers] = useState<ChargerStation[] | null>(null);
   const [loadingDestChargers, setLoadingDestChargers] = useState(false);
   const [destChargersError, setDestChargersError] = useState<string | null>(null);
@@ -209,6 +221,16 @@ export function TripSummary({
 
   const visits = itinerary(plan);
   const arrivalBand = arrivalSocBand(plan);
+  const alpineDip = findAlpineDip(plan.profile);
+  const costBreakdown = estimateTripCostBreakdown(
+    plan,
+    capacity,
+    homeElectricityPriceEurPerKwh ?? 0.22,
+  );
+  const showCostPill =
+    plan.chargingStops.length > 0 ||
+    costBreakdown.homeCostEur > 0.1 ||
+    costBreakdown.estimatedTollsEur > 0;
   const finalLegKm = Math.max(0, summary.totalDistanceKm - (visits.at(-1)?.km ?? 0));
   const [accepted, setAccepted] = useState<RoutePlanResponse | null>(null);
   const missingChargers =
@@ -347,13 +369,19 @@ export function TripSummary({
             </strong>{' '}
             kWh/100
           </span>
-          {plan.chargingStops.length > 0 && (
-            <span className="flex items-center gap-1 rounded-lg bg-slate-950/70 px-2 py-1">
+          {showCostPill && (
+            <button
+              type="button"
+              aria-expanded={showCostBreakdown}
+              onClick={() => setShowCostBreakdown((prev) => !prev)}
+              className="flex items-center gap-1 rounded-lg bg-slate-950/70 px-2 py-1 hover:bg-slate-800 transition cursor-pointer"
+              title={t('Gesamtkosten-Aufschlüsselung anzeigen', 'Show total trip cost breakdown')}
+            >
               <Zap className="h-3.5 w-3.5 text-amber-400" />
               <strong className="text-emerald-300">
-                ~{formatDecimal(summary.estimatedChargingCostEur, 2)} €
+                ~{formatDecimal(costBreakdown.totalCostEur, 2)} €
               </strong>
-            </span>
+            </button>
           )}
           <button
             type="button"
@@ -376,6 +404,32 @@ export function TripSummary({
             )}
           </button>
         </div>
+
+        {showCostPill && showCostBreakdown && (
+          <div className="rounded-xl border border-white/10 bg-slate-950/70 px-3 py-2 text-[11px] text-slate-300 num">
+            {t('Zuhause (Start-Akku)', 'Home (start battery)')}{' '}
+            <strong className="text-slate-100">
+              ~{formatDecimal(costBreakdown.homeCostEur, 2)} €
+            </strong>{' '}
+            ({formatDecimal(costBreakdown.homeKwh, 1)} kWh) + {t('Unterwegs (DC)', 'En-route (DC)')}{' '}
+            <strong className="text-slate-100">
+              ~{formatDecimal(costBreakdown.dcCostEur, 2)} €
+            </strong>
+            {costBreakdown.estimatedTollsEur > 0 && (
+              <>
+                {' '}
+                + {t('Streckenmaut', 'Section tolls')}{' '}
+                <strong className="text-slate-100">
+                  ~{formatDecimal(costBreakdown.estimatedTollsEur, 2)} €
+                </strong>
+              </>
+            )}{' '}
+            = {t('Gesamt', 'Total')}{' '}
+            <strong className="text-emerald-300">
+              ~{formatDecimal(costBreakdown.totalCostEur, 2)} €
+            </strong>
+          </div>
+        )}
 
         {/* Warnings (only if present) */}
         {plan.warnings.length > 0 && (
@@ -555,6 +609,20 @@ export function TripSummary({
           </div>
         )}
       </div>
+
+      {alpineDip && (
+        <div className="flex items-start gap-2 rounded-2xl border border-sky-500/35 bg-sky-500/10 px-3.5 py-2.5 text-xs text-sky-100 num">
+          <span aria-hidden="true" className="shrink-0">
+            ⛰️
+          </span>
+          <span>
+            {t(
+              `Pass-Tiefpunkt bei km ${Math.round(alpineDip.distanceKm)} (${alpineDip.elevationM.toLocaleString('de-AT')} m): ~${Math.round(alpineDip.socPct)} % Akku — danach +${Math.round(alpineDip.regenGainAfterPct)} % Rekuperation bergab`,
+              `Pass low point at km ${Math.round(alpineDip.distanceKm)} (${alpineDip.elevationM.toLocaleString('en-US')} m): ~${Math.round(alpineDip.socPct)}% battery — then +${Math.round(alpineDip.regenGainAfterPct)}% regen downhill`,
+            )}
+          </span>
+        </div>
+      )}
 
       {!outdated && onSelectAlternative && (
         <RouteComparison
@@ -806,6 +874,8 @@ export function TripSummary({
                 onCloseEditNote={() => setEditingNoteStationId(null)}
                 onSwapCharger={onSwapCharger}
                 onExcludeCharger={onExcludeCharger}
+                lockedTargetSocPct={lockedChargerTargets?.[stop.station.id]}
+                onSetStopTarget={onSetStopTarget}
                 onSaveStationNote={onSaveStationNote}
               />
             );

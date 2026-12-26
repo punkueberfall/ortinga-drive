@@ -25,6 +25,7 @@ export function computeSpeedTradeoffs(params: {
   excludedIds: string[];
   favoriteIds: string[];
   waypointResets?: WaypointChargeReset[];
+  lockedTargets?: Record<string, number>;
   trafficDelayMin?: number;
 }): SpeedTradeoffOption[] {
   const {
@@ -36,6 +37,7 @@ export function computeSpeedTradeoffs(params: {
     excludedIds,
     favoriteIds,
     waypointResets = [],
+    lockedTargets = {},
     trafficDelayMin = 0,
   } = params;
   if (samples.length < 2) return [];
@@ -68,6 +70,7 @@ export function computeSpeedTradeoffs(params: {
       excludedIds,
       favoriteIds,
       waypointResets,
+      lockedTargets,
     );
     const drivingMin = Number((opt.drivingTimeMin + trafficDelayMin).toFixed(1));
     const totalMin = Number((drivingMin + opt.chargingTimeMin).toFixed(1));

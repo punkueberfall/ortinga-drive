@@ -67,6 +67,7 @@ export function DestinationsPanel({
     setQuickPickTarget,
     setPlaceEditor,
     setLockedChargerIds,
+    setLockedChargerTargets,
     setExcludedChargerIds,
   } = useFields(
     'options',
@@ -89,6 +90,7 @@ export function DestinationsPanel({
     'setQuickPickTarget',
     'setPlaceEditor',
     'setLockedChargerIds',
+    'setLockedChargerTargets',
     'setExcludedChargerIds',
   );
   const {
@@ -163,6 +165,7 @@ export function DestinationsPanel({
               onChange={(p) => {
                 setOrigin(p);
                 setLockedChargerIds([]);
+                setLockedChargerTargets({});
                 setExcludedChargerIds([]);
               }}
               tomtomApiKey={tomtomKey}
@@ -297,6 +300,7 @@ export function DestinationsPanel({
                 setDestination(p);
                 setFocusDestInput(false);
                 setLockedChargerIds([]);
+                setLockedChargerTargets({});
                 setExcludedChargerIds([]);
               }}
               tomtomApiKey={tomtomKey}

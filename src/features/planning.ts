@@ -38,6 +38,8 @@ export function usePlanning(sheet: ReturnType<typeof useSheet>) {
     setReviewTrip,
     lockedChargerIds,
     setLockedChargerIds,
+    lockedChargerTargets,
+    setLockedChargerTargets,
     excludedChargerIds,
     setExcludedChargerIds,
     showVehicleModal,
@@ -69,6 +71,8 @@ export function usePlanning(sheet: ReturnType<typeof useSheet>) {
     'setReviewTrip',
     'lockedChargerIds',
     'setLockedChargerIds',
+    'lockedChargerTargets',
+    'setLockedChargerTargets',
     'excludedChargerIds',
     'setExcludedChargerIds',
     'showVehicleModal',
@@ -119,6 +123,7 @@ export function usePlanning(sheet: ReturnType<typeof useSheet>) {
         drivenSegments,
         stationNotes,
         lockedChargerIds,
+        lockedChargerTargets,
         excludedChargerIds,
         tomtomKey,
         econtrolKey,
@@ -134,6 +139,7 @@ export function usePlanning(sheet: ReturnType<typeof useSheet>) {
       drivenSegments,
       stationNotes,
       lockedChargerIds,
+      lockedChargerTargets,
       excludedChargerIds,
       tomtomKey,
       econtrolKey,
@@ -144,8 +150,12 @@ export function usePlanning(sheet: ReturnType<typeof useSheet>) {
   const stale = currentInputs !== plannedInputs;
   /** Trip options with the arrival reserve that applies to the current destination. */
   const tripOptions = effectiveOptions(options, options.roundTrip ? origin : destination);
+  const effectiveLockedIds = useMemo(
+    () => Array.from(new Set([...lockedChargerIds, ...Object.keys(lockedChargerTargets)])),
+    [lockedChargerIds, lockedChargerTargets],
+  );
   const status: ReturnType<typeof routeStatus> = plan
-    ? routeStatus(plan, tripOptions, lockedChargerIds)
+    ? routeStatus(plan, tripOptions, effectiveLockedIds)
     : 'incomplete';
 
   const runPlan = async (overrides?: {
@@ -155,6 +165,7 @@ export function usePlanning(sheet: ReturnType<typeof useSheet>) {
     options?: TripOptions;
     vehicle?: VehicleProfile;
     locked?: string[];
+    lockedTargets?: Record<string, number>;
     excluded?: string[];
     stayInDrive?: boolean;
   }) => {
@@ -163,6 +174,7 @@ export function usePlanning(sheet: ReturnType<typeof useSheet>) {
     const rawWaypoints = overrides?.waypoints ?? waypoints;
     const useOptions = overrides?.options ?? options;
     const useLocked = overrides?.locked ?? lockedChargerIds;
+    const useLockedTargets = overrides?.lockedTargets ?? lockedChargerTargets;
     const useExcluded = overrides?.excluded ?? excludedChargerIds;
     const vehicle = overrides?.vehicle ?? activeVehicle;
 
@@ -176,6 +188,7 @@ export function usePlanning(sheet: ReturnType<typeof useSheet>) {
       drivenSegments,
       stationNotes,
       lockedChargerIds: useLocked,
+      lockedChargerTargets: useLockedTargets,
       excludedChargerIds: useExcluded,
       tomtomKey,
       econtrolKey,
@@ -258,15 +271,19 @@ export function usePlanning(sheet: ReturnType<typeof useSheet>) {
     setDestination(origin);
     setWaypoints([...waypoints].reverse());
     setLockedChargerIds([]);
+    setLockedChargerTargets({});
     setExcludedChargerIds([]);
   };
 
   const handleExcludeCharger = (chargerId: string) => {
     const nextExcluded = [...excludedChargerIds, chargerId];
     const nextLocked = lockedChargerIds.filter((id) => id !== chargerId);
+    const nextTargets = { ...lockedChargerTargets };
+    delete nextTargets[chargerId];
     setExcludedChargerIds(nextExcluded);
     setLockedChargerIds(nextLocked);
-    runPlan({ locked: nextLocked, excluded: nextExcluded });
+    setLockedChargerTargets(nextTargets);
+    runPlan({ locked: nextLocked, lockedTargets: nextTargets, excluded: nextExcluded });
   };
 
   const handleLockCharger = (chargerId: string) => {
@@ -277,6 +294,23 @@ export function usePlanning(sheet: ReturnType<typeof useSheet>) {
     runPlan({ locked: nextLocked, excluded: nextExcluded });
   };
 
+  const handleSetStopTarget = (chargerId: string, targetSocPct: number | null) => {
+    const nextTargets = { ...lockedChargerTargets };
+    let nextLocked = lockedChargerIds;
+    let nextExcluded = excludedChargerIds;
+    if (targetSocPct === null) {
+      delete nextTargets[chargerId];
+    } else {
+      nextTargets[chargerId] = targetSocPct;
+      nextLocked = Array.from(new Set([...lockedChargerIds, chargerId]));
+      nextExcluded = excludedChargerIds.filter((id) => id !== chargerId);
+    }
+    setLockedChargerTargets(nextTargets);
+    setLockedChargerIds(nextLocked);
+    setExcludedChargerIds(nextExcluded);
+    runPlan({ locked: nextLocked, lockedTargets: nextTargets, excluded: nextExcluded });
+  };
+
   const handleSwapCharger = (oldId: string, newId: string) => {
     const nextExcluded = Array.from(new Set([...excludedChargerIds, oldId])).filter(
       (id) => id !== newId,
@@ -284,9 +318,12 @@ export function usePlanning(sheet: ReturnType<typeof useSheet>) {
     const nextLocked = Array.from(
       new Set([...lockedChargerIds.filter((id) => id !== oldId), newId]),
     );
+    const nextTargets = { ...lockedChargerTargets };
+    delete nextTargets[oldId];
     setExcludedChargerIds(nextExcluded);
     setLockedChargerIds(nextLocked);
-    runPlan({ locked: nextLocked, excluded: nextExcluded });
+    setLockedChargerTargets(nextTargets);
+    runPlan({ locked: nextLocked, lockedTargets: nextTargets, excluded: nextExcluded });
   };
 
   return {
@@ -305,6 +342,7 @@ export function usePlanning(sheet: ReturnType<typeof useSheet>) {
     handleSwapEndpoints,
     handleExcludeCharger,
     handleLockCharger,
+    handleSetStopTarget,
     handleSwapCharger,
     handleSelectAlternative,
   } as const;

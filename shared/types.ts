@@ -383,6 +383,8 @@ export interface TripOptions {
   defaultFallbackPriceEurPerKwh: number;
   preferSingleFastStops: boolean;
   batteryPreconditioning: boolean;
+  preheatedAtDeparture?: boolean;
+  homeElectricityPriceEurPerKwh?: number;
 }
 
 /** Fields that belong to one trip rather than to the user's standing preferences. */
@@ -414,6 +416,7 @@ export interface RoutePlanRequest {
   ocmApiKey?: string;
   includeAlternatives?: boolean;
   lockedChargerIds?: string[];
+  lockedChargerTargets?: Record<string, number>;
   excludedChargerIds?: string[];
   favoriteChargerIds?: string[];
 }

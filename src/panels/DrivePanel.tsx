@@ -38,6 +38,8 @@ export function DrivePanel({
     setReviewTrip,
     lockedChargerIds,
     setLockedChargerIds,
+    lockedChargerTargets,
+    setLockedChargerTargets,
     excludedChargerIds,
     setExcludedChargerIds,
     liveSocReading,
@@ -56,6 +58,8 @@ export function DrivePanel({
     'setReviewTrip',
     'lockedChargerIds',
     'setLockedChargerIds',
+    'lockedChargerTargets',
+    'setLockedChargerTargets',
     'excludedChargerIds',
     'setExcludedChargerIds',
     'liveSocReading',
@@ -114,18 +118,23 @@ export function DrivePanel({
           const excluded = excludedChargerIds.filter((id) => id !== lock);
           if (lock && !locked.includes(lock)) locked.push(lock);
           if (exclude && !excluded.includes(exclude)) excluded.push(exclude);
+          const nextTargets = Object.fromEntries(
+            Object.entries(lockedChargerTargets).filter(([id]) => locked.includes(id)),
+          );
           setExcludedChargerIds(excluded);
           setOrigin(nextOrigin);
           setDestination(end);
           setOptions(nextOpts);
           setWaypoints(remaining);
           setLockedChargerIds(locked);
+          setLockedChargerTargets(nextTargets);
           const updated = await runPlan({
             origin: nextOrigin,
             destination: end,
             waypoints: remaining,
             options: nextOpts,
             locked,
+            lockedTargets: nextTargets,
             excluded,
             stayInDrive: true,
           });

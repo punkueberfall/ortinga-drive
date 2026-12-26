@@ -23,6 +23,7 @@ export function ResultPanel({
     | 'tripOptions'
     | 'runPlan'
     | 'handleExcludeCharger'
+    | 'handleSetStopTarget'
     | 'handleSwapCharger'
     | 'handleSelectAlternative'
     | 'isCurrentPlanSaved'
@@ -49,6 +50,7 @@ export function ResultPanel({
     setReviewTrip,
     setPanelOpen,
     liveSocReading,
+    lockedChargerTargets,
   } = useFields(
     'options',
     'setOptions',
@@ -63,6 +65,7 @@ export function ResultPanel({
     'setReviewTrip',
     'setPanelOpen',
     'liveSocReading',
+    'lockedChargerTargets',
   );
   const {
     activeVehicle,
@@ -76,6 +79,7 @@ export function ResultPanel({
     tripOptions,
     runPlan,
     handleExcludeCharger,
+    handleSetStopTarget,
     handleSwapCharger,
     handleSelectAlternative,
     isCurrentPlanSaved,
@@ -236,10 +240,13 @@ export function ResultPanel({
         reading={liveSocReading}
         bikeRackMounted={options.bikeRackMounted}
         departureTimeIso={options.departureTimeIso}
+        homeElectricityPriceEurPerKwh={options.homeElectricityPriceEurPerKwh}
+        lockedChargerTargets={lockedChargerTargets}
         tomtomKey={tomtomKey}
         econtrolKey={econtrolKey}
         onSwapCharger={handleSwapCharger}
         onExcludeCharger={handleExcludeCharger}
+        onSetStopTarget={handleSetStopTarget}
         onSelectAlternative={handleSelectAlternative}
         maxHighwaySpeedKmh={options.maxHighwaySpeedKmh}
         onSelectSpeed={(speed) => {

@@ -53,7 +53,10 @@ export async function planTrip(
     if (result) results.push(result);
   }
 
-  const status = (r: RoutePlanResponse) => routeStatus(r, req.options, req.lockedChargerIds);
+  const allLockedIds = Array.from(
+    new Set([...(req.lockedChargerIds ?? []), ...Object.keys(req.lockedChargerTargets ?? {})]),
+  );
+  const status = (r: RoutePlanResponse) => routeStatus(r, req.options, allLockedIds);
   const rank = (r: RoutePlanResponse) => ({ ready: 0, reserve: 1 })[status(r) as string] ?? 2;
   const goal = req.options.routeOptimizationGoal;
   // Stable sort: ties, and the whole scenic goal, keep the provider's order.

@@ -108,6 +108,9 @@ export function validateRoutePlanRequest(body: unknown): string | null {
   if (!optInRange(o.minChargerPowerKw, 11, 500)) {
     return 'Ungültige Mindest-Ladeleistung (11–500 kW).';
   }
+  if (!optInRange(o.homeElectricityPriceEurPerKwh, 0, 2.0)) {
+    return 'Ungültiger Heimstrom-Preis (0–2 €/kWh).';
+  }
   if (o.cargoMode !== undefined && !VALID_CARGO_MODES.has(o.cargoMode)) {
     return 'Ungültiger Beladungsmodus.';
   }
@@ -137,6 +140,27 @@ export function validateRoutePlanRequest(body: unknown): string | null {
     !isStringList(req.favoriteChargerIds)
   ) {
     return 'Ungültige Liste fixierter, favorisierter oder ausgeschlossener Lader.';
+  }
+  if (req.lockedChargerTargets !== undefined) {
+    const targets = req.lockedChargerTargets;
+    const isPlainObj =
+      Boolean(targets) &&
+      typeof targets === 'object' &&
+      !Array.isArray(targets) &&
+      (Object.getPrototypeOf(targets) === Object.prototype ||
+        Object.getPrototypeOf(targets) === null);
+    if (!isPlainObj) {
+      return 'Ungültige Ladeziele für fixierte Ladestopps (20–100 %).';
+    }
+    const entries = Object.entries(targets);
+    if (
+      entries.length > 20 ||
+      !entries.every(
+        ([id, pct]) => typeof id === 'string' && id.length > 0 && inRange(pct, 20, 100),
+      )
+    ) {
+      return 'Ungültige Ladeziele für fixierte Ladestopps (20–100 %).';
+    }
   }
   return null;
 }

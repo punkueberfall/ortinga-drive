@@ -36,6 +36,7 @@ export interface PlanRequestInput {
   drivenSegments?: DrivenSegment[];
   stationNotes: StationNote[];
   lockedChargerIds: string[];
+  lockedChargerTargets?: Record<string, number>;
   excludedChargerIds: string[];
   tomtomKey?: string;
   econtrolKey?: string;
@@ -74,6 +75,15 @@ export function buildEffectivePlanRequest(input: PlanRequestInput): {
   const favoriteChargerIds = Array.from(
     new Set(input.stationNotes.filter((n) => n.rating === 'favorite').map((n) => n.stationId)),
   ).sort();
+  const excludedSet = new Set(excludedChargerIds);
+  const lockedTargetEntries = Object.entries(input.lockedChargerTargets ?? {})
+    .filter(([id, pct]) => !excludedSet.has(id) && Number.isFinite(pct))
+    .sort(([a], [b]) => a.localeCompare(b));
+  const lockedChargerTargets =
+    lockedTargetEntries.length > 0 ? Object.fromEntries(lockedTargetEntries) : undefined;
+  const effectiveLockedChargerIds = Array.from(
+    new Set([...lockedChargerIds, ...lockedTargetEntries.map(([id]) => id)]),
+  ).sort();
   const includeAlternatives = validWaypoints.length === 0 && !input.options.roundTrip;
 
   const options = effectiveOptions(
@@ -88,7 +98,8 @@ export function buildEffectivePlanRequest(input: PlanRequestInput): {
     vehicle: effectiveVehicle,
     options,
     includeAlternatives,
-    lockedChargerIds,
+    lockedChargerIds: effectiveLockedChargerIds,
+    lockedChargerTargets: lockedChargerTargets ?? {},
     excludedChargerIds,
     favoriteChargerIds,
   };
@@ -109,7 +120,8 @@ export function buildEffectivePlanRequest(input: PlanRequestInput): {
     econtrolApiKey: input.econtrolKey || undefined,
     ocmApiKey: input.ocmKey || undefined,
     includeAlternatives,
-    lockedChargerIds,
+    lockedChargerIds: effectiveLockedChargerIds,
+    ...(lockedChargerTargets ? { lockedChargerTargets } : {}),
     excludedChargerIds,
     favoriteChargerIds,
   };

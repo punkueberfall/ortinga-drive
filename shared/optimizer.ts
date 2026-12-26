@@ -59,6 +59,25 @@ export interface OptimizationOutput {
 /** Lowest charge target the planner uses; lower targets make most long trips infeasible. */
 export const MIN_CHARGE_TARGET_SOC_PCT = 60;
 
+/**
+ * Resolves the starting battery temperature used for DC preconditioning and charge curves.
+ * When preheated in a garage / at a wallbox (and no live battery sensor overrides it),
+ * the first leg starts at least at 16 °C.
+ */
+function effectiveBatteryTempC(
+  ambientTempC: number,
+  options: TripOptions,
+  isFirstLeg: boolean,
+): number {
+  if (typeof options.liveBatteryTempC === 'number' && Number.isFinite(options.liveBatteryTempC)) {
+    return options.liveBatteryTempC;
+  }
+  if (isFirstLeg && options.preheatedAtDeparture) {
+    return Math.max(ambientTempC, 16);
+  }
+  return ambientTempC;
+}
+
 export function evaluateRouteSegments(
   samples: RouteSample[],
   vehicle: VehicleProfile,
@@ -114,27 +133,35 @@ export function evaluateRouteSegments(
       options,
     );
 
-    cumEnergyKwh += segRes.totalKwh;
+    let segHvacKwh = segRes.hvacAndAuxKwh;
+    let segTotalKwh = segRes.totalKwh;
+    if (options.preheatedAtDeparture && curr.tempC < 10 && curr.distanceKm <= 25) {
+      const savedHvacKwh = segHvacKwh * 0.45;
+      segHvacKwh -= savedHvacKwh;
+      segTotalKwh -= savedHvacKwh;
+    }
+
+    cumEnergyKwh += segTotalKwh;
     cumDurationSec += segRes.durationSec;
 
-    breakdown.totalKwh += segRes.totalKwh;
+    breakdown.totalKwh += segTotalKwh;
     breakdown.aerodynamicKwh += segRes.aerodynamicKwh;
     breakdown.rollingKwh += segRes.rollingKwh;
     breakdown.elevationNetKwh += segRes.elevationNetKwh;
     breakdown.elevationClimbKwh += segRes.elevationClimbKwh;
     breakdown.regenRecoveredKwh += segRes.regenRecoveredKwh;
-    breakdown.hvacAndAuxKwh += segRes.hvacAndAuxKwh;
+    breakdown.hvacAndAuxKwh += segHvacKwh;
     breakdown.windImpactKwh += segRes.windImpactKwh;
 
     const consumptionKwhPer100 =
       segDistanceKm > 0.05
-        ? Math.max(-25, Math.min(60, (segRes.totalKwh / segDistanceKm) * 100))
+        ? Math.max(-25, Math.min(60, (segTotalKwh / segDistanceKm) * 100))
         : vehicle.referenceConsumption110Kwh100;
 
     evaluated.push({
       ...curr,
       segDistanceKm,
-      segEnergyKwh: segRes.totalKwh,
+      segEnergyKwh: segTotalKwh,
       segDurationSec: segRes.durationSec,
       cumEnergyKwh,
       cumDurationSec,
@@ -394,6 +421,7 @@ function solveChargingStopsDp(params: {
   vehicle: VehicleProfile;
   options: TripOptions;
   lockedSet: Set<string>;
+  lockedTargets?: Record<string, number>;
   favoriteSet: Set<string>;
   floorSoc: number;
   minSafeMidwaySoc: number;
@@ -407,6 +435,7 @@ function solveChargingStopsDp(params: {
     vehicle,
     options,
     lockedSet,
+    lockedTargets = {},
     favoriteSet,
     floorSoc,
     minSafeMidwaySoc,
@@ -415,6 +444,7 @@ function solveChargingStopsDp(params: {
   const legEndKm = params.endKm ?? totalDistanceKm;
   const legStartSocPct = params.startSocPct ?? options.startSocPct;
   const legDestMinSocPct = params.destMinSocPct ?? options.minDestinationSocPct;
+  const isFirstLeg = legStartKm === 0;
 
   const N = candidates.length;
   const DEST = N + 1;
@@ -519,11 +549,7 @@ function solveChargingStopsDp(params: {
   const nodeDriveMin: number[] = [0];
   for (let i = 1; i <= N; i++) {
     const sample = interpolateSampleAtKm(evaluated, candidates[i - 1].routeKm);
-    nodeTempC.push(
-      typeof options.liveBatteryTempC === 'number' && Number.isFinite(options.liveBatteryTempC)
-        ? options.liveBatteryTempC
-        : sample.tempC,
-    );
+    nodeTempC.push(effectiveBatteryTempC(sample.tempC, options, isFirstLeg));
     nodeDriveMin.push(Math.max(0, (sample.cumDurationSec - legStartDurationSec) / 60));
   }
 
@@ -596,11 +622,16 @@ function solveChargingStopsDp(params: {
         }
 
         const stationV = candidates[v - 1];
+        const rawForced = lockedTargets[stationV.id];
+        const forcedMinDep =
+          typeof rawForced === 'number' && Number.isFinite(rawForced)
+            ? Math.max(20, Math.min(100, Math.round(rawForced)))
+            : undefined;
         const effectiveMaxTarget = vLocked
-          ? Math.max(userMaxLimit, Math.min(100, Math.ceil(arrivalSocV + 1)))
+          ? Math.max(userMaxLimit, forcedMinDep ?? 0, Math.min(100, Math.ceil(arrivalSocV + 1)))
           : userMaxLimit;
         const minChargeTo = vLocked
-          ? Math.min(effectiveMaxTarget, Math.ceil(arrivalSocV + 1))
+          ? Math.min(effectiveMaxTarget, Math.max(Math.ceil(arrivalSocV + 1), forcedMinDep ?? 0))
           : Math.min(userMaxLimit, Math.ceil(arrivalSocV + 6));
         if (minChargeTo > effectiveMaxTarget) continue;
 
@@ -625,6 +656,9 @@ function solveChargingStopsDp(params: {
           targetSet.add(b);
         }
         targetSet.add(effectiveMaxTarget);
+        if (forcedMinDep !== undefined) {
+          targetSet.add(Math.max(forcedMinDep, Math.min(100, Math.ceil(arrivalSocV))));
+        }
         if (vLocked) targetSet.add(Math.min(100, Math.ceil(arrivalSocV + 1)));
 
         const overheadTimeMin = STOP_OVERHEAD_MIN;
@@ -640,7 +674,7 @@ function solveChargingStopsDp(params: {
 
         for (const depSocV of targetSet) {
           if (!vLocked && depSocV <= arrivalSocV + 4) continue;
-          if (vLocked && depSocV < arrivalSocV) continue;
+          if (vLocked && depSocV < Math.max(arrivalSocV, forcedMinDep ?? 0)) continue;
           const sim = simulateChargingSession(
             vehicle,
             arrivalSocV,
@@ -752,6 +786,7 @@ function buildPlannedStop(params: {
   alternatives: ChargerStation[];
   alreadyWarmFromPrevCharge?: boolean;
   legStartDurationSec?: number;
+  isFirstLeg?: boolean;
 }): PlannedChargingStop {
   const {
     station,
@@ -764,12 +799,10 @@ function buildPlannedStop(params: {
     options,
     alreadyWarmFromPrevCharge = false,
     legStartDurationSec = 0,
+    isFirstLeg = legStartDurationSec === 0,
   } = params;
   const localSample = interpolateSampleAtKm(evaluated, routeKm);
-  const effTempC =
-    typeof options.liveBatteryTempC === 'number' && Number.isFinite(options.liveBatteryTempC)
-      ? options.liveBatteryTempC
-      : localSample.tempC;
+  const effTempC = effectiveBatteryTempC(localSample.tempC, options, isFirstLeg);
   const driveTimeMin = Math.max(0, (localSample.cumDurationSec - legStartDurationSec) / 60);
 
   const sim = simulateChargingSession(
@@ -961,6 +994,7 @@ export function replanStopsOnRoute(
   options: TripOptions,
   projectedStops?: number[],
   waypointResets: WaypointChargeReset[] = [],
+  lockedTargets: Record<string, number> = {},
 ): OptimizationOutput {
   const warnings: string[] = [];
   const { evaluated, breakdown, totalDurationSec } = evaluateRouteSegments(
@@ -998,13 +1032,11 @@ export function replanStopsOnRoute(
     idx: number,
     alreadyWarm: boolean,
     legStartDurationSec: number,
+    isFirstLeg: boolean,
   ): number => {
     const km = stopKms[idx];
     const sample = interpolateSampleAtKm(evaluated, km);
-    const effTempC =
-      typeof options.liveBatteryTempC === 'number' && Number.isFinite(options.liveBatteryTempC)
-        ? options.liveBatteryTempC
-        : sample.tempC;
+    const effTempC = effectiveBatteryTempC(sample.tempC, options, isFirstLeg);
     return estimatePreconditioning(
       vehicle,
       effTempC,
@@ -1046,8 +1078,9 @@ export function replanStopsOnRoute(
     }
     const leg = legSocDrop(prevKm, km);
     const alreadyWarm = stopsInCurrentLeg > 0;
+    const isFirstLeg = nextResetIdx === 0;
     const precondPct =
-      (stopPrecondKwh(i, alreadyWarm, currentLegStartDurationSec) / usableKwh) * 100;
+      (stopPrecondKwh(i, alreadyWarm, currentLegStartDurationSec, isFirstLeg) / usableKwh) * 100;
     const arrival = soc - leg.endPct - precondPct;
     if (soc - leg.peakPct - precondPct < options.minChargerArrivalSocPct - 0.5) {
       warnings.push(
@@ -1065,7 +1098,7 @@ export function replanStopsOnRoute(
     const nextPrecondPct =
       isLast || stopsAtOvernight
         ? 0
-        : (stopPrecondKwh(i + 1, true, currentLegStartDurationSec) / usableKwh) * 100;
+        : (stopPrecondKwh(i + 1, true, currentLegStartDurationSec, isFirstLeg) / usableKwh) * 100;
     const nextFloor =
       isLast && !stopsAtOvernight ? options.minDestinationSocPct : options.minChargerArrivalSocPct;
     const minSafeMidway = Math.min(options.minChargerArrivalSocPct, options.minDestinationSocPct);
@@ -1076,7 +1109,12 @@ export function replanStopsOnRoute(
       ) + 0.5,
     );
 
-    let departure = Math.max(stop.departureSocPct, arrival);
+    const rawForced = lockedTargets[stop.station.id];
+    const forcedMinDep =
+      typeof rawForced === 'number' && Number.isFinite(rawForced)
+        ? Math.max(20, Math.min(100, rawForced))
+        : undefined;
+    let departure = Math.max(stop.departureSocPct, arrival, forcedMinDep ?? 0);
     if (needed > departure) {
       const raised = Math.min(userMaxLimit, needed);
       if (raised > departure + 0.5) {
@@ -1099,6 +1137,7 @@ export function replanStopsOnRoute(
       alternatives: stop.alternatives,
       alreadyWarmFromPrevCharge: alreadyWarm,
       legStartDurationSec: currentLegStartDurationSec,
+      isFirstLeg,
     });
     plannedStops.push(replanned);
     totalChargingTimeMin += replanned.chargeTimeMin + replanned.overheadTimeMin;
@@ -1176,6 +1215,7 @@ export function optimizeChargingStops(
   excludedChargerIds: string[] = [],
   favoriteChargerIds: string[] = [],
   waypointResets: WaypointChargeReset[] = [],
+  lockedTargets: Record<string, number> = {},
 ): OptimizationOutput {
   const warnings: string[] = [];
   let effectiveOptions = options;
@@ -1199,8 +1239,16 @@ export function optimizeChargingStops(
     .map((r) => ({ ...r, departureSocPct: Math.max(10, Math.min(100, r.departureSocPct)) }))
     .sort((a, b) => a.km - b.km);
 
+  const effectiveLockedIds = Array.from(
+    new Set([...lockedChargerIds, ...Object.keys(lockedTargets)]),
+  );
+
   // Optional speed adjustment — test lower highway speed to skip a charging stop if close!
-  if (options.allowSpeedAdjustment && lockedChargerIds.length === 0 && sortedResets.length === 0) {
+  if (
+    options.allowSpeedAdjustment &&
+    effectiveLockedIds.length === 0 &&
+    sortedResets.length === 0
+  ) {
     const baseDirect = maxEnergyBetweenKm(evalRes.evaluated, 0, totalDistanceKm);
     const baseEndSoc = options.startSocPct - (baseDirect.endDeltaKwh / usableKwh) * 100;
     const baseMinSoc = options.startSocPct - (baseDirect.peakDeltaKwh / usableKwh) * 100;
@@ -1231,7 +1279,7 @@ export function optimizeChargingStops(
     totalDistanceKm > 1 ? Math.max(0.12, breakdown.totalKwh / totalDistanceKm) : 0.18;
 
   const excludedSet = new Set(excludedChargerIds);
-  const lockedSet = new Set(lockedChargerIds);
+  const lockedSet = new Set(effectiveLockedIds);
   const favoriteSet = new Set(favoriteChargerIds);
 
   const availableChargers = corridorChargers
@@ -1447,6 +1495,7 @@ export function optimizeChargingStops(
           vehicle,
           options: effectiveOptions,
           lockedSet: legLocked,
+          lockedTargets,
           favoriteSet,
           floorSoc: stage.floorSoc,
           minSafeMidwaySoc: Math.min(stage.floorSoc, leg.destMinSocPct),
@@ -1497,6 +1546,7 @@ export function optimizeChargingStops(
           alternatives: pickStopAlternatives(availableChargers, choice.station),
           alreadyWarmFromPrevCharge: prevInLeg > 0,
           legStartDurationSec: legStartDurations[lIdx] ?? 0,
+          isFirstLeg: lIdx === 0,
         });
 
         extraDetourKm += detourTotalKm;
