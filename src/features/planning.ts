@@ -8,6 +8,7 @@ import type { TripOptions, VehicleProfile } from '../../shared/types';
 import { DEFAULT_VEHICLES } from '../../shared/vehicles';
 import { pushRecentPlace } from '../lib/storage';
 import { type SelectedPlace, isSameCoords } from '../lib/places';
+import { parseSharedRouteFromUrl } from '../lib/exportRoute';
 import { localized } from '../lib/i18n';
 import { effectiveOptions } from '../lib/tripOptions';
 import { useFields } from '../state/planner';
@@ -17,6 +18,7 @@ export function usePlanning(sheet: ReturnType<typeof useSheet>) {
     vehicles,
     activeVehicleId,
     options,
+    setOptions,
     tomtomKey,
     econtrolKey,
     ocmKey,
@@ -50,6 +52,7 @@ export function usePlanning(sheet: ReturnType<typeof useSheet>) {
     'vehicles',
     'activeVehicleId',
     'options',
+    'setOptions',
     'tomtomKey',
     'econtrolKey',
     'ocmKey',
@@ -81,7 +84,10 @@ export function usePlanning(sheet: ReturnType<typeof useSheet>) {
     'setPanelOpen',
   );
   // Restore an interrupted trip once (reload, PWA killed, service-worker update).
-  const [restored] = useState(loadTripSession);
+  // A shared link brings its own trip, which profile.ts imports.
+  const [restored] = useState(() =>
+    parseSharedRouteFromUrl(window.location.search) ? null : loadTripSession(),
+  );
   const { plan, setPlan, planning, plannedInputs, adjustment, error, setError, cancel, calculate } =
     useRoutePlanner(restored);
   useEffect(() => {
@@ -89,6 +95,11 @@ export function usePlanning(sheet: ReturnType<typeof useSheet>) {
     setOrigin(restored.origin);
     setDestination(restored.destination);
     setWaypoints(restored.waypoints);
+    // The restored options come first to keep their key order: the fingerprint depends on it.
+    setOptions((prev) => ({ ...restored.options, ...prev, ...restored.options }));
+    setLockedChargerIds(restored.lockedChargerIds ?? []);
+    setLockedChargerTargets(restored.lockedChargerTargets ?? {});
+    setExcludedChargerIds(restored.excludedChargerIds ?? []);
     if (restored.cardView === 'result' || restored.cardView === 'drive') {
       setCardView(restored.cardView);
       setPanelOpen(true);
@@ -101,8 +112,32 @@ export function usePlanning(sheet: ReturnType<typeof useSheet>) {
       clearTripSession();
       return;
     }
-    saveTripSession({ plan, plannedInputs, adjustment, origin, destination, waypoints, cardView });
-  }, [plan, plannedInputs, adjustment, origin, destination, waypoints, cardView]);
+    saveTripSession({
+      plan,
+      plannedInputs,
+      adjustment,
+      origin,
+      destination,
+      waypoints,
+      cardView,
+      options,
+      lockedChargerIds,
+      lockedChargerTargets,
+      excludedChargerIds,
+    });
+  }, [
+    plan,
+    plannedInputs,
+    adjustment,
+    origin,
+    destination,
+    waypoints,
+    cardView,
+    options,
+    lockedChargerIds,
+    lockedChargerTargets,
+    excludedChargerIds,
+  ]);
   const activeVehicle =
     vehicles.find((v) => v.id === activeVehicleId) ?? vehicles[0] ?? DEFAULT_VEHICLES[0];
   const handleSelectAlternative = (altId: string) => {

@@ -346,4 +346,43 @@ test.describe('Ortinga Drive E2E Smoke Suite', () => {
     await expect(chartSvg).toBeVisible();
     await expect(chartSvg.locator('path')).toHaveCount(2);
   });
+
+  test('5. Reload keeps the trip inputs and does not plan again (#75)', async ({ page }) => {
+    const planRequests: Array<{ lockedChargerTargets?: Record<string, number> }> = [];
+    await page.route('**/api/route/plan', (route) => {
+      planRequests.push(route.request().postDataJSON());
+      return route.fulfill({ json: GRAZ_MUNICH_PLAN_FIXTURE });
+    });
+    let profile: Record<string, unknown> | null = null;
+    await page.route('**/api/profile', (route) => {
+      if (route.request().method() === 'PUT') {
+        profile = { ...route.request().postDataJSON(), revision: 1 };
+      }
+      return route.fulfill({
+        json: { ok: true, kvEnabled: true, persistedToKv: true, savedAt: '', profile },
+      });
+    });
+
+    await page.goto('/');
+    await page.getByRole('button', { name: /Graz → München/ }).click();
+    await page.getByRole('button', { name: 'Auf 90 %' }).click();
+    await expect.poll(() => planRequests.length).toBe(2);
+    expect(Object.values(planRequests[1].lockedChargerTargets ?? {})).toEqual([90]);
+    await expect.poll(() => profile).not.toBeNull();
+    // Let the debounced upload finish, or the reload treats local edits as unsynced.
+    await page.waitForTimeout(1500);
+
+    profile = {
+      ...(profile as unknown as Record<string, unknown>),
+      homePlace: { id: 'home', label: 'Wien', lat: 48.2082, lng: 16.3738, tag: 'home' },
+    };
+    const reloadedProfile = page.waitForResponse('**/api/profile');
+    await page.reload();
+    await reloadedProfile;
+    await expect(page.getByText('402 km')).toBeVisible();
+    // The auto-replan would start after 650 ms.
+    await page.waitForTimeout(1500);
+    expect(planRequests).toHaveLength(2);
+    await expect(page.getByText(/Graz → München/).first()).toBeVisible();
+  });
 });

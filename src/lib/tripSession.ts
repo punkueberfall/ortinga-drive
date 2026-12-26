@@ -1,4 +1,4 @@
-import type { RoutePlanResponse } from '../../shared/types';
+import type { RoutePlanResponse, TripOptions } from '../../shared/types';
 import type { CardView, SelectedPlace } from './places';
 
 /**
@@ -13,6 +13,11 @@ export interface TripSession {
   destination: SelectedPlace | null;
   waypoints: Array<SelectedPlace | null>;
   cardView: CardView;
+  // Missing in sessions stored by older versions.
+  options?: TripOptions;
+  lockedChargerIds?: string[];
+  lockedChargerTargets?: Record<string, number>;
+  excludedChargerIds?: string[];
   savedAt: number;
 }
 
