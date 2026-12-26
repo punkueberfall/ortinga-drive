@@ -17,13 +17,48 @@ function lift(color: string, fn: string | undefined, args: string | undefined): 
   return `rgba(${v},${v + 2},${v + 5},${alpha})`;
 }
 
+/**
+ * Enhance administrative borders in OpenFreeMap's dark style so country borders
+ * (e.g. AT/DE/SI/IT) stand out crisply against anthracite roads without clashing
+ * with green/blue/amber SoC route segments.
+ */
+function enhanceBoundaryPaint(
+  layerId: string,
+  paint: Record<string, unknown>,
+): Record<string, unknown> {
+  if (layerId.startsWith('boundary_country')) {
+    return {
+      ...paint,
+      'line-color': 'rgba(198, 184, 240, 0.84)',
+      'line-opacity': 1,
+      'line-blur': 0.3,
+      'line-width': ['interpolate', ['exponential', 1.2], ['zoom'], 3, 1.4, 7, 2.2, 12, 3.5, 18, 6],
+    };
+  }
+  if (layerId === 'boundary_state') {
+    return {
+      ...paint,
+      'line-color': 'rgba(156, 168, 188, 0.48)',
+      'line-opacity': 1,
+      'line-blur': 0.3,
+    };
+  }
+  return paint;
+}
+
 export function softenDarkStyle(style: StyleSpecification): StyleSpecification {
   return {
     ...style,
-    layers: style.layers.map((layer) =>
-      layer.paint
-        ? { ...layer, paint: JSON.parse(JSON.stringify(layer.paint).replace(COLOR, lift)) }
-        : layer,
-    ),
+    layers: style.layers.map((layer) => {
+      if (!layer.paint) return layer;
+      const lifted = JSON.parse(JSON.stringify(layer.paint).replace(COLOR, lift)) as Record<
+        string,
+        unknown
+      >;
+      return {
+        ...layer,
+        paint: enhanceBoundaryPaint(layer.id, lifted),
+      } as typeof layer;
+    }),
   };
 }
