@@ -40,6 +40,7 @@ export function Dialogs({
     | 'updateVehicle'
     | 'removeVehicle'
     | 'resetVehicles'
+    | 'handleAllowCharger'
   >;
 }) {
   const {
@@ -62,6 +63,7 @@ export function Dialogs({
     setPlaceEditor,
     excludedChargerIds,
     setExcludedChargerIds,
+    stationNotes,
     showVehicleModal,
     setShowVehicleModal,
     showSettingsModal,
@@ -96,6 +98,7 @@ export function Dialogs({
     'setPlaceEditor',
     'excludedChargerIds',
     'setExcludedChargerIds',
+    'stationNotes',
     'showVehicleModal',
     'setShowVehicleModal',
     'showSettingsModal',
@@ -121,6 +124,7 @@ export function Dialogs({
     updateVehicle,
     removeVehicle,
     resetVehicles,
+    handleAllowCharger,
   } = planner;
 
   return (
@@ -217,6 +221,8 @@ export function Dialogs({
           serverOcmActive={serverOcmActive}
           options={options}
           onUpdateOptions={setOptions}
+          stationNotes={stationNotes}
+          onAllowCharger={handleAllowCharger}
           liveSocConfig={liveSocConfig}
           onSaveLiveSocConfig={(cfg) => {
             setLiveSocConfig(cfg);

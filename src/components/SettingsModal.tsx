@@ -22,10 +22,12 @@ import type {
   LiveSocConfig,
   LiveSocReading,
   NetworkPreference,
+  StationNote,
   TripOptions,
 } from '../../shared/types';
 import { Switch } from './Controls';
 import { apiFetch, readJson } from '../lib/apiClient';
+import { AvoidedChargersSection } from './settings/AvoidedChargersSection';
 import { ServerAccessSection } from './settings/ServerAccessSection';
 import { setDevMode, useDevModeSetting } from '../lib/devMode';
 import { useDialog } from '../lib/useDialog';
@@ -43,6 +45,8 @@ interface SettingsModalProps {
   serverOcmActive?: boolean;
   options: TripOptions;
   onUpdateOptions: (opts: TripOptions) => void;
+  stationNotes: StationNote[];
+  onAllowCharger: (stationId: string) => void;
   liveSocConfig: LiveSocConfig;
   onSaveLiveSocConfig: (cfg: LiveSocConfig) => void;
   onApplyLiveSoc: (reading: LiveSocReading) => void;
@@ -62,6 +66,8 @@ export function SettingsModal({
   serverOcmActive = false,
   options,
   onUpdateOptions,
+  stationNotes,
+  onAllowCharger,
   liveSocConfig,
   onSaveLiveSocConfig,
   onApplyLiveSoc,
@@ -882,6 +888,8 @@ export function SettingsModal({
                   })}
                 </div>
               </div>
+
+              <AvoidedChargersSection stationNotes={stationNotes} onAllow={onAllowCharger} />
             </div>
           )}
 

@@ -23,6 +23,7 @@ import {
   saveVehicles,
 } from '../lib/storage';
 import { localized } from '../lib/i18n';
+import { allowStation } from '../lib/stationNotes';
 import { useFields } from '../state/planner';
 import type { usePlanning } from './planning';
 
@@ -47,6 +48,7 @@ export function useTripActions({
     setProfileDeletions,
     lockedChargerIds,
     excludedChargerIds,
+    setExcludedChargerIds,
   } = useFields(
     'vehicles',
     'setVehicles',
@@ -62,6 +64,7 @@ export function useTripActions({
     'setProfileDeletions',
     'lockedChargerIds',
     'excludedChargerIds',
+    'setExcludedChargerIds',
   );
   const updateVehicle = (updated: VehicleProfile) => {
     const exists = vehicles.some((v) => v.id === updated.id);
@@ -199,6 +202,13 @@ export function useTripActions({
     }
   };
 
+  const handleAllowCharger = (stationId: string) => {
+    const note = stationNotes.find((n) => n.stationId === stationId);
+    if (note) handleSaveStationNote(allowStation(note), stationId);
+    // Marking a charger also excludes it from the current trip.
+    setExcludedChargerIds((prev) => prev.filter((id) => id !== stationId));
+  };
+
   const handleSendActiveRouteToCar = async (): Promise<CarHandoffResult> => {
     if (!plan) {
       return {
@@ -226,6 +236,7 @@ export function useTripActions({
     toggleSaveCurrentPlan,
     handleApplyCalibration,
     handleSaveStationNote,
+    handleAllowCharger,
     handleSendActiveRouteToCar,
   };
 }
