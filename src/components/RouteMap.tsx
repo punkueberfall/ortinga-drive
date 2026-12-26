@@ -844,7 +844,7 @@ export function RouteMap({
             onClick={() => setFollowing((v) => !v)}
             aria-pressed={following}
             aria-label={t('GPS folgen', 'Follow GPS')}
-            className="grid size-10 place-items-center rounded-xl bg-slate-900 aria-pressed:text-emerald-300"
+            className="grid size-11 place-items-center rounded-xl border border-white/10 bg-surface/92 shadow-lg backdrop-blur-xl aria-pressed:text-emerald-300 cursor-pointer"
           >
             <LocateFixed size={18} />
           </button>
@@ -854,10 +854,10 @@ export function RouteMap({
             <button
               type="button"
               onClick={() => setShowCorridorChargers((v) => !v)}
-              className={`flex h-10 w-10 items-center justify-center rounded-xl border shadow-xl backdrop-blur-md transition cursor-pointer ${
+              className={`flex h-11 w-11 items-center justify-center rounded-xl border shadow-lg backdrop-blur-xl transition cursor-pointer ${
                 showCorridorChargers
                   ? 'border-emerald-500/60 bg-emerald-950/90 text-emerald-300'
-                  : 'border-slate-700/80 bg-slate-900/90 text-slate-400 hover:text-slate-200'
+                  : 'border-white/10 bg-surface/92 text-slate-400 hover:text-slate-200'
               }`}
               title={t(
                 `Korridor-Lader ein-/ausblenden (${plan.corridorChargers.length})`,
@@ -872,7 +872,7 @@ export function RouteMap({
                 setFollowing(false);
                 fitRouteBounds(plan);
               }}
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-700/80 bg-slate-900/90 text-slate-200 shadow-xl backdrop-blur-md hover:bg-slate-800 transition cursor-pointer"
+              className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-surface/92 text-slate-200 shadow-lg backdrop-blur-xl hover:bg-field transition cursor-pointer"
               title={t('Gesamte Route zentrieren', 'Fit entire route')}
             >
               <Maximize2 className="h-4 w-4" />
@@ -883,7 +883,7 @@ export function RouteMap({
 
       {/* Live Drag-Route Banner */}
       {draggingRoute && (
-        <div className="pointer-events-none absolute top-20 left-1/2 -translate-x-1/2 lg:left-[calc(50%+206px)] z-30 rounded-full border border-violet-400/50 bg-slate-950/92 px-4 py-2 text-xs font-semibold text-violet-200 shadow-2xl backdrop-blur-md">
+        <div className="pointer-events-none absolute top-20 left-1/2 -translate-x-1/2 lg:left-[calc(50%+206px)] z-30 rounded-full border border-violet-400/50 bg-surface/95 px-4 py-2 text-xs font-semibold text-violet-200 shadow-2xl backdrop-blur-md">
           {t(
             'Loslassen, um Route über diesen Punkt zu ziehen',
             'Release to reshape route via this point',
@@ -898,11 +898,11 @@ export function RouteMap({
           aria-label={t('Kartenpunkt', 'Map pin')}
           className={`fixed z-30 left-3 right-3 sm:left-auto sm:right-auto sm:w-[400px] sm:-translate-x-1/2 sm:left-1/2 ${
             panelOpen ? 'lg:left-[calc(50%+210px)]' : 'lg:left-1/2'
-          } bottom-[calc(var(--map-inset,84px)+12px)] lg:bottom-14 rounded-2xl border border-white/15 bg-slate-950/95 p-3 shadow-2xl backdrop-blur-xl space-y-2.5`}
+          } bottom-[calc(var(--map-inset,84px)+12px)] lg:bottom-14 rounded-2xl border border-white/12 bg-surface/96 p-3.5 shadow-2xl backdrop-blur-xl space-y-3`}
         >
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-start gap-2 min-w-0">
-              <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-brand-fill/15 text-brand">
+              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand-fill/15 text-brand">
                 {droppedPin.loading ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
@@ -910,7 +910,9 @@ export function RouteMap({
                 )}
               </span>
               <div className="min-w-0">
-                <div className="truncate text-sm font-bold text-white">{droppedPin.label}</div>
+                <div className="truncate text-sm font-bold tracking-tight text-white">
+                  {droppedPin.label}
+                </div>
                 <div className="text-[11px] text-slate-400 num">
                   {droppedPin.lat.toFixed(4)}, {droppedPin.lng.toFixed(4)}
                 </div>
@@ -920,9 +922,9 @@ export function RouteMap({
               type="button"
               onClick={() => setDroppedPin(null)}
               aria-label={t('Pin schließen', 'Dismiss pin')}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/8 text-slate-300 hover:bg-white/15 hover:text-white transition cursor-pointer"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-card text-slate-300 hover:bg-card-hover hover:text-white transition cursor-pointer"
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="h-4 w-4" />
             </button>
           </div>
 
@@ -936,7 +938,7 @@ export function RouteMap({
                 );
                 setDroppedPin(null);
               }}
-              className="flex h-9 items-center justify-center gap-1.5 rounded-xl bg-brand-fill px-2.5 text-xs font-bold text-on-brand-fill hover:brightness-110 transition cursor-pointer"
+              className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-brand-fill px-2.5 text-xs font-bold text-on-brand-fill hover:brightness-110 transition cursor-pointer"
             >
               <Flag className="h-3.5 w-3.5" />
               {t('Als Ziel', 'Destination')}
@@ -950,7 +952,7 @@ export function RouteMap({
                 );
                 setDroppedPin(null);
               }}
-              className="flex h-9 items-center justify-center gap-1.5 rounded-xl bg-violet-500/20 border border-violet-400/35 px-2.5 text-xs font-semibold text-violet-200 hover:bg-violet-500/30 transition cursor-pointer"
+              className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-violet-500/20 border border-violet-400/35 px-2.5 text-xs font-semibold text-violet-200 hover:bg-violet-500/30 transition cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" />
               {t('+ Stopp', '+ Stop')}
@@ -964,7 +966,7 @@ export function RouteMap({
                 );
                 setDroppedPin(null);
               }}
-              className="flex h-9 items-center justify-center gap-1.5 rounded-xl bg-white/10 px-2.5 text-xs font-semibold text-slate-100 hover:bg-white/15 transition cursor-pointer"
+              className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-card px-2.5 text-xs font-semibold text-slate-100 hover:bg-card-hover transition cursor-pointer"
             >
               <Navigation className="h-3.5 w-3.5 text-emerald-400" />
               {t('Als Start', 'Start')}
@@ -978,7 +980,7 @@ export function RouteMap({
                 );
                 setDroppedPin(null);
               }}
-              className="flex h-9 items-center justify-center gap-1.5 rounded-xl bg-amber-400/15 border border-amber-400/30 px-2.5 text-xs font-semibold text-amber-200 hover:bg-amber-400/25 transition cursor-pointer"
+              className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-amber-400/15 border border-amber-400/30 px-2.5 text-xs font-semibold text-amber-200 hover:bg-amber-400/25 transition cursor-pointer"
             >
               <Star className="h-3.5 w-3.5" />
               {t('Favorit', 'Favorite')}
@@ -989,7 +991,7 @@ export function RouteMap({
 
       {/* Subtle Floating SoC Legend (Bottom Center-Right, clear of floating sidebar) */}
       {plan && (
-        <div className="pointer-events-none absolute bottom-14 right-20 z-10 hidden min-[1000px]:flex items-center gap-3 rounded-full border border-slate-700/70 bg-slate-950/85 px-3.5 py-1.5 text-[11px] font-medium text-slate-200 shadow-lg backdrop-blur-md">
+        <div className="pointer-events-none absolute bottom-14 right-20 z-10 hidden min-[1000px]:flex items-center gap-3 rounded-full border border-white/10 bg-surface/90 px-3.5 py-1.5 text-[11px] font-medium text-slate-200 shadow-lg backdrop-blur-xl">
           <span className="text-slate-400">SoC</span>
           <span className="flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-emerald-500" /> &gt;45%

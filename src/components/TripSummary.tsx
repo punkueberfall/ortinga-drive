@@ -242,7 +242,7 @@ export function TripSummary({
   return (
     <div className="space-y-4">
       {/* Hero Summary Card */}
-      <div className="rounded-2xl border border-slate-700/70 bg-slate-900/90 p-4 space-y-3 shadow-lg">
+      <div className="rounded-2xl border border-white/10 bg-field p-4 space-y-3 shadow-sm">
         {outdated ? (
           <p role="status" className="text-sm text-amber-200">
             {t('Bisheriger Plan • noch nicht aktualisiert', 'Previous plan • not yet updated')}
@@ -589,7 +589,7 @@ export function TripSummary({
       {!outdated && plan.speedOptions && plan.speedOptions.length >= 2 && (
         <section
           aria-label={t('Tempo-Vergleich', 'Speed comparison')}
-          className="rounded-2xl border border-slate-700/70 bg-slate-900/90 p-3 space-y-2"
+          className="rounded-2xl border border-white/10 bg-field p-3 space-y-2"
         >
           <div className="flex items-center justify-between text-xs">
             <span className="flex items-center gap-1.5 font-bold text-white">
@@ -794,7 +794,7 @@ export function TripSummary({
                   ↓ {legKm.toFixed(0)} km {t('fahren', 'drive')}
                 </div>
 
-                <div className="relative rounded-2xl border border-amber-500/25 bg-slate-900/95 p-3.5 space-y-2.5 shadow">
+                <div className="relative rounded-2xl border border-amber-500/25 bg-field p-3.5 space-y-2.5 shadow-sm">
                   <span className="absolute -left-5 top-4 flex h-5 w-5 items-center justify-center rounded-full border-2 border-slate-950 bg-amber-400 text-[10px] font-black text-slate-950">
                     ⚡
                   </span>

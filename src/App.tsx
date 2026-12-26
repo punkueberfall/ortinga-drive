@@ -91,12 +91,21 @@ export default function App() {
       {/* FLOATING PLANNER CARD (Desktop left) + BOTTOM SHEET (Mobile) */}
       <aside
         style={sheet.style}
-        className={`fixed z-20 flex flex-col border border-white/10 bg-surface/96 shadow-2xl backdrop-blur-2xl transition-all duration-300
+        className={`fixed z-20 flex flex-col overflow-hidden border border-white/10 bg-surface/96 shadow-2xl backdrop-blur-2xl transition-all duration-300
           inset-x-0 bottom-0 pb-[env(safe-area-inset-bottom)] lg:pb-0 rounded-t-[28px] lg:rounded-[28px] lg:inset-auto lg:left-[max(1rem,env(safe-area-inset-left))] lg:top-4 lg:max-h-[calc(100vh-32px)] lg:w-[412px]
           ${sheet.size}
           ${panelOpen ? 'lg:translate-x-0 lg:opacity-100' : 'lg:-translate-x-[440px] lg:opacity-0 lg:pointer-events-none'}
         `}
       >
+        {/* Indeterminate non-layout-shifting progress bar during route calculation */}
+        {planning && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 z-30 h-[2.5px] overflow-hidden bg-brand-fill/15"
+          >
+            <div className="ortinga-progress-bar h-full w-2/5 rounded-full bg-brand-fill" />
+          </div>
+        )}
         {/* Mobile Sheet Handle */}
         <button
           type="button"
@@ -140,7 +149,7 @@ export default function App() {
         {/* Scrollable Card Body */}
         <div
           ref={sheet.body}
-          className={`flex-1 overflow-y-auto p-4 space-y-3.5 ${sheet.level === 0 ? 'hidden lg:block' : ''}`}
+          className={`planner-scroll flex-1 overflow-y-auto p-4 space-y-3.5 ${sheet.level === 0 ? 'hidden lg:block' : ''}`}
         >
           {socMessage && (
             <div role="status" className="text-sm text-amber-200">

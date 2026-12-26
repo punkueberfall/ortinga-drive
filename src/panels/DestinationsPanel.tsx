@@ -518,7 +518,7 @@ export function DestinationsPanel({
           {planning ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />
-              {t('Berechne Route...', 'Calculating route...')}
+              {t('Berechne Route…', 'Calculating route…')}
             </>
           ) : (
             t('Planen', 'Plan route')
