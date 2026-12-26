@@ -149,36 +149,39 @@ private fun CompanionSetupScreen(prefs: AppPreferences) {
                     Text("Noch kein Wert empfangen — warte auf AAPS / xDrip+ / Nightscout.")
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = {
-                        GlucoseRepository.publish(
-                            GlucoseReading(
-                                mgDl = 114.0,
-                                deltaMgDl = 2.0,
-                                trend = GlucoseTrend.FLAT,
-                                timestampMs = System.currentTimeMillis(),
-                                iobUnits = 1.2,
-                                cobGrams = 15.0,
-                                source = "Test-AAPS",
-                            ),
-                        )
-                    }) {
-                        Text("Test: 114 →")
-                    }
-                    OutlinedButton(onClick = {
-                        GlucoseRepository.publish(
-                            GlucoseReading(
-                                mgDl = 68.0,
-                                deltaMgDl = -9.0,
-                                trend = GlucoseTrend.SINGLE_DOWN,
-                                timestampMs = System.currentTimeMillis(),
-                                iobUnits = 2.1,
-                                cobGrams = 0.0,
-                                source = "Test-Hypo",
-                            ),
-                        )
-                    }) {
-                        Text("Test: Hypo 68 ↓")
+                // Simulated values feed the real bolus calculation, so never in a release build.
+                if (BuildConfig.DEBUG) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = {
+                            GlucoseRepository.publish(
+                                GlucoseReading(
+                                    mgDl = 114.0,
+                                    deltaMgDl = 2.0,
+                                    trend = GlucoseTrend.FLAT,
+                                    timestampMs = System.currentTimeMillis(),
+                                    iobUnits = 1.2,
+                                    cobGrams = 15.0,
+                                    source = "Test-AAPS",
+                                ),
+                            )
+                        }) {
+                            Text("Test: 114 →")
+                        }
+                        OutlinedButton(onClick = {
+                            GlucoseRepository.publish(
+                                GlucoseReading(
+                                    mgDl = 68.0,
+                                    deltaMgDl = -9.0,
+                                    trend = GlucoseTrend.SINGLE_DOWN,
+                                    timestampMs = System.currentTimeMillis(),
+                                    iobUnits = 2.1,
+                                    cobGrams = 0.0,
+                                    source = "Test-Hypo",
+                                ),
+                            )
+                        }) {
+                            Text("Test: Hypo 68 ↓")
+                        }
                     }
                 }
             }
@@ -229,18 +232,20 @@ private fun CompanionSetupScreen(prefs: AppPreferences) {
                     }) {
                         Text(if (obdConnected) "Trennen" else "Verbinden")
                     }
-                    OutlinedButton(onClick = {
-                        ObdRepository.publishSimulated(socPct = 78, batteryTempC = 4.0)
-                        scope.launch {
-                            val ok = SbrpApiClient(prefs).pushTelemetry(78, null, null, 4.0)
-                            statusMessage = if (ok) {
-                                "Test-OBD (78 %, 4 °C) an Server gesendet!"
-                            } else {
-                                "Test-OBD lokal gesetzt (Server-Upload fehlgeschlagen)."
+                    if (BuildConfig.DEBUG) {
+                        OutlinedButton(onClick = {
+                            ObdRepository.publishSimulated(socPct = 78, batteryTempC = 4.0)
+                            scope.launch {
+                                val ok = SbrpApiClient(prefs).pushTelemetry(78, null, null, 4.0)
+                                statusMessage = if (ok) {
+                                    "Test-OBD (78 %, 4 °C) an Server gesendet!"
+                                } else {
+                                    "Test-OBD lokal gesetzt (Server-Upload fehlgeschlagen)."
+                                }
                             }
+                        }) {
+                            Text("Test: 78% / 4°C")
                         }
-                    }) {
-                        Text("Test: 78% / 4°C")
                     }
                 }
             }

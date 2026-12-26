@@ -8,6 +8,8 @@ Native Kotlin Android-Auto-App (`androidx.car.app`, Kategorie `NAVIGATION`) als 
 - **Experimenteller Cockpit-/HUD-Sync:** Speist Infos über `NavigationManager.updateTrip()` in den Kombiinstrument-/HUD-Kanal ein (am Auto-Screen jederzeit umschaltbar).
 
 > **⚠️ Medizinischer Hinweis:** Die optionalen CGM-/AAPS-Funktionen sind ein nicht-zertifiziertes Open-Source-DIY-Projekt ohne Gewährleistung. Nutzung vollständig auf eigene Verantwortung (siehe [`../LICENSE`](../LICENSE)).
+>
+> Lokale CGM-Broadcasts haben keinen prüfbaren Absender: Jede installierte App könnte plausible Glukose- und IOB-Werte senden. Vergleiche Werte vor jeder Entscheidung mit AAPS oder deinem CGM.
 
 ---
 
