@@ -60,7 +60,13 @@ export function corsForAllowedOrigins(getEnv: () => AppEnv): MiddlewareHandler {
     if (allowed.length === 0) return next();
     return cors({
       origin: (origin) => (allowed.includes('*') || allowed.includes(origin) ? origin : null),
-      allowHeaders: ['Content-Type', 'Authorization', 'X-Webhook-Secret'],
+      allowHeaders: [
+        'Content-Type',
+        'Authorization',
+        'X-Webhook-Secret',
+        'X-TomTom-Key',
+        'X-Request-Id',
+      ],
       allowMethods: ['GET', 'POST', 'PUT', 'OPTIONS'],
       maxAge: 600,
     })(c, next);

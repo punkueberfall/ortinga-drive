@@ -19,7 +19,14 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { CHARGING_NETWORKS } from '../../shared/networks';
-import type { ChargeStopStrategy, LatLng, TripOptions, WeatherMode } from '../../shared/types';
+import { resolveCargoMode } from '../../shared/physics';
+import type {
+  CargoMode,
+  ChargeStopStrategy,
+  LatLng,
+  TripOptions,
+  WeatherMode,
+} from '../../shared/types';
 import { PillSlider, Switch } from './Controls';
 import { useDialog } from '../lib/useDialog';
 import { useI18n } from '../lib/i18n';
@@ -508,8 +515,69 @@ export function PlanOptionsModal({
               </div>
             </div>
 
-            {/* Max Highway Speed + Cargo */}
+            {/* Max Highway Speed + Aerodynamic Cargo / Towing Profile */}
             <div className="rounded-2xl bg-card p-4 space-y-4">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="font-semibold text-white">
+                    {t('Beladung & Anhänger', 'Cargo & towing')}
+                  </span>
+                  <span className="text-[11px] text-slate-400">
+                    {(() => {
+                      const cm = resolveCargoMode(draft);
+                      if (cm === 'roof_box')
+                        return t('+16 % Luftwiderstand · +45 kg', '+16% drag · +45 kg');
+                      if (cm === 'trailer_small')
+                        return t(
+                          '+45 % Drag · +550 kg · max. 100 km/h',
+                          '+45% drag · +550 kg · max 100 km/h',
+                        );
+                      if (cm === 'caravan')
+                        return t(
+                          '+85 % Drag · +1200 kg · max. 90 km/h',
+                          '+85% drag · +1200 kg · max 90 km/h',
+                        );
+                      if (cm === 'bike_rack')
+                        return t('Heckträger-Luftwiderstand aktiv', 'Bike rack drag active');
+                      return t('Standard-Aerodynamik', 'Standard aerodynamics');
+                    })()}
+                  </span>
+                </div>
+                <div className="grid grid-cols-5 gap-1 rounded-2xl bg-field p-1 text-[11px] font-semibold">
+                  {(
+                    [
+                      { id: 'none', label: t('Keine', 'None') },
+                      { id: 'bike_rack', label: t('Rad', 'Bike') },
+                      { id: 'roof_box', label: t('Dachbox', 'Roof box') },
+                      { id: 'trailer_small', label: t('Anhänger', 'Trailer') },
+                      { id: 'caravan', label: t('Wohnw.', 'Caravan') },
+                    ] as Array<{ id: CargoMode; label: string }>
+                  ).map((item) => {
+                    const active = resolveCargoMode(draft) === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() =>
+                          setDraft({
+                            ...draft,
+                            cargoMode: item.id,
+                            bikeRackMounted: item.id === 'bike_rack',
+                          })
+                        }
+                        className={`h-9 rounded-xl px-1 transition cursor-pointer ${
+                          active
+                            ? 'bg-inverse text-on-inverse shadow'
+                            : 'text-slate-300 hover:text-white'
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
               <PillSlider
                 label={t('Max. Autobahntempo', 'Max highway speed')}
                 value={draft.maxHighwaySpeedKmh}

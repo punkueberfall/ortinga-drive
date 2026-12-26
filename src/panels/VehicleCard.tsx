@@ -1,4 +1,5 @@
 import { BatteryCharging, Bike, ChevronDown, Settings } from 'lucide-react';
+import { resolveCargoMode } from '../../shared/physics';
 import { PillSlider, Id3CarIllustration } from '../components/Controls';
 import { useVehiclePhoto } from '../lib/vehiclePhoto';
 import { useFields } from '../state/planner';
@@ -39,9 +40,16 @@ export function VehicleCard({ planner }: { planner: Pick<Planner, 'activeVehicle
               <BatteryCharging className="h-4 w-4 text-brand" />
               {options.startSocPct}%
             </span>
-            {options.bikeRackMounted && (
+            {resolveCargoMode(options) !== 'none' && (
               <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/15 px-2 py-0.5 text-[10px] font-bold text-amber-300">
-                <Bike className="h-3 w-3" /> {t('Träger', 'Rack')}
+                <Bike className="h-3 w-3" />{' '}
+                {resolveCargoMode(options) === 'roof_box'
+                  ? t('Dachbox', 'Roof box')
+                  : resolveCargoMode(options) === 'trailer_small'
+                    ? t('Anhänger', 'Trailer')
+                    : resolveCargoMode(options) === 'caravan'
+                      ? t('Wohnwagen', 'Caravan')
+                      : t('Träger', 'Rack')}
               </span>
             )}
           </div>

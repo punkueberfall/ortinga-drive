@@ -3,6 +3,7 @@ import { evaluateStopPricing } from './pricing.js';
 import {
   calculateSegmentEnergy,
   estimatePreconditioning,
+  resolveCargoMode,
   simulateChargingSession,
 } from './physics.js';
 import type {
@@ -151,31 +152,40 @@ function interpolateSampleAtKm(evaluated: EvaluatedSample[], km: number): Evalua
   const last = evaluated[evaluated.length - 1];
   if (km >= last.distanceKm) return last;
 
-  for (let i = 0; i < evaluated.length - 1; i++) {
-    const a = evaluated[i];
-    const b = evaluated[i + 1];
-    if (km >= a.distanceKm && km <= b.distanceKm) {
-      const span = Math.max(0.0001, b.distanceKm - a.distanceKm);
-      const t = (km - a.distanceKm) / span;
-      return {
-        lat: a.lat + t * (b.lat - a.lat),
-        lng: a.lng + t * (b.lng - a.lng),
-        distanceKm: km,
-        elevationM: a.elevationM + t * (b.elevationM - a.elevationM),
-        speedKmh: a.speedKmh + t * (b.speedKmh - a.speedKmh),
-        tempC: a.tempC + t * (b.tempC - a.tempC),
-        headwindKmh: a.headwindKmh + t * (b.headwindKmh - a.headwindKmh),
-        precipitationMm: a.precipitationMm + t * (b.precipitationMm - a.precipitationMm),
-        segDistanceKm: 0,
-        segEnergyKwh: 0,
-        segDurationSec: 0,
-        cumEnergyKwh: a.cumEnergyKwh + t * (b.cumEnergyKwh - a.cumEnergyKwh),
-        cumDurationSec: a.cumDurationSec + t * (b.cumDurationSec - a.cumDurationSec),
-        consumptionKwhPer100: a.consumptionKwhPer100,
-      };
+  // Binary search for the segment containing `km` (O(log S) instead of linear scan)
+  let lo = 0;
+  let hi = evaluated.length - 2;
+  while (lo <= hi) {
+    const mid = (lo + hi) >>> 1;
+    if (evaluated[mid + 1].distanceKm < km) {
+      lo = mid + 1;
+    } else if (evaluated[mid].distanceKm > km) {
+      hi = mid - 1;
+    } else {
+      lo = mid;
+      break;
     }
   }
-  return last;
+  const a = evaluated[Math.min(lo, evaluated.length - 2)];
+  const b = evaluated[Math.min(lo + 1, evaluated.length - 1)];
+  const span = Math.max(0.0001, b.distanceKm - a.distanceKm);
+  const t = Math.max(0, Math.min(1, (km - a.distanceKm) / span));
+  return {
+    lat: a.lat + t * (b.lat - a.lat),
+    lng: a.lng + t * (b.lng - a.lng),
+    distanceKm: km,
+    elevationM: a.elevationM + t * (b.elevationM - a.elevationM),
+    speedKmh: a.speedKmh + t * (b.speedKmh - a.speedKmh),
+    tempC: a.tempC + t * (b.tempC - a.tempC),
+    headwindKmh: a.headwindKmh + t * (b.headwindKmh - a.headwindKmh),
+    precipitationMm: a.precipitationMm + t * (b.precipitationMm - a.precipitationMm),
+    segDistanceKm: 0,
+    segEnergyKwh: 0,
+    segDurationSec: 0,
+    cumEnergyKwh: a.cumEnergyKwh + t * (b.cumEnergyKwh - a.cumEnergyKwh),
+    cumDurationSec: a.cumDurationSec + t * (b.cumDurationSec - a.cumDurationSec),
+    consumptionKwhPer100: a.consumptionKwhPer100,
+  };
 }
 
 /**
@@ -253,9 +263,14 @@ function computeStationPreferencePenaltyMin(
   }
   if (station.maxPowerKw < 75) penalty += 6;
 
-  // Amenities preference
+  // Amenities & towing preference (trailers/caravans strongly favor multi-stall highway hubs)
   const am = options.amenities;
-  if (am && (am.restroom || am.trailerFriendly || am.dogFriendly || am.familyFriendly)) {
+  const cargo = resolveCargoMode(options);
+  const towing = cargo === 'trailer_small' || cargo === 'caravan';
+  if (towing) {
+    if (!isLikelyRestHub(station)) penalty += 9;
+    if ((station.stallCount ?? 0) < 4) penalty += 4;
+  } else if (am && (am.restroom || am.trailerFriendly || am.dogFriendly || am.familyFriendly)) {
     if (!isLikelyRestHub(station)) penalty += 5;
   }
 
@@ -380,17 +395,40 @@ function solveChargingStopsDp(params: {
     return candidates[idx - 1].distanceFromRouteKm * avgKwhPerKm;
   };
 
-  // Precompute pairwise leg energy & peak energy for fast DP transitions
+  // Precompute pairwise leg energy & peak energy in O(N * (N + S)) via a single monotonic
+  // forward sweep per start node u (replacing nested O(N^2 * S) scans).
+  const nodeKms = new Float64Array(DEST + 1);
+  const nodeCumKwh = new Float64Array(DEST + 1);
+  for (let i = 0; i <= DEST; i++) {
+    nodeKms[i] = nodeKm(i);
+    nodeCumKwh[i] = interpolateSampleAtKm(evaluated, nodeKms[i]).cumEnergyKwh;
+  }
+
   const legEndKwh = new Float64Array((DEST + 1) * (DEST + 1));
   const legPeakKwh = new Float64Array((DEST + 1) * (DEST + 1));
   const stride = DEST + 1;
+  const sampleCount = evaluated.length;
   for (let u = 0; u <= N; u++) {
-    const kmU = nodeKm(u);
+    const kmU = nodeKms[u];
+    const startEnergy = nodeCumKwh[u];
+    // Advance sample pointer past kmU once per start node
+    let sIdx = 0;
+    while (sIdx < sampleCount && evaluated[sIdx].distanceKm <= kmU) {
+      sIdx++;
+    }
+    let runningMaxCum = -Infinity;
     for (let v = u + 1; v <= DEST; v++) {
-      const kmV = nodeKm(v);
-      const res = maxEnergyBetweenKm(evaluated, kmU, kmV);
-      legEndKwh[u * stride + v] = res.endDeltaKwh;
-      legPeakKwh[u * stride + v] = res.peakDeltaKwh;
+      const kmV = nodeKms[v];
+      while (sIdx < sampleCount && evaluated[sIdx].distanceKm < kmV) {
+        const c = evaluated[sIdx].cumEnergyKwh;
+        if (c > runningMaxCum) runningMaxCum = c;
+        sIdx++;
+      }
+      const endDelta = nodeCumKwh[v] - startEnergy;
+      const peakDelta =
+        runningMaxCum === -Infinity ? endDelta : Math.max(endDelta, runningMaxCum - startEnergy);
+      legEndKwh[u * stride + v] = endDelta;
+      legPeakKwh[u * stride + v] = peakDelta;
     }
   }
 

@@ -35,6 +35,7 @@ export function ResultPanel({
   const { t } = useI18n();
   const {
     options,
+    setOptions,
     tomtomKey,
     econtrolKey,
     calibrationHistory,
@@ -48,6 +49,7 @@ export function ResultPanel({
     liveSocReading,
   } = useFields(
     'options',
+    'setOptions',
     'tomtomKey',
     'econtrolKey',
     'calibrationHistory',
@@ -209,6 +211,12 @@ export function ResultPanel({
         onSwapCharger={handleSwapCharger}
         onExcludeCharger={handleExcludeCharger}
         onSelectAlternative={handleSelectAlternative}
+        maxHighwaySpeedKmh={options.maxHighwaySpeedKmh}
+        onSelectSpeed={(speed) => {
+          const next = { ...options, maxHighwaySpeedKmh: speed };
+          setOptions(next);
+          void runPlan({ options: next });
+        }}
         onStartLiveDrive={() => {
           if (stale || planning || error) return;
           setReviewTrip(false);

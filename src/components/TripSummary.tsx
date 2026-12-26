@@ -81,6 +81,8 @@ interface TripSummaryProps {
   onSwapCharger: (oldId: string, newId: string) => void;
   onExcludeCharger: (chargerId: string) => void;
   onSelectAlternative?: (altId: string) => void;
+  maxHighwaySpeedKmh?: number;
+  onSelectSpeed?: (speedKmh: number) => void;
   onStartLiveDrive?: () => void;
   onSendToCar?: () => Promise<CarHandoffResult>;
   onSaveStationNote?: (note: StationNote | null, stationId: string) => void;
@@ -116,6 +118,8 @@ export function TripSummary({
   onSwapCharger,
   onExcludeCharger,
   onSelectAlternative,
+  maxHighwaySpeedKmh,
+  onSelectSpeed,
   onStartLiveDrive,
   onSendToCar,
   onSaveStationNote,
@@ -581,6 +585,66 @@ export function TripSummary({
         />
       )}
 
+      {/* Physics-Backed Highway Speed Sweet-Spot Advisor */}
+      {!outdated && plan.speedOptions && plan.speedOptions.length >= 2 && (
+        <section
+          aria-label={t('Tempo-Vergleich', 'Speed comparison')}
+          className="rounded-2xl border border-slate-700/70 bg-slate-900/90 p-3 space-y-2"
+        >
+          <div className="flex items-center justify-between text-xs">
+            <span className="flex items-center gap-1.5 font-bold text-white">
+              <Gauge className="h-3.5 w-3.5 text-sky-400" />
+              {t('Tempo-Sweet-Spot (Autobahn)', 'Highway speed sweet-spot')}
+            </span>
+            <span className="text-[11px] text-slate-400">
+              {t('Zeit · Stopps · Kosten', 'Time · Stops · Cost')}
+            </span>
+          </div>
+          <div className="grid grid-cols-3 gap-1.5">
+            {(() => {
+              const reachableOpts = plan.speedOptions.filter((o) => o.reachable);
+              const bestTime = reachableOpts.length
+                ? Math.min(...reachableOpts.map((o) => o.totalTripTimeMin))
+                : Infinity;
+              return plan.speedOptions.slice(0, 3).map((opt) => {
+                const isCurrent =
+                  maxHighwaySpeedKmh !== undefined &&
+                  Math.abs(opt.maxHighwaySpeedKmh - maxHighwaySpeedKmh) <= 2;
+                const isFastest = opt.reachable && opt.totalTripTimeMin === bestTime;
+                return (
+                  <button
+                    key={opt.maxHighwaySpeedKmh}
+                    type="button"
+                    disabled={!onSelectSpeed || isCurrent}
+                    onClick={() => onSelectSpeed?.(opt.maxHighwaySpeedKmh)}
+                    className={`rounded-xl border p-2 text-left transition num ${
+                      isCurrent
+                        ? 'border-brand/60 bg-brand-fill/15 text-white'
+                        : 'border-slate-700/80 bg-slate-950/70 text-slate-200 hover:border-sky-400/60 cursor-pointer'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-xs font-extrabold">{opt.maxHighwaySpeedKmh} km/h</span>
+                      {isFastest && (
+                        <span className="rounded bg-emerald-500/20 px-1 py-0.5 text-[9px] font-bold text-emerald-300">
+                          {t('Top', 'Best')}
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-1 text-sm font-bold text-white">
+                      {formatDuration(opt.totalTripTimeMin)}
+                    </div>
+                    <div className="text-[10px] text-slate-400">
+                      {opt.stopCount}× ⚡ · ~{formatDecimal(opt.estimatedChargingCostEur, 2)} €
+                    </div>
+                  </button>
+                );
+              });
+            })()}
+          </div>
+        </section>
+      )}
+
       {/* AT/EU Toll, Section Toll & IG-L Advisories */}
       {plan.tollAdvisories && plan.tollAdvisories.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5">
@@ -714,6 +778,8 @@ export function TripSummary({
             const am = stop.nearbyAmenities;
             const amenityPills = am
               ? [
+                  am.open24_7 ? '🕒 24/7' : null,
+                  am.lit ? t('💡 Beleuchtet', '💡 Lit') : null,
                   am.restroom ? t('🚻 WC', '🚻 Restroom') : null,
                   am.restaurant ? t('🍽️ Essen', '🍽️ Food') : null,
                   am.fastFood && !am.restaurant ? t('🍔 Imbiss', '🍔 Fast food') : null,
@@ -913,9 +979,34 @@ export function TripSummary({
 
                   <details>
                     <summary className="cursor-pointer py-2 text-sm text-slate-200">
-                      {t('Notizen & alternative Lader', 'Notes & backup chargers')} (
+                      {t('Tarife, Notizen & Alternativen', 'Tariffs, notes & backups')} (
                       {stop.alternatives.length})
                     </summary>
+                    {/* All-Card Tariff Comparison Table */}
+                    {stop.allQuotes && stop.allQuotes.length > 1 && (
+                      <div className="mb-2 space-y-1 rounded-xl bg-slate-950/75 p-2.5 text-[11px] num">
+                        <div className="font-semibold text-slate-300">
+                          {t('Ladekarten-Vergleich an diesem Stopp', 'Card tariff comparison here')}
+                        </div>
+                        {stop.allQuotes.slice(0, 5).map((q, qi) => (
+                          <div
+                            key={`${q.cardId}-${qi}`}
+                            className={`flex items-center justify-between gap-2 ${
+                              qi === 0 ? 'font-bold text-emerald-300' : 'text-slate-300'
+                            }`}
+                          >
+                            <span className="truncate">
+                              {qi === 0 ? '✓ ' : ''}
+                              {serverText(q.cardName)}
+                            </span>
+                            <span className="shrink-0">
+                              {formatDecimal(q.estimatedCostEur, 2)} € ({serverText(q.billingLabel)}
+                              )
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                     {/* Personal Station Note / Favorite / Permanent Blacklist */}
                     {onSaveStationNote && (
                       <div className="space-y-1.5 pt-0.5 border-t border-slate-800/80">

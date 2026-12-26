@@ -1,4 +1,5 @@
 import type {
+  CargoMode,
   ChargingCurvePoint,
   LatLng,
   TemperatureBand,
@@ -13,6 +14,7 @@ import {
   CABIN_TARGET_C,
   CALIBRATION_COLD_BELOW_C,
   CALIBRATION_WARM_ABOVE_C,
+  CARGO_PROFILES,
   COLD_BATTERY_BELOW_C,
   COLD_BATTERY_MAX_K,
   COLD_BATTERY_PENALTY_PER_K,
@@ -140,6 +142,14 @@ export interface SegmentEnergyResult {
   durationSec: number;
 }
 
+/** Resolves effective cargo/towing mode while staying backwards-compatible with `bikeRackMounted`. */
+export function resolveCargoMode(
+  options: Pick<TripOptions, 'bikeRackMounted' | 'cargoMode'>,
+): CargoMode {
+  if (options.cargoMode) return options.cargoMode;
+  return options.bikeRackMounted ? 'bike_rack' : 'none';
+}
+
 /**
  * Computes realistic battery energy consumed (kWh) over a road segment.
  */
@@ -148,7 +158,7 @@ export function calculateSegmentEnergy(
   vehicle: VehicleProfile,
   options: Pick<
     TripOptions,
-    'bikeRackMounted' | 'extraWeightKg' | 'maxHighwaySpeedKmh' | 'speedAdjustmentPct'
+    'bikeRackMounted' | 'cargoMode' | 'extraWeightKg' | 'maxHighwaySpeedKmh' | 'speedAdjustmentPct'
   >,
 ): SegmentEnergyResult {
   if (seg.distanceM <= 0.1) {
@@ -165,24 +175,36 @@ export function calculateSegmentEnergy(
     };
   }
 
-  // Apply user speed preference & highway speed cap
+  const cargo = resolveCargoMode(options);
+  const cargoSpec =
+    cargo === 'bike_rack'
+      ? {
+          dragIncreasePct: vehicle.bikeRackDragIncreasePct,
+          extraWeightKg: vehicle.bikeRackWeightKg,
+          maxSpeedKmh: null,
+        }
+      : CARGO_PROFILES[cargo];
+
+  // Apply user speed preference, highway speed cap, and legal towing cap (if any)
   const speedScale = Math.max(0.7, Math.min(1.3, (options.speedAdjustmentPct || 100) / 100));
   let effSpeedKmh = Math.max(15, seg.speedKmh * speedScale);
-  if (seg.speedKmh >= 95) {
-    effSpeedKmh = Math.min(effSpeedKmh, options.maxHighwaySpeedKmh);
+  const effectiveCap =
+    cargoSpec.maxSpeedKmh !== null
+      ? Math.min(options.maxHighwaySpeedKmh, cargoSpec.maxSpeedKmh)
+      : options.maxHighwaySpeedKmh;
+  if (seg.speedKmh >= 95 || cargoSpec.maxSpeedKmh !== null) {
+    effSpeedKmh = Math.min(effSpeedKmh, effectiveCap);
   }
   const vCar = effSpeedKmh / 3.6; // m/s
   const durationSec = seg.distanceM / vCar;
 
   const totalMassKg =
-    vehicle.curbWeightKg +
-    Math.max(0, options.extraWeightKg || 0) +
-    (options.bikeRackMounted ? vehicle.bikeRackWeightKg : 0);
+    vehicle.curbWeightKg + Math.max(0, options.extraWeightKg || 0) + cargoSpec.extraWeightKg;
 
   const rho = airDensityKgM3(seg.tempC, seg.avgElevationM);
-  const bikeRackMult = options.bikeRackMounted ? 1 + vehicle.bikeRackDragIncreasePct / 100 : 1;
+  const cargoDragMult = 1 + cargoSpec.dragIncreasePct / 100;
   const learned = vehicle.learnedFactors;
-  const cdA = vehicle.cd * vehicle.frontalAreaM2 * bikeRackMult * (learned?.aero ?? 1);
+  const cdA = vehicle.cd * vehicle.frontalAreaM2 * cargoDragMult * (learned?.aero ?? 1);
 
   // Weather data gives wind at 10 m; the car sees the slower wind near the ground.
   const vHeadwind = (seg.headwindKmh * WIND_HEIGHT_FACTOR) / 3.6;
