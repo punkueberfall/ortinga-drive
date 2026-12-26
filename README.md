@@ -38,14 +38,22 @@
 
 ---
 
-## 🚲 Example Workflow: Cycling Holiday to Tuscany (`Graz → Siena`)
+## 🚲 Example Workflow: Cycling Holiday to Tuscany (`Graz → Siena`, 741 km)
 
-Want to see how all features fit together on a real trip with a road bike on the rear rack? Read the full bilingual walkthrough in **[`docs/workflows/tuscany-cycling-trip.md`](docs/workflows/tuscany-cycling-trip.md)** (also in the [Wiki](https://github.com/punkueberfall/ortinga-drive/wiki/Example-Workflow-Tuscany-Bike-Trip)):
+Want to see how all features fit together on a real trip with a road bike on the rear rack — including a live **0/4 full charger → 1-tap backup swap**? Read the full bilingual walkthrough in **[`docs/workflows/tuscany-cycling-trip.md`](docs/workflows/tuscany-cycling-trip.md)** (also in the [Wiki](https://github.com/punkueberfall/ortinga-drive/wiki/Example-Workflow-Tuscany-Bike-Trip)):
+
+| 1. Setup: Bike Rack, 100 % SoC & Preheat | 2. Plan: 741 km, Speed Sweet-Spot & Total Cost |
+| :---: | :---: |
+| ![VW ID.3 Neo Life with road bike on rear rack and 100% start SoC](docs/screenshots/tuscany-1-setup.png) | ![Graz to Siena 741 km route with 3 stops, Speed Sweet-Spot and expanded cost breakdown](docs/screenshots/tuscany-2-route-plan.png) |
+
+| 3. Live Drive: Stop #1 Full (`0/4`) → 1-Tap Offers | 4. Swapped Live to Free 300 kW Hub (`5/6 frei`) |
+| :---: | :---: |
+| ![Live Drive full charger alert with 1-tap backup options](docs/screenshots/tuscany-3-charger-full.png) | ![Live Drive after 1-tap swap to free 300 kW Electra Villach station](docs/screenshots/tuscany-4-swapped.png) |
 
 1. **Setup:** Select your EV, set **Cargo → `Bike rack`** (`+18 %` drag, `+42 kg`, isolated calibration), pick your mounted **EU-label tires (`A`–`E`) & wheel size**, and toggle **`Preheated in garage / wallbox`** for cool Alpine mornings.
-2. **Plan & Optimize:** Enter `Graz → Siena` (optionally add an overnight hotel stop with **`🌙 100 %`** AC departure SoC), compare **`100 / 115 / 130 km/h`** in the Speed Sweet-Spot Advisor, check the **⛰️ Pass low point** downhill regen banner and **AT/IT toll & IG-L advisories**.
-3. **Wallet & Lunch Break:** Rank your charging cards automatically, tap **`To 90 %`** or **`Full (100 %)`** on Stop #1 when taking a longer espresso/lunch break (often eliminating Stop #2), and expand the **Total Trip Cost** pill (Home/PV + DC + section tolls).
-4. **Drive & Learn:** Save the **offline map**, send to **Android Auto (`To Car`)**, track live SoC via WiCAN/OBD2/HA/EVCC, and calibrate after arrival without biasing unloaded daily drives.
+2. **Plan & Optimize:** Enter `Graz → Siena` (optionally add an overnight hotel stop with **`🌙 100 %`** AC departure SoC), compare **`100 / 115 / 130 km/h`** in the Speed Sweet-Spot Advisor, check the **⛰️ Pass low point** downhill regen banner and **AT/SI/IT toll & IG-L advisories**.
+3. **Wallet & Lunch Break:** Rank your charging cards automatically, tap **`To 90 %`** or **`Full (100 %)`** on Stop #1 when taking a longer espresso/lunch break, and expand the **Total Trip Cost** pill (Home/PV + DC + section tolls).
+4. **Drive & Adapt Live:** Save the **offline map**, send to **Android Auto (`To Car`)**, and let Live Drive Mode catch full chargers (`0/4`) ahead of time and swap to a free 300 kW hub (`5/6 frei`) in 1 tap.
 
 ---
 

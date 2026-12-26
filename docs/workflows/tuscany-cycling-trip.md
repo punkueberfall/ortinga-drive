@@ -15,6 +15,8 @@ This end-to-end walkthrough shows how **Ortinga Drive's** physics engine, multi-
    - **Cold morning departure (spring/autumn):** Toggle **`Preheated in garage / wallbox`** so the model accounts for a warm cabin and warm starting battery (`≥ 16 °C`).
 3. Tap **Apply settings**.
 
+![Step 1 — VW ID.3 Neo Life with mounted rear towbar bike rack, 100% starting SoC and active Bike Rack badge](../screenshots/tuscany-1-setup.png)
+
 ---
 
 ## 2. Route, Overnight Stop & Highway Speed Sweet-Spot
@@ -39,7 +41,9 @@ This end-to-end walkthrough shows how **Ortinga Drive's** physics engine, multi-
 2. **Extend a stop for espresso & lunch:**
    - Planning a 40-minute lunch break at Stop #1 in Friuli or Veneto? Tap **`To 90 %`** or **`Full (100 %)`** directly on Stop #1's card. Ortinga Drive recalculates the rest of the route immediately and often drops Stop #2 altogether.
 3. **Total Trip Cost Breakdown:**
-   - Tap the **cost pill (`~XX,XX €`)** in the hero card to expand **Home / PV start battery + En-route DC charging + Section tolls = Total**.
+   - Tap the **cost pill (`~56,68 €`)** in the hero card to expand **Home / PV start battery (`~9,28 €`) + En-route DC charging (`~47,40 €`) + Section tolls = Total**. Notice how with a rear bike rack, `100 km/h` actually arrives **faster** (`9 Std 17 Min` vs `9 Std 21 Min` at `130 km/h`) while saving charging cost!
+
+![Step 2 — Full Graz to Siena (741 km) route with 3 charging stops, Speed Sweet-Spot Advisor, expanded Total Trip Cost breakdown and AT/SI/IT toll advisories](../screenshots/tuscany-2-route-plan.png)
 4. **Destination Chargers:**
    - At the bottom of the timeline, tap **`Find chargers at destination`** to check AC/DC options near your Tuscan agriturismo (or set arrival reserve to **`40 %`** if you want buffer for day rides without local charging).
 
@@ -51,7 +55,12 @@ This end-to-end walkthrough shows how **Ortinga Drive's** physics engine, multi-
 2. Tap **`To Car`** (`An Auto`) to push the active route to the native **Android Auto** app — or hand off directly to **Google Maps / Apple Maps / GPX**.
 3. Tap **`Start drive`**:
    - Live SoC from **WiCAN Pro (BLE OBD2)**, **Home Assistant**, or **EVCC** automatically monitors consumption drift and replans if headwinds or traffic change the plan.
-   - If the next charger is full, Ortinga Drive offers a **1-tap reachable backup hub**.
+   - If the next charger is full (**0/4 stalls free**), Ortinga Drive immediately alerts you 24 km ahead and lists **1-tap reachable free backup stations** (`5/6 frei` at 300 kW):
+
+| ⚠️ Planned Stop Full (`0/4`) → 1-Tap Backup Offers | ✅ Swapped Live to Free 300 kW Backup (`5/6 frei`) |
+| :---: | :---: |
+| ![Live Drive Mode alert: Ionity Schnelllader is full, offering 3 free nearby backup hubs in 1 tap](../screenshots/tuscany-3-charger-full.png) | ![Live Drive Mode after 1-tap swap: replanned to Electra Villach (300 kW, 5/6 stalls free) in 15 km](../screenshots/tuscany-4-swapped.png) |
+
    - While plugged in, the **Live Charging Assistant** counts down the exact remaining minutes until you can unplug.
 4. **After arriving in Tuscany:** Open **`Calibrate consumption after drive`** — your recorded bike-rack consumption refines future bike-trip predictions **without ever biasing your everyday unloaded car baseline**.
 
@@ -69,6 +78,8 @@ So spielen das EV-Physikmodell, Mehrtages-Planung, Ladekarten-Wallet und Live-Fa
    - **Kühler Frühmorgen im Frühling/Herbst:** Aktiviere **`Garage / an Wallbox vorgeheizt`**, damit das Modell von vorgewärmtem Innenraum und Akku (`≥ 16 °C`) ausgeht.
 3. Tippe auf **Einstellungen übernehmen**.
 
+![Schritt 1 — VW ID.3 Neo Life mit montiertem Fahrradträger & Rennrad, 100 % Start-SoC und aktivem Fahrradträger-Badge](../screenshots/tuscany-1-setup.png)
+
 ### 2. Route, Übernachtung & Tempo-Sweet-Spot prüfen
 1. Gib **Start:** `Graz` → **Ziel:** `Siena` ein (oder tippe direkt auf der Karte auf dein Agriturismo im Chianti → **`Als Ziel`**).
 2. **Optional als entspannte 2-Tages-Etappe:** Tippe auf **`+ Stopp hinzufügen`** (z. B. `Udine` oder `Bologna`) und aktiviere per Tipp auf das **`🌙`**-Symbol **`🌙 100 %`** Übernachtungsladen am Hotel. Tag 1 und Tag 2 werden getrennt optimiert — inkl. kaltem Morgen-Akku an Tag 2.
@@ -80,11 +91,17 @@ So spielen das EV-Physikmodell, Mehrtages-Planung, Ladekarten-Wallet und Live-Fa
 ### 3. Ladekarten, Mittagspause & Gesamtkosten-Breakout
 1. **Ladekarten-Vergleich & Urlaubs-Abo-Tipp:** Jeder Ladestopp zeigt automatisch deine günstigste Karte (kWh- & AT-Minutentarife). Mit **`Nur meine Ladekarten-Netze`** planst du strikt über deine Partner-Netze; der **Urlaubs-Abo-Tipp** rechnet vor, ab wann sich z. B. 1 Monat *IONITY Motion* netto lohnt.
 2. **Länger laden bei der Espresso-/Mittagspause:** Ihr macht am Stopp #1 im Friaul sowieso 40 Min Pause? Tippe direkt auf der Stopp-Karte auf **`Auf 90 %`** oder **`Voll (100 %)`** — Ortinga Drive rechnet sofort neu und streicht oft Stopp #2 komplett.
-3. **Gesamtkosten-Übersicht:** Ein Tipp auf die **Kosten-Pille (`~XX,XX €`)** klappt die komplette Aufschlüsselung auf: **Heimstrom/PV (Start-Akku) + Unterwegs (DC) + Streckenmaut = Gesamt**.
+3. **Gesamtkosten-Übersicht:** Ein Tipp auf die **Kosten-Pille (`~56,68 €`)** klappt die komplette Aufschlüsselung auf: **Heimstrom/PV (Start-Akku ~9,28 €) + Unterwegs (DC ~47,40 €) + Streckenmaut = Gesamt**. Im Tempo-Sweet-Spot sieht man live, wie `100 km/h` mit Fahrradträger sogar **schneller** ankommt (`9 Std 17 Min`) als `130 km/h` (`9 Std 21 Min`)!
+
+![Schritt 2 — Route Graz nach Siena (741 km) mit 3 Ladestopps, Tempo-Sweet-Spot, aufgeklapptem Gesamtkosten-Breakout und AT/SI/IT-Maut-Hinweisen](../screenshots/tuscany-2-route-plan.png)
 4. **Lader am Ziel:** Ganz unten in der Timeline sucht **`Lader am Ziel suchen`** AC/DC-Säulen rund um deine Unterkunft (falls dort nichts ist, einfach Ziel-Reserve auf **`40 %`** stellen).
 
 ### 4. Offline-Karte, Auto-Übergabe & Live-Fahrmodus
 1. Unter **`Karten, Teilen & GPX`** die **Offline-Karte** für Grenz-Tunnel und die hügelige Toskana speichern.
 2. Mit **`An Auto`** sendest du den Plan direkt an die native **Android-Auto-App** (oder per 1-Klick an **Google Maps / Apple Maps / GPX**).
-3. Im **Live-Fahrmodus (`Fahrt starten`)** überwacht Ortinga Drive per **WiCAN Pro (BLE OBD2)**, **Home Assistant** oder **EVCC** laufend den realen SoC, schlägt bei vollen Ladeparks 1-Tap-Alternativen vor und zeigt beim Laden die exakte Restzeit bis zur Weiterfahrt.
+3. Im **Live-Fahrmodus (`Fahrt starten`)** überwacht Ortinga Drive per **WiCAN Pro (BLE OBD2)**, **Home Assistant** oder **EVCC** laufend den realen SoC. Meldet der nächste Ladepark unterwegs **0/4 Säulen frei**, erscheint 24 km vorher automatisch der rote Hinweis inkl. **1-Tap-Wechsel** auf eine freie 300-kW-Alternative (`5/6 frei`):
+
+| ⚠️ Ladestopp voll (`0/4`) → 1-Tap-Alternativen | ✅ Nach 1 Tipp live auf freie 300-kW-Säule umgeplant |
+| :---: | :---: |
+| ![Live-Fahrmodus: Ionity Schnelllader ist voll, 3 freie Alternativen in Reichweite per 1 Tipp](../screenshots/tuscany-3-charger-full.png) | ![Live-Fahrmodus nach 1-Tap-Wechsel: Electra Villach 300 kW mit 5/6 freien Säulen in 15 km aktiv](../screenshots/tuscany-4-swapped.png) |
 4. **Nach der Ankunft:** Über **`Verbrauch nach der Fahrt auswerten`** lernt Ortinga Drive deinen echten Fahrradträger-Verbrauch — komplett isoliert, ohne deine Alltags-Kalibrierung ohne Fahrradträger zu verändern.
