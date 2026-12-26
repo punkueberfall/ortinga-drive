@@ -161,14 +161,15 @@ export function HomePanel({
           {homePlace && (
             <button
               type="button"
+              aria-label={t('Heimatadresse ändern', 'Change home address')}
               onClick={(e) => {
                 e.stopPropagation();
                 setPlaceEditor({ mode: 'home', initialPlace: homePlace });
               }}
-              className="absolute right-1 top-1 flex h-9 w-9 items-center justify-center rounded-full bg-white/5 text-slate-400 hover:bg-white/15 hover:text-white transition cursor-pointer"
+              className="absolute right-1 top-1 flex h-10 w-10 items-center justify-center rounded-full bg-white/5 text-slate-400 hover:bg-white/15 hover:text-white transition cursor-pointer"
               title={t('Heimatadresse ändern', 'Change home address')}
             >
-              <Pencil className="h-3.5 w-3.5" />
+              <Pencil aria-hidden="true" className="h-3.5 w-3.5" />
             </button>
           )}
         </div>
@@ -207,14 +208,15 @@ export function HomePanel({
           {workPlace && (
             <button
               type="button"
+              aria-label={t('Arbeitsadresse ändern', 'Change work address')}
               onClick={(e) => {
                 e.stopPropagation();
                 setPlaceEditor({ mode: 'work', initialPlace: workPlace });
               }}
-              className="absolute right-1 top-1 flex h-9 w-9 items-center justify-center rounded-full bg-white/5 text-slate-400 hover:bg-white/15 hover:text-white transition cursor-pointer"
+              className="absolute right-1 top-1 flex h-10 w-10 items-center justify-center rounded-full bg-white/5 text-slate-400 hover:bg-white/15 hover:text-white transition cursor-pointer"
               title={t('Arbeitsadresse ändern', 'Change work address')}
             >
-              <Pencil className="h-3.5 w-3.5" />
+              <Pencil aria-hidden="true" className="h-3.5 w-3.5" />
             </button>
           )}
         </div>
@@ -286,15 +288,19 @@ export function HomePanel({
                 </button>
                 <button
                   type="button"
+                  aria-label={t(
+                    `${rp.label} aus Verlauf entfernen`,
+                    `Remove ${rp.label} from history`,
+                  )}
                   onClick={() => {
                     const next = recentPlaces.filter((item) => item.id !== rp.id);
                     setRecentPlaces(next);
                     saveRecentPlaces(next);
                   }}
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-white/10 hover:text-slate-200 transition cursor-pointer"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-white/10 hover:text-slate-200 transition cursor-pointer"
                   title={t('Aus Verlauf entfernen', 'Remove from history')}
                 >
-                  <X className="h-3.5 w-3.5" />
+                  <X aria-hidden="true" className="h-4 w-4" />
                 </button>
               </div>
             ))}
@@ -313,7 +319,9 @@ export function HomePanel({
           <div className="grid grid-cols-2 gap-2">
             {QUICK_ROUTES.map((qr) => {
               const useOrigin = homePlace ? toSelectedPlace(homePlace) : qr.origin;
-              const label = homePlace ? `Zuhause → ${qr.destination.label}` : qr.label;
+              const label = homePlace
+                ? `${t('Zuhause', 'Home')} → ${qr.destination.label}`
+                : qr.label;
               return (
                 <button
                   key={qr.label}

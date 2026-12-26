@@ -18,7 +18,7 @@ export function UpdatePrompt() {
   return (
     <div
       role="status"
-      className="fixed left-1/2 top-[calc(env(safe-area-inset-top)+0.75rem)] z-[60] flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-2 rounded-2xl border-2 border-brand bg-surface py-2 pl-4 pr-2 text-base font-semibold text-slate-100 shadow-2xl"
+      className="fixed left-1/2 bottom-24 sm:bottom-auto sm:top-[calc(env(safe-area-inset-top)+0.75rem)] z-[60] flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-2 rounded-2xl border-2 border-brand bg-surface py-2 pl-4 pr-2 text-base font-semibold text-slate-100 shadow-2xl"
     >
       <span>{t('Neue Version verfügbar', 'New version available')}</span>
       <button

@@ -47,6 +47,7 @@ export default function App() {
     setPlaceEditor,
     panelOpen,
     setPanelOpen,
+    liveSocReading,
   } = useFields(
     'homePlace',
     'workPlace',
@@ -60,6 +61,7 @@ export default function App() {
     'setPlaceEditor',
     'panelOpen',
     'setPanelOpen',
+    'liveSocReading',
   );
   return (
     <div
@@ -114,7 +116,21 @@ export default function App() {
         >
           <span className="h-1 w-10 rounded-full bg-white/25 mb-2" />
           <div className="flex w-full items-center justify-between gap-2">
-            {plan && cardView === 'result' && !mobileSheetExpanded ? (
+            {plan && cardView === 'drive' && !mobileSheetExpanded ? (
+              <div className="flex items-center gap-2 text-xs num">
+                <span className="inline-flex items-center gap-1 rounded-full bg-brand-fill px-2 py-0.5 font-extrabold text-on-brand-fill">
+                  {Math.round(liveSocReading?.socPct ?? plan.summary.startSocPct)}%
+                </span>
+                <span className="text-sm font-extrabold text-white">
+                  {formatDuration(plan.summary.totalTripTimeMin)}
+                </span>
+                <span className="truncate text-slate-300">
+                  {plan.chargingStops[0]
+                    ? `⚡ ${Math.round(plan.chargingStops[0].distanceFromStartKm)} km`
+                    : `${t('Ziel', 'Dest')} ${Math.round(plan.summary.arrivalSocPct)}%`}
+                </span>
+              </div>
+            ) : plan && cardView === 'result' && !mobileSheetExpanded ? (
               <div className="flex items-center gap-2 text-xs num">
                 <span className="text-sm font-extrabold text-white">
                   {formatDuration(plan.summary.totalTripTimeMin)}
@@ -132,10 +148,13 @@ export default function App() {
               <span className="text-sm font-bold text-white">Ortinga Drive</span>
             )}
             <span className="flex items-center gap-1 rounded-full bg-card px-2.5 py-1 text-[11px] font-semibold text-slate-200">
-              {mobileSheetExpanded ? (
+              {sheet.level === 2 ? (
                 <>
-                  {sheet.level === 1 ? t('Mehr', 'More') : t('Karte', 'Map')}{' '}
-                  <ChevronDown className="h-3.5 w-3.5" />
+                  {t('Karte', 'Map')} <ChevronDown className="h-3.5 w-3.5" />
+                </>
+              ) : sheet.level === 1 ? (
+                <>
+                  {t('Mehr', 'More')} <ChevronUp className="h-3.5 w-3.5" />
                 </>
               ) : (
                 <>

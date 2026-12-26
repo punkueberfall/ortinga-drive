@@ -1,7 +1,9 @@
+import { useMemo } from 'react';
 import { bandCalibration, matchingHistory, planningVehicle } from '../../shared/calibration';
 import { ChevronLeft, Heart, Home, Loader2, SlidersHorizontal } from 'lucide-react';
 import { TripSummary } from '../components/TripSummary';
 import { useI18n } from '../lib/i18n';
+import { serverText } from '../lib/serverTexts';
 import { useFields } from '../state/planner';
 import { type Planner } from '../features/usePlanner';
 
@@ -84,25 +86,53 @@ export function ResultPanel({
     openOptions,
     activeAvoidCount,
   } = planner;
-  if (!plan) return null;
-  const learning = planningVehicle(
-    calibrationHistory,
-    drivenSegments,
-    activeVehicle,
-    options.bikeRackMounted,
-    options.cargoMode,
+  const learning = useMemo(
+    () =>
+      planningVehicle(
+        calibrationHistory,
+        drivenSegments,
+        activeVehicle,
+        options.bikeRackMounted,
+        options.cargoMode,
+      ),
+    [calibrationHistory, drivenSegments, activeVehicle, options.bikeRackMounted, options.cargoMode],
   );
-  const tripCalibration = {
-    ...bandCalibration(
+  const tripCalibration = useMemo(
+    () =>
+      plan
+        ? {
+            ...bandCalibration(
+              plan,
+              calibrationHistory,
+              activeVehicle,
+              options.bikeRackMounted,
+              learning.vehicle,
+              options.cargoMode,
+            ),
+            learned: learning.fit,
+          }
+        : undefined,
+    [
       plan,
       calibrationHistory,
       activeVehicle,
       options.bikeRackMounted,
       learning.vehicle,
+      learning.fit,
       options.cargoMode,
-    ),
-    learned: learning.fit,
-  };
+    ],
+  );
+  const filteredCalibrationHistory = useMemo(
+    () =>
+      matchingHistory(
+        calibrationHistory,
+        activeVehicle,
+        options.bikeRackMounted,
+        options.cargoMode,
+      ),
+    [calibrationHistory, activeVehicle, options.bikeRackMounted, options.cargoMode],
+  );
+  if (!plan) return null;
   return (
     <>
       <div className="flex items-center justify-between gap-2">
@@ -127,8 +157,8 @@ export function ResultPanel({
           className="min-w-0 flex-1 truncate rounded-full bg-card px-3.5 py-2 text-center text-xs font-bold text-white hover:bg-card-hover transition cursor-pointer"
           title={t('Start/Ziel ändern', 'Change start/destination')}
         >
-          {plan.origin.label.split(',')[0]} {plan.roundTrip ? '↔' : '→'}{' '}
-          {plan.destination.label.split(',')[0]}
+          {serverText(plan.origin.label.split(',')[0])} {plan.roundTrip ? '↔' : '→'}{' '}
+          {serverText(plan.destination.label.split(',')[0])}
         </button>
 
         <button
@@ -156,10 +186,11 @@ export function ResultPanel({
         <button
           type="button"
           onClick={() => openOptions('routing')}
+          aria-label={t('Routing- & Ladeoptionen anpassen', 'Adjust routing & charging options')}
           className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-card-hover text-white hover:bg-raised transition cursor-pointer"
           title={t('Routing- & Ladeoptionen anpassen', 'Adjust routing & charging options')}
         >
-          <SlidersHorizontal className="h-4 w-4" />
+          <SlidersHorizontal aria-hidden="true" className="h-4 w-4" />
           {activeAvoidCount > 0 && (
             <span className="absolute -right-0.5 -top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-brand-fill text-[10px] font-extrabold text-on-brand-fill">
               {activeAvoidCount}
@@ -170,10 +201,11 @@ export function ResultPanel({
         <button
           type="button"
           onClick={() => setPanelOpen(false)}
+          aria-label={t('Seitenleiste einklappen', 'Collapse side panel')}
           className="hidden lg:flex h-9 w-7 shrink-0 items-center justify-center rounded-full text-slate-400 hover:bg-card hover:text-white cursor-pointer"
           title={t('Seitenleiste einklappen', 'Collapse side panel')}
         >
-          <ChevronLeft className="h-4 w-4" />
+          <ChevronLeft aria-hidden="true" className="h-4 w-4" />
         </button>
       </div>
 
@@ -199,12 +231,7 @@ export function ResultPanel({
         capacity={activeVehicle.batteryUsableKwh}
         reviewTrip={reviewTrip}
         destinationReserve={tripOptions.minDestinationSocPct}
-        calibrationHistory={matchingHistory(
-          calibrationHistory,
-          activeVehicle,
-          options.bikeRackMounted,
-          options.cargoMode,
-        )}
+        calibrationHistory={filteredCalibrationHistory}
         stationNotes={stationNotes}
         reading={liveSocReading}
         bikeRackMounted={options.bikeRackMounted}

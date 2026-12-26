@@ -79,9 +79,9 @@ export function ElevationSocChart({ profile, minChargerSoc }: ElevationSocChartP
 
   const hovered = hoverIdx !== null ? profile[hoverIdx] : null;
 
-  const handleMouseMove = (e: React.MouseEvent<SVGSVGElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const relX = ((e.clientX - rect.left) / rect.width) * width;
+  const updateHoverFromClientX = (svg: SVGSVGElement, clientX: number) => {
+    const rect = svg.getBoundingClientRect();
+    const relX = ((clientX - rect.left) / rect.width) * width;
     const targetKm = ((relX - pad.left) / innerW) * stats.maxKm;
     let best = 0;
     let bestDiff = Infinity;
@@ -93,6 +93,10 @@ export function ElevationSocChart({ profile, minChargerSoc }: ElevationSocChartP
       }
     }
     setHoverIdx(best);
+  };
+
+  const handlePointer = (e: React.PointerEvent<SVGSVGElement>) => {
+    updateHoverFromClientX(e.currentTarget, e.clientX);
   };
 
   return (
@@ -123,16 +127,20 @@ export function ElevationSocChart({ profile, minChargerSoc }: ElevationSocChartP
           </div>
         ) : (
           <span className="text-[11px] text-slate-500">
-            {t('Maus über Diagramm bewegen für Details', 'Hover chart for details')}
+            {t('Tippen oder fahren für Details', 'Tap or drag chart for details')}
           </span>
         )}
       </div>
 
       <svg
         viewBox={`0 0 ${width} ${height}`}
-        className="w-full h-36 select-none overflow-visible"
-        onMouseMove={handleMouseMove}
-        onMouseLeave={() => setHoverIdx(null)}
+        className="w-full h-36 select-none touch-none overflow-visible"
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          handlePointer(e);
+        }}
+        onPointerMove={handlePointer}
+        onPointerLeave={() => setHoverIdx(null)}
       >
         <defs>
           <linearGradient id="elevFill" x1="0" y1="0" x2="0" y2="1">
@@ -156,7 +164,7 @@ export function ElevationSocChart({ profile, minChargerSoc }: ElevationSocChartP
               x={pad.left - 6}
               y={stats.ySoc(v) + 3.5}
               textAnchor="end"
-              fill="#94a3b8"
+              fill="var(--subtle)"
               fontSize="10"
             >
               {v}%
@@ -172,8 +180,8 @@ export function ElevationSocChart({ profile, minChargerSoc }: ElevationSocChartP
               x={width - pad.right + 5}
               y={stats.yElev(el) + 3.5}
               textAnchor="start"
-              fill="#7dd3fc"
-              fillOpacity="0.7"
+              fill="#0284c7"
+              fillOpacity="0.85"
               fontSize="9.5"
             >
               {el}m
@@ -228,7 +236,7 @@ export function ElevationSocChart({ profile, minChargerSoc }: ElevationSocChartP
               cy={stats.ySoc(st.departure)}
               r="4"
               fill="#fbbf24"
-              stroke="#020617"
+              stroke="var(--surface)"
               strokeWidth="1.5"
             />
           </g>
@@ -243,7 +251,7 @@ export function ElevationSocChart({ profile, minChargerSoc }: ElevationSocChartP
               x={stats.xOf(stats.maxKm * f)}
               y={height - 5}
               textAnchor="middle"
-              fill="#94a3b8"
+              fill="var(--subtle)"
               fontSize="10"
             >
               {km} km
@@ -259,8 +267,8 @@ export function ElevationSocChart({ profile, minChargerSoc }: ElevationSocChartP
               x2={stats.xOf(hovered.distanceKm)}
               y1={pad.top}
               y2={pad.top + innerH}
-              stroke="#e2e8f0"
-              strokeOpacity="0.4"
+              stroke="var(--ink)"
+              strokeOpacity="0.45"
               strokeDasharray="2 2"
             />
             <circle
@@ -268,7 +276,7 @@ export function ElevationSocChart({ profile, minChargerSoc }: ElevationSocChartP
               cy={stats.ySoc(hovered.socPct)}
               r="4.5"
               fill="#10b981"
-              stroke="#ffffff"
+              stroke="var(--surface)"
               strokeWidth="1.5"
             />
           </g>

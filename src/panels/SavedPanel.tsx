@@ -55,6 +55,7 @@ export function SavedPanel({
       <div className="flex items-center justify-between">
         <button
           type="button"
+          aria-label={t('Zurück', 'Back')}
           onClick={() => {
             cancel();
             if (stale) setPlan(null);
@@ -62,7 +63,7 @@ export function SavedPanel({
           }}
           className="flex h-10 w-10 items-center justify-center rounded-full bg-card-hover text-white hover:bg-raised transition cursor-pointer"
         >
-          <ArrowLeft className="h-5 w-5" />
+          <ArrowLeft aria-hidden="true" className="h-5 w-5" />
         </button>
         <h2 className="text-base font-bold text-white">
           {t('Gespeicherte Routen', 'Saved routes')}
