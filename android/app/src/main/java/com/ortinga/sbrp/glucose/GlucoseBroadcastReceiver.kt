@@ -18,6 +18,9 @@ import org.json.JSONObject
  * The receiver must stay exported for these apps to reach it, so every value is untrusted:
  * readings without a source timestamp, with a timestamp in the future or outside the
  * plausible sensor range are dropped (see [BolusCalculator.acceptedTimestamp]).
+ *
+ * shortcut: the sender is not verified, because Android only reveals it when the sending app opts
+ * in (API 34+). Any installed app can send plausible values; see android/README.md.
  */
 class GlucoseBroadcastReceiver : BroadcastReceiver() {
 

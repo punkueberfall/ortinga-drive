@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import com.ortinga.sbrp.net.Http
 import com.ortinga.sbrp.net.NightscoutAuth
@@ -18,8 +19,11 @@ object GlucoseRepository {
     private val _latestGlucose = MutableStateFlow<GlucoseReading?>(null)
     val latestGlucose: StateFlow<GlucoseReading?> = _latestGlucose.asStateFlow()
 
+    /** Sources overlap (local broadcast, Nightscout): a lagging one must not replace a newer value. */
     fun publish(reading: GlucoseReading) {
-        _latestGlucose.value = reading
+        _latestGlucose.update { current ->
+            if (current == null || reading.timestampMs >= current.timestampMs) reading else current
+        }
     }
 
     /**
