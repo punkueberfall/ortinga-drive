@@ -5,9 +5,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "concurrently -n API,WEB -c cyan,green \"tsx watch server/node-entry.ts\" \"vite\"",
+    "dev": "concurrently -n API,WEB -c cyan,green \"tsx watch --env-file-if-exists=.env server/node-entry.ts\" \"vite\"",
     "build": "vite build && tsc -p tsconfig.server.json",
-    "start": "node dist-server/server/node-entry.js",
+    "start": "node --env-file-if-exists=.env dist-server/server/node-entry.js",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "typecheck": "tsc --noEmit",
