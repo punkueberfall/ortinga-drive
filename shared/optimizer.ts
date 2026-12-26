@@ -216,29 +216,62 @@ function interpolateSampleAtKm(evaluated: EvaluatedSample[], km: number): Evalua
   };
 }
 
+interface LegEnergy {
+  endDeltaKwh: number;
+  peakDeltaKwh: number;
+  /** Net energy from the lowest point of the cumulative curve (end of the regeneration) to the end. */
+  endFromLowKwh: number;
+  /** Largest net energy use between any two points of the leg. */
+  maxClimbKwh: number;
+}
+
 /**
  * Finds the peak cumulative energy needed between fromKm and toKm
  * (crucial for mountain passes where you need enough SoC to crest the peak!).
  */
-function maxEnergyBetweenKm(
-  evaluated: EvaluatedSample[],
-  fromKm: number,
-  toKm: number,
-): { endDeltaKwh: number; peakDeltaKwh: number } {
+function maxEnergyBetweenKm(evaluated: EvaluatedSample[], fromKm: number, toKm: number): LegEnergy {
   const startEnergy = interpolateSampleAtKm(evaluated, fromKm).cumEnergyKwh;
   const endEnergy = interpolateSampleAtKm(evaluated, toKm).cumEnergyKwh;
-  let peak = endEnergy - startEnergy;
+  const end = endEnergy - startEnergy;
+  let peak = end;
+  let low = 0;
+  let climb = 0;
 
   for (const s of evaluated) {
     if (s.distanceKm > fromKm && s.distanceKm < toKm) {
       const delta = s.cumEnergyKwh - startEnergy;
       if (delta > peak) peak = delta;
+      if (delta < low) low = delta;
+      if (delta - low > climb) climb = delta - low;
     }
   }
+  const endFromLowKwh = Math.max(0, end - low);
 
   return {
-    endDeltaKwh: endEnergy - startEnergy,
+    endDeltaKwh: end,
     peakDeltaKwh: peak,
+    endFromLowKwh,
+    maxClimbKwh: Math.max(climb, endFromLowKwh),
+  };
+}
+
+/**
+ * SoC at the end of a leg and its lowest point. A full battery cannot take more energy, so what a
+ * descent would add above 100 % is lost and the rest of the leg counts from 100 % at best.
+ */
+function socAfterLeg(
+  startSocPct: number,
+  leg: LegEnergy,
+  usableKwh: number,
+  extraKwh = 0,
+): { endSocPct: number; minSocPct: number } {
+  const pct = (kwh: number) => ((kwh + extraKwh) / usableKwh) * 100;
+  return {
+    endSocPct: Math.min(startSocPct - pct(leg.endDeltaKwh), 100 - pct(leg.endFromLowKwh)),
+    minSocPct: Math.min(
+      startSocPct - pct(Math.max(leg.endDeltaKwh, leg.peakDeltaKwh)),
+      100 - pct(leg.maxClimbKwh),
+    ),
   };
 }
 
@@ -507,6 +540,8 @@ function solveChargingStopsDp(params: {
 
   const legEndKwh = new Float64Array((DEST + 1) * (DEST + 1));
   const legPeakKwh = new Float64Array((DEST + 1) * (DEST + 1));
+  const legEndFromLowKwh = new Float64Array((DEST + 1) * (DEST + 1));
+  const legMaxClimbKwh = new Float64Array((DEST + 1) * (DEST + 1));
   const stride = DEST + 1;
   const sampleCount = evaluated.length;
   for (let u = 0; u <= N; u++) {
@@ -518,11 +553,15 @@ function solveChargingStopsDp(params: {
       sIdx++;
     }
     let runningMaxCum = -Infinity;
+    let runningLowCum = startEnergy;
+    let runningClimb = 0;
     for (let v = u + 1; v <= DEST; v++) {
       const kmV = nodeKms[v];
       while (sIdx < sampleCount && evaluated[sIdx].distanceKm < kmV) {
         const c = evaluated[sIdx].cumEnergyKwh;
         if (c > runningMaxCum) runningMaxCum = c;
+        if (c < runningLowCum) runningLowCum = c;
+        if (c - runningLowCum > runningClimb) runningClimb = c - runningLowCum;
         sIdx++;
       }
       const endDelta = nodeCumKwh[v] - startEnergy;
@@ -530,6 +569,9 @@ function solveChargingStopsDp(params: {
         runningMaxCum === -Infinity ? endDelta : Math.max(endDelta, runningMaxCum - startEnergy);
       legEndKwh[u * stride + v] = endDelta;
       legPeakKwh[u * stride + v] = peakDelta;
+      const endFromLow = Math.max(0, nodeCumKwh[v] - runningLowCum);
+      legEndFromLowKwh[u * stride + v] = endFromLow;
+      legMaxClimbKwh[u * stride + v] = Math.max(runningClimb, endFromLow);
     }
   }
 
@@ -550,7 +592,6 @@ function solveChargingStopsDp(params: {
   // DP state table: dp[node] maps integer departure SoC (0..100) -> best cumulative cost + parent pointer
   interface StateRecord {
     cost: number;
-    stopsCount: number;
     prevNode: number;
     prevDepSoc: number;
     arrivalSocPct: number;
@@ -565,7 +606,6 @@ function solveChargingStopsDp(params: {
   const startSocInt = Math.round(legStartSocPct);
   dp[0].set(startSocInt, {
     cost: 0,
-    stopsCount: 0,
     prevNode: -1,
     prevDepSoc: -1,
     arrivalSocPct: legStartSocPct,
@@ -591,8 +631,6 @@ function solveChargingStopsDp(params: {
     const stateEntries = Array.from(statesU.entries()).sort((a, b) => a[0] - b[0]);
 
     for (const [depSocU, recU] of stateEntries) {
-      if (recU.stopsCount >= 10) continue; // safety bound
-
       const returnDetourU = nodeDetourKwh(u);
 
       for (let v = u + 1; v <= DEST; v++) {
@@ -615,14 +653,18 @@ function solveChargingStopsDp(params: {
                 u > 0,
               ).energyKwh
             : 0;
-        const endKwh = legEndKwh[u * stride + v] + returnDetourU + entryDetourV + precondKwhV;
-        const peakKwh = Math.max(
-          endKwh,
-          legPeakKwh[u * stride + v] + returnDetourU + entryDetourV + precondKwhV,
+        const edge = u * stride + v;
+        const { endSocPct: arrivalSocV, minSocPct: minSocOnLeg } = socAfterLeg(
+          depSocU,
+          {
+            endDeltaKwh: legEndKwh[edge],
+            peakDeltaKwh: legPeakKwh[edge],
+            endFromLowKwh: legEndFromLowKwh[edge],
+            maxClimbKwh: legMaxClimbKwh[edge],
+          },
+          usableKwh,
+          returnDetourU + entryDetourV + precondKwhV,
         );
-
-        const arrivalSocV = depSocU - (endKwh / usableKwh) * 100;
-        const minSocOnLeg = depSocU - (peakKwh / usableKwh) * 100;
 
         if (v === DEST) {
           if (arrivalSocV < legDestMinSocPct || minSocOnLeg < minSafeMidwaySoc) {
@@ -635,7 +677,6 @@ function solveChargingStopsDp(params: {
           if (!existing || finalCost < existing.cost) {
             dp[DEST].set(destBucket, {
               cost: finalCost,
-              stopsCount: recU.stopsCount,
               prevNode: u,
               prevDepSoc: depSocU,
               arrivalSocPct: arrivalSocV,
@@ -744,7 +785,6 @@ function solveChargingStopsDp(params: {
           if (!existing || nextCost < existing.cost) {
             dp[v].set(depSocV, {
               cost: nextCost,
-              stopsCount: recU.stopsCount + 1,
               prevNode: u,
               prevDepSoc: depSocU,
               arrivalSocPct: arrivalSocV,
@@ -918,7 +958,11 @@ function buildSocProfile(
             ((overlapEnd - overlapStart) / Math.max(1, preheatEndKm - preheatStartKm));
         }
       }
-      runningSoc -= ((pt.segEnergyKwh + preheatSegKwh) / usableKwh) * 100;
+      // Regeneration cannot charge a full battery any further.
+      runningSoc = Math.min(
+        100,
+        runningSoc - ((pt.segEnergyKwh + preheatSegKwh) / usableKwh) * 100,
+      );
     }
 
     // Apply fast-charging stops and overnight waypoint SoC resets in true route-km order
@@ -951,14 +995,18 @@ function buildSocProfile(
           });
         }
         const afterStopDelta = pt.cumEnergyKwh - stopSample.cumEnergyKwh;
-        runningSoc =
+        runningSoc = Math.min(
+          100,
           nextStop.departureSocPct -
-          ((afterStopDelta + detourReturnKwh(nextStop)) / usableKwh) * 100;
+            ((afterStopDelta + detourReturnKwh(nextStop)) / usableKwh) * 100,
+        );
         stopIdx++;
       } else if (nextReset) {
         const resetSample = interpolateSampleAtKm(evaluated, nextReset.km);
-        const arrivalAtReset =
-          runningSoc + ((pt.cumEnergyKwh - resetSample.cumEnergyKwh) / usableKwh) * 100;
+        const arrivalAtReset = Math.min(
+          100,
+          runningSoc + ((pt.cumEnergyKwh - resetSample.cumEnergyKwh) / usableKwh) * 100,
+        );
         const departureAfterReset = Math.max(arrivalAtReset, nextReset.departureSocPct);
         for (const socPct of [arrivalAtReset, departureAfterReset]) {
           profile.push({
@@ -976,7 +1024,7 @@ function buildSocProfile(
           });
         }
         const afterResetDelta = pt.cumEnergyKwh - resetSample.cumEnergyKwh;
-        runningSoc = departureAfterReset - (afterResetDelta / usableKwh) * 100;
+        runningSoc = Math.min(100, departureAfterReset - (afterResetDelta / usableKwh) * 100);
         prevResetKm = nextReset.km;
         resetIdx++;
       }
@@ -1057,6 +1105,9 @@ export function replanStopsOnRoute(
     };
   };
 
+  const legSoc = (startSocPct: number, fromKm: number, toKm: number, extraKwh = 0) =>
+    socAfterLeg(startSocPct, maxEnergyBetweenKm(evaluated, fromKm, toKm), usableKwh, extraKwh);
+
   const stopPrecondKwh = (
     idx: number,
     alreadyWarm: boolean,
@@ -1092,11 +1143,10 @@ export function replanStopsOnRoute(
     // Apply any overnight waypoint recharge occurring between prevKm and this charging stop
     while (nextResetIdx < sortedResets.length && sortedResets[nextResetIdx].km <= km) {
       const r = sortedResets[nextResetIdx];
-      const legToReset = legSocDrop(prevKm, r.km);
-      const arrivalAtReset = soc - legToReset.endPct;
-      if (soc - legToReset.peakPct < options.minChargerArrivalSocPct - 0.5) {
+      const { endSocPct: arrivalAtReset, minSocPct } = legSoc(soc, prevKm, r.km);
+      if (minSocPct < options.minChargerArrivalSocPct - 0.5) {
         warnings.push(
-          `Auf der realen Strecke kommst du bei „${r.label}“ mit nur ~${Math.round(Math.min(arrivalAtReset, soc - legToReset.peakPct))} % an (Ziel: ≥ ${options.minChargerArrivalSocPct} %).`,
+          `Auf der realen Strecke kommst du bei „${r.label}“ mit nur ~${Math.round(minSocPct)} % an (Ziel: ≥ ${options.minChargerArrivalSocPct} %).`,
         );
       }
       soc = Math.max(arrivalAtReset, r.departureSocPct);
@@ -1105,15 +1155,17 @@ export function replanStopsOnRoute(
       stopsInCurrentLeg = 0;
       nextResetIdx++;
     }
-    const leg = legSocDrop(prevKm, km);
     const alreadyWarm = stopsInCurrentLeg > 0;
     const isFirstLeg = nextResetIdx === 0;
-    const precondPct =
-      (stopPrecondKwh(i, alreadyWarm, currentLegStartDurationSec, isFirstLeg) / usableKwh) * 100;
-    const arrival = soc - leg.endPct - precondPct;
-    if (soc - leg.peakPct - precondPct < options.minChargerArrivalSocPct - 0.5) {
+    const { endSocPct: arrival, minSocPct } = legSoc(
+      soc,
+      prevKm,
+      km,
+      stopPrecondKwh(i, alreadyWarm, currentLegStartDurationSec, isFirstLeg),
+    );
+    if (minSocPct < options.minChargerArrivalSocPct - 0.5) {
       warnings.push(
-        `Auf der realen Strecke kommst du bei „${stop.station.name}“ mit nur ~${Math.round(Math.min(arrival, soc - leg.peakPct - precondPct))} % an (Ziel: ≥ ${options.minChargerArrivalSocPct} %).`,
+        `Auf der realen Strecke kommst du bei „${stop.station.name}“ mit nur ~${Math.round(minSocPct)} % an (Ziel: ≥ ${options.minChargerArrivalSocPct} %).`,
       );
     }
 
@@ -1182,11 +1234,10 @@ export function replanStopsOnRoute(
   // Verify any remaining overnight waypoints occurring after the final fast-charging stop
   while (nextResetIdx < sortedResets.length) {
     const r = sortedResets[nextResetIdx];
-    const legToReset = legSocDrop(prevKm, r.km);
-    const arrivalAtReset = soc - legToReset.endPct;
-    if (soc - legToReset.peakPct < options.minChargerArrivalSocPct - 0.5) {
+    const { endSocPct: arrivalAtReset, minSocPct } = legSoc(soc, prevKm, r.km);
+    if (minSocPct < options.minChargerArrivalSocPct - 0.5) {
       warnings.push(
-        `Auf der realen Strecke kommst du bei „${r.label}“ mit nur ~${Math.round(Math.min(arrivalAtReset, soc - legToReset.peakPct))} % an (Ziel: ≥ ${options.minChargerArrivalSocPct} %).`,
+        `Auf der realen Strecke kommst du bei „${r.label}“ mit nur ~${Math.round(minSocPct)} % an (Ziel: ≥ ${options.minChargerArrivalSocPct} %).`,
       );
     }
     soc = Math.max(arrivalAtReset, r.departureSocPct);
@@ -1279,19 +1330,17 @@ export function optimizeChargingStops(
     sortedResets.length === 0
   ) {
     const baseDirect = maxEnergyBetweenKm(evalRes.evaluated, 0, totalDistanceKm);
-    const baseEndSoc = options.startSocPct - (baseDirect.endDeltaKwh / usableKwh) * 100;
-    const baseMinSoc = options.startSocPct - (baseDirect.peakDeltaKwh / usableKwh) * 100;
+    const base = socAfterLeg(options.startSocPct, baseDirect, usableKwh);
     const safeMin = Math.min(options.minChargerArrivalSocPct, options.minDestinationSocPct);
 
-    if (baseEndSoc < options.minDestinationSocPct || baseMinSoc < safeMin) {
+    if (base.endSocPct < options.minDestinationSocPct || base.minSocPct < safeMin) {
       for (const trySpeed of [115, 105, 95]) {
         if (trySpeed >= options.maxHighwaySpeedKmh) continue;
         const slowedOpts = { ...options, maxHighwaySpeedKmh: trySpeed };
         const slowedEval = evaluateRouteSegments(samples, vehicle, slowedOpts);
         const slowedDirect = maxEnergyBetweenKm(slowedEval.evaluated, 0, totalDistanceKm);
-        const slowedEnd = options.startSocPct - (slowedDirect.endDeltaKwh / usableKwh) * 100;
-        const slowedMin = options.startSocPct - (slowedDirect.peakDeltaKwh / usableKwh) * 100;
-        if (slowedEnd >= options.minDestinationSocPct && slowedMin >= safeMin) {
+        const slowed = socAfterLeg(options.startSocPct, slowedDirect, usableKwh);
+        if (slowed.endSocPct >= options.minDestinationSocPct && slowed.minSocPct >= safeMin) {
           effectiveOptions = slowedOpts;
           evalRes = slowedEval;
           warnings.push(
@@ -1362,9 +1411,8 @@ export function optimizeChargingStops(
     lockedSet.size === 0 &&
     legs.every((leg) => {
       const e = maxEnergyBetweenKm(evaluated, leg.startKm, leg.endKm);
-      const endSoc = leg.startSocPct - (e.endDeltaKwh / usableKwh) * 100;
-      const minSoc = leg.startSocPct - (e.peakDeltaKwh / usableKwh) * 100;
-      return endSoc >= leg.destMinSocPct && minSoc >= minSafeMidwaySoc;
+      const { endSocPct, minSocPct } = socAfterLeg(leg.startSocPct, e, usableKwh);
+      return endSocPct >= leg.destMinSocPct && minSocPct >= minSafeMidwaySoc;
     });
   const reachableWithoutCharging = allLegsReachableDirect;
 
@@ -1484,9 +1532,12 @@ export function optimizeChargingStops(
       const leg = legs[legIdx];
       const legLocked = lockedByLeg[legIdx];
       const legDirect = maxEnergyBetweenKm(evaluated, leg.startKm, leg.endKm);
-      const legEndSoc = leg.startSocPct - (legDirect.endDeltaKwh / usableKwh) * 100;
-      const legMinSoc = leg.startSocPct - (legDirect.peakDeltaKwh / usableKwh) * 100;
-      if (legLocked.size === 0 && legEndSoc >= leg.destMinSocPct && legMinSoc >= minSafeMidwaySoc) {
+      const direct = socAfterLeg(leg.startSocPct, legDirect, usableKwh);
+      if (
+        legLocked.size === 0 &&
+        direct.endSocPct >= leg.destMinSocPct &&
+        direct.minSocPct >= minSafeMidwaySoc
+      ) {
         continue;
       }
 
