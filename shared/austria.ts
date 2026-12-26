@@ -62,25 +62,29 @@ const BORDER = [
 ];
 
 /** Even-odd rule. */
-function insideBorder(lat: number, lng: number): boolean {
+function insideRing(ring: number[], lat: number, lng: number): boolean {
   let inside = false;
-  for (let i = 0, j = BORDER.length - 2; i < BORDER.length; j = i, i += 2) {
-    const [x1, y1, x2, y2] = [BORDER[i], BORDER[i + 1], BORDER[j], BORDER[j + 1]];
+  for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+    const [x1, y1, x2, y2] = [ring[i], ring[i + 1], ring[j], ring[j + 1]];
     if (y1 > lat !== y2 > lat && lng < ((x2 - x1) * (lat - y1)) / (y2 - y1) + x1) inside = !inside;
   }
   return inside;
 }
 
 /**
- * Whether a point lies in Austria, at least about 1.5 km behind the border. Foreign roads such as
- * the Swiss A13 run right beside it, closer than the simplified line is accurate.
+ * Whether a point lies at least about 1.5 km behind the border. Foreign roads such as the Swiss
+ * A13 run right beside it, closer than the simplified line is accurate.
  */
-export function isInAustria({ lat, lng }: LatLng): boolean {
+export function insideBorder(ring: number[], { lat, lng }: LatLng): boolean {
   return [
     [0, 0],
     [0.015, 0],
     [-0.015, 0],
     [0, 0.02],
     [0, -0.02],
-  ].every(([dLat, dLng]) => insideBorder(lat + dLat, lng + dLng));
+  ].every(([dLat, dLng]) => insideRing(ring, lat + dLat, lng + dLng));
+}
+
+export function isInAustria(point: LatLng): boolean {
+  return insideBorder(BORDER, point);
 }
