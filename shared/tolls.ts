@@ -1,4 +1,5 @@
 import { isInAustria } from './austria.js';
+import { isInCountry } from './borders.js';
 import { haversineDistanceM } from './physics.js';
 import type { LatLng, TollAdvisory } from './types.js';
 
@@ -126,10 +127,10 @@ export function detectTollAdvisories(
 
   for (const pt of sampled) {
     if (!inAT) inAT = isInAustria(pt);
-    if (pt.lat >= 45.45 && pt.lat < 46.62 && pt.lng >= 13.45 && pt.lng <= 16.55) inSI = true;
-    if (pt.lat < 46.65 && pt.lng >= 6.8 && pt.lng <= 13.85) inIT = true;
-    if (pt.lat >= 45.8 && pt.lat <= 47.8 && pt.lng >= 6.0 && pt.lng < 9.55) inCH = true;
-    if (pt.lat < 45.9 && pt.lng > 13.6 && pt.lng <= 19.0) inHR = true;
+    if (!inSI) inSI = isInCountry('SI', pt);
+    if (!inIT) inIT = isInCountry('IT', pt);
+    if (!inCH) inCH = isInCountry('CH', pt);
+    if (!inHR) inHR = isInCountry('HR', pt);
 
     for (const corr of KNOWN_CORRIDORS) {
       if (addedIds.has(corr.id)) continue;
