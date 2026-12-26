@@ -563,6 +563,16 @@ export function RouteMap({
             avail.full ? 'bg-rose-500/20 text-rose-300' : 'bg-emerald-500/20 text-emerald-300'
           }">${escapeHtml(avail.text)}</span>`
         : '';
+      const metaBadges = [
+        stop.station.pullThrough || stop.nearbyAmenities?.pullThrough
+          ? `<span class="inline-block rounded-full bg-sky-500/15 text-sky-300 px-2 py-0.5 text-[10px] font-semibold">🚐 ${en ? 'Pull-through' : 'Durchfahrt'}</span>`
+          : '',
+        stop.station.congestionRisk && stop.station.congestionRisk.busyPct >= 65
+          ? `<span class="inline-block rounded-full bg-amber-500/15 text-amber-300 px-2 py-0.5 text-[10px] font-semibold">📊 ${en ? 'Often busy' : 'Oft belegt'} (${stop.station.congestionRisk.busyPct}%)</span>`
+          : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
 
       const popupEl = document.createElement('div');
       popupEl.className = 'text-xs w-[248px] max-w-full space-y-1.5';
@@ -573,6 +583,7 @@ export function RouteMap({
         </div>
         <div class="font-bold text-white text-sm leading-snug">${escapeHtml(serverText(stop.station.name))}</div>
         <div class="text-slate-300">${escapeHtml(stop.station.operator)} • max. ${escapeHtml(stop.station.maxPowerKw)} kW</div>
+        ${metaBadges ? `<div class="flex flex-wrap gap-1">${metaBadges}</div>` : ''}
         <div class="grid grid-cols-2 gap-2 pt-1 text-[11px]">
           <div class="min-w-0 rounded-xl bg-slate-800/90 px-2.5 py-1.5">
             <div class="text-slate-400">${en ? 'Battery' : 'Akku'}</div>

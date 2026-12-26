@@ -98,6 +98,7 @@ out center 120;`;
       shelter: false,
       open24_7: false,
       lit: false,
+      pullThrough: stop.station.pullThrough ?? false,
       highlights: [],
     };
     const names = new Set<string>();
@@ -121,6 +122,19 @@ out center 120;`;
       if (tags.covered === 'yes' || tags.roof === 'yes') result.shelter = true;
       if (tags.lit === 'yes' && dist <= 90) result.lit = true;
       if (tags.opening_hours && /24\s*\/\s*7/i.test(tags.opening_hours)) result.open24_7 = true;
+      if (
+        am === 'charging_station' &&
+        dist <= 120 &&
+        (tags.drive_through === 'yes' ||
+          tags['parking:orientation'] === 'parallel' ||
+          tags.trailer === 'yes' ||
+          tags.caravan === 'yes' ||
+          tags.motorhome === 'yes' ||
+          tags.hgv === 'yes' ||
+          tags['access:trailer'] === 'yes')
+      ) {
+        result.pullThrough = true;
+      }
 
       if (tags.name && (am === 'restaurant' || am === 'cafe' || am === 'fast_food' || shop)) {
         names.add(tags.name);
@@ -129,6 +143,7 @@ out center 120;`;
 
     result.highlights = Array.from(names).slice(0, 3);
     stop.nearbyAmenities = result;
+    if (result.pullThrough) stop.station.pullThrough = true;
 
     const key = `amen:${stop.station.lat.toFixed(3)},${stop.station.lng.toFixed(3)}`;
     await setCachedJson(key, result, 60 * 60 * 24, kv);

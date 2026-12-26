@@ -8,6 +8,7 @@ import {
   Clock,
   Home,
   Loader2,
+  Moon,
   Plus,
   Repeat,
   SlidersHorizontal,
@@ -224,13 +225,49 @@ export function DestinationsPanel({
                 value={wp}
                 onChange={(p) => {
                   const next = [...waypoints];
-                  next[idx] = p;
+                  next[idx] = p ? { ...p, departureSocPct: wp?.departureSocPct } : null;
                   setWaypoints(next);
                 }}
                 tomtomApiKey={tomtomKey}
                 localPlaces={localPlaceOptions}
               />
             </div>
+            {wp && (
+              <button
+                type="button"
+                onClick={() => {
+                  const cycle = [undefined, 80, 90, 100] as const;
+                  const curIdx = cycle.indexOf(wp.departureSocPct as (typeof cycle)[number]);
+                  const nextSoc = cycle[(curIdx + 1) % cycle.length];
+                  const next = [...waypoints];
+                  next[idx] = { ...wp, departureSocPct: nextSoc };
+                  setWaypoints(next);
+                }}
+                className={`flex h-9 shrink-0 items-center gap-1 rounded-xl px-2 text-[11px] font-bold transition cursor-pointer num ${
+                  wp.departureSocPct
+                    ? 'bg-violet-500/20 text-violet-200 border border-violet-400/40'
+                    : 'bg-field text-slate-400 hover:text-violet-200'
+                }`}
+                title={
+                  wp.departureSocPct
+                    ? t(
+                        `Übernachtungsladen aktiv: Weiterfahrt ab hier mit ${wp.departureSocPct} % SoC (tippen zum Ändern/Ausschalten)`,
+                        `Overnight charge active: depart here at ${wp.departureSocPct}% SoC (tap to cycle/off)`,
+                      )
+                    : t(
+                        'Übernachtungsladen am Zwischenziel einstellen (80 / 90 / 100 % Abfahrts-SoC)',
+                        'Set overnight departure SoC at this waypoint (80 / 90 / 100%)',
+                      )
+                }
+                aria-label={t(
+                  `Übernachtungsladen für Zwischenstopp ${idx + 1}`,
+                  `Overnight charge for waypoint ${idx + 1}`,
+                )}
+              >
+                <Moon className="h-3.5 w-3.5" />
+                {wp.departureSocPct ? <span>{wp.departureSocPct}%</span> : null}
+              </button>
+            )}
             <button
               type="button"
               onClick={() =>

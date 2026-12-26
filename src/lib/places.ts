@@ -2,6 +2,8 @@ export interface SelectedPlace {
   label: string;
   lat: number;
   lng: number;
+  /** Optional overnight AC recharge departure SoC (10–100%) when used as a multi-day waypoint. */
+  departureSocPct?: number;
 }
 export interface LocalPlaceOption extends SelectedPlace {
   id: string;

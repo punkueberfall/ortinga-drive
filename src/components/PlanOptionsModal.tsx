@@ -755,6 +755,27 @@ export function PlanOptionsModal({
                   </span>
                 </button>
 
+                <div className="flex min-h-[58px] items-center justify-between gap-3 py-2">
+                  <div>
+                    <div className="text-sm font-medium text-slate-100">
+                      {t('Nur meine Ladekarten-Netze', 'My charging cards only')}
+                    </div>
+                    <div className="text-xs text-slate-400">
+                      {t(
+                        'Plant strikt über Partner-Netze deiner aktiven Karten (Fallback nur wenn sonst unerreichbar).',
+                        'Strictly plans on partner networks from your active cards (falls back only if unreachable).',
+                      )}
+                    </div>
+                  </div>
+                  <Switch
+                    checked={Boolean(draft.preferWalletNetworksOnly)}
+                    ariaLabel={t('Nur meine Ladekarten-Netze', 'My charging cards only')}
+                    onChange={(checked) =>
+                      setDraft({ ...draft, preferWalletNetworksOnly: checked })
+                    }
+                  />
+                </div>
+
                 <button
                   type="button"
                   onClick={() => {

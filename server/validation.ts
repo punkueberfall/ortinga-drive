@@ -48,6 +48,9 @@ export function validateRoutePlanRequest(body: unknown): string | null {
       return `Maximal ${MAX_WAYPOINTS} Zwischenstopps erlaubt.`;
     }
     if (!req.waypoints.every(isLatLng)) return 'Ungültige Koordinaten bei einem Zwischenstopp.';
+    if (!req.waypoints.every((wp) => optInRange(wp.departureSocPct, 10, 100))) {
+      return 'Ungültiger Abfahrts-SoC bei einem Zwischenstopp (10–100 %).';
+    }
   }
 
   const usable = req.vehicle.batteryUsableKwh;

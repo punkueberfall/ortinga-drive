@@ -3,8 +3,9 @@ import { computeSpeedTradeoffs } from '../../shared/speedAdvisor.js';
 import { visitDistances, roundTripCandidates } from '../../shared/journey.js';
 import { evaluateSubscriptionSavings } from '../../shared/pricing.js';
 import { detectTollAdvisories } from '../../shared/tolls.js';
-import type { LatLng, RoutePlanResponse } from '../../shared/types.js';
+import type { LatLng, RoutePlanResponse, WaypointChargeReset } from '../../shared/types.js';
 import { buildCorridorCacheKey } from '../services/kvCache.js';
+import { recordAndEnrichStationHealth } from '../services/stationHealth.js';
 import { type RawRoutePoint } from '../services/routing.js';
 import type { PlanningContext } from './providers.js';
 import type { RawRouteResult } from '../services/routing.js';
@@ -40,6 +41,7 @@ export async function evaluateRoute(rawRoute: RawRouteResult, context: PlanningC
     lat: w.lat,
     lng: w.lng,
     label: w.label || `Zwischenstopp ${idx + 1}`,
+    departureSocPct: w.departureSocPct,
   }));
 
   const { baseEnriched, chargerRes, econtrolWarnings, loadWeather, weatherKeyExtra } =
@@ -48,11 +50,20 @@ export async function evaluateRoute(rawRoute: RawRouteResult, context: PlanningC
   const excludedIds = [...(req.excludedChargerIds ?? [])];
   const favoriteIds = req.favoriteChargerIds ?? [];
 
+  const baseMiddleDistances = visitDistances(baseRoutePoints.slice(1, -1), rawRoute.sampledPoints);
+  const baseWaypointResets: WaypointChargeReset[] = userWaypoints
+    .map((wp, idx) =>
+      typeof wp.departureSocPct === 'number'
+        ? { km: baseMiddleDistances[idx], label: wp.label, departureSocPct: wp.departureSocPct }
+        : null,
+    )
+    .filter((r): r is WaypointChargeReset => r !== null);
+
   const candidates = isRoundTrip
     ? roundTripCandidates(
         chargerRes.chargers,
         rawRoute.sampledPoints,
-        visitDistances(baseRoutePoints.slice(1, -1), rawRoute.sampledPoints)[userWaypoints.length],
+        baseMiddleDistances[userWaypoints.length],
         lockedIds,
       )
     : chargerRes.chargers;
@@ -67,6 +78,7 @@ export async function evaluateRoute(rawRoute: RawRouteResult, context: PlanningC
     lockedIds,
     excludedIds,
     favoriteIds,
+    baseWaypointResets,
   );
 
   let provider = rawRoute.provider;
@@ -124,6 +136,7 @@ export async function evaluateRoute(rawRoute: RawRouteResult, context: PlanningC
             lockedIds,
             [...excludedIds, suspect.station.id],
             favoriteIds,
+            baseWaypointResets,
           );
 
           if (altOpt.chargingStops.length > 0) {
@@ -150,12 +163,27 @@ export async function evaluateRoute(rawRoute: RawRouteResult, context: PlanningC
         rerouted.sampledPoints,
         buildCorridorCacheKey('wx', rerouted.sampledPoints, `${weatherKeyExtra}:via`),
       );
+      const reroutedWpDistances =
+        baseWaypointResets.length > 0 ? visitDistances(userWaypoints, rerouted.sampledPoints) : [];
+      const reroutedWaypointResets: WaypointChargeReset[] = userWaypoints
+        .map((wp, idx) =>
+          typeof wp.departureSocPct === 'number'
+            ? {
+                km: reroutedWpDistances[idx],
+                label: wp.label,
+                departureSocPct: wp.departureSocPct,
+              }
+            : null,
+        )
+        .filter((r): r is WaypointChargeReset => r !== null);
+
       const replanned = replanStopsOnRoute(
         reroutedWeather.samples,
         opt.chargingStops,
         req.vehicle,
         req.options,
         rerouted.stopKms,
+        reroutedWaypointResets,
       );
 
       opt = { ...replanned, warnings: [...opt.warnings, ...replanned.warnings] };
@@ -176,7 +204,7 @@ export async function evaluateRoute(rawRoute: RawRouteResult, context: PlanningC
     }
   }
 
-  // 4b. Enrich chosen charging stops with live TomTom availability + real nearby amenities
+  // 4b. Enrich chosen charging stops with live TomTom/OCPDB availability, KV occupancy history & OSM amenities
   if (opt.chargingStops.length > 0) {
     await Promise.all([
       (async () => {
@@ -185,6 +213,8 @@ export async function evaluateRoute(rawRoute: RawRouteResult, context: PlanningC
           .catch(() => {});
         // Open data for Germany, only for the stops TomTom left without a status.
         await providers.enrichStopsWithOcpdbAvailability?.(opt.chargingStops).catch(() => {});
+        // Record anonymous occupancy snapshots & surface historical congestion risk in KV.
+        await recordAndEnrichStationHealth(opt.chargingStops, env.TELEMETRY_KV).catch(() => {});
       })(),
       providers.enrichStopsWithNearbyAmenities(opt.chargingStops, env.TELEMETRY_KV).catch((err) => {
         logEvent('warn', 'amenities_failed', { error: errorName(err) });

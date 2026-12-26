@@ -48,6 +48,24 @@ function fetchWithTimeout(
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+function inferPullThroughFromNameOrTags(nameOrOp: string, tags?: Record<string, string>): boolean {
+  if (tags) {
+    if (
+      tags.drive_through === 'yes' ||
+      tags['parking:orientation'] === 'parallel' ||
+      tags.trailer === 'yes' ||
+      tags.caravan === 'yes' ||
+      tags.motorhome === 'yes' ||
+      tags.hgv === 'yes' ||
+      tags['access:trailer'] === 'yes'
+    ) {
+      return true;
+    }
+  }
+  const lower = nameOrOp.toLowerCase();
+  return lower.includes('fastned') || lower.includes('sortimo') || lower.includes('pull-through');
+}
+
 function inferPowerFromOperator(nameOrOp: string): number {
   const lower = nameOrOp.toLowerCase();
   if (lower.includes('ionity')) return 350;
@@ -280,6 +298,7 @@ async function searchTomTomAlongRoute(
         routeKm: proj.routeKm,
         source: 'tomtom',
         availabilityId: availId,
+        pullThrough: inferPullThroughFromNameOrTags(`${brand} ${name}`) || undefined,
       };
 
       rawStations.set(station.id, {
@@ -484,6 +503,7 @@ out body center;`;
       distanceFromRouteKm: proj.distanceFromRouteKm,
       routeKm: proj.routeKm,
       source: 'overpass',
+      pullThrough: inferPullThroughFromNameOrTags(`${operator} ${name}`, tags) || undefined,
     });
   }
 
@@ -503,13 +523,15 @@ function deduplicateChargers(stations: ChargerStation[]): ChargerStation[] {
 
   const kept: ChargerStation[] = [];
   for (const s of sorted) {
-    const duplicate = kept.some(
+    const match = kept.find(
       (k) =>
         haversineDistanceM(k, s) < 250 &&
         (k.networkId === s.networkId || !k.networkId || !s.networkId),
     );
-    if (!duplicate) {
+    if (!match) {
       kept.push(s);
+    } else if (s.pullThrough && !match.pullThrough) {
+      match.pullThrough = true;
     }
   }
 
