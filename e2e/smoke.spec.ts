@@ -444,4 +444,31 @@ test.describe('Ortinga Drive E2E Smoke Suite', () => {
     await phone.context().close();
     await laptop.context().close();
   });
+
+  test('7. An avoided charger can be allowed again in the settings', async ({ page }) => {
+    const excluded: string[][] = [];
+    await page.route('**/api/route/plan', (route) => {
+      excluded.push(route.request().postDataJSON().excludedChargerIds);
+      return route.fulfill({ json: GRAZ_MUNICH_PLAN_FIXTURE });
+    });
+    await page.goto('/');
+    await page.getByRole('button', { name: /Graz → München/ }).click();
+    await page
+      .locator('summary', { hasText: /Tarife/ })
+      .first()
+      .click();
+    await page.getByRole('button', { name: 'Nie wieder' }).click();
+    await expect.poll(() => excluded.length).toBe(2);
+    expect(excluded[1]).toHaveLength(1);
+
+    await page.getByRole('button', { name: /API-Keys/ }).click();
+    await page.getByRole('button', { name: 'Ladekarten & Netze' }).click();
+    const section = page.locator('section', { hasText: 'Gemiedene Lader' });
+    await section.getByRole('button', { name: /wieder erlauben/ }).click();
+    await expect(section).toContainText('Keine.');
+
+    await page.getByRole('button', { name: 'Schließen', exact: true }).click();
+    await expect.poll(() => excluded.length).toBe(3);
+    expect(excluded[2]).toEqual([]);
+  });
 });

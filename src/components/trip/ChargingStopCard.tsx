@@ -10,7 +10,7 @@ import {
   Utensils,
 } from 'lucide-react';
 import { getNetworkById } from '../../../shared/networks';
-import { toggleStationHealth } from '../../lib/stationNotes';
+import { AVOIDED_NOTE, toggleStationHealth } from '../../lib/stationNotes';
 import type { PlannedChargingStop, StationHealthStatus, StationNote } from '../../../shared/types';
 import { availabilityInfo } from '../../lib/availability';
 import { formatDecimal, useI18n } from '../../lib/i18n';
@@ -482,7 +482,7 @@ export function ChargingStopCard({
                           name: stop.station.name,
                           rating: 'avoid',
                           healthStatus: stNote?.healthStatus,
-                          note: stNote?.note || t('Dauerhaft gemieden', 'Permanently avoided'),
+                          note: stNote?.note || t(AVOIDED_NOTE.de, AVOIDED_NOTE.en),
                           updatedAt: new Date().toISOString(),
                         },
                         stop.station.id,
@@ -491,8 +491,8 @@ export function ChargingStopCard({
                     }}
                     className="inline-flex items-center gap-1 rounded-lg bg-slate-800/70 px-2 py-1 text-slate-400 hover:bg-rose-500/15 hover:text-rose-300 transition cursor-pointer"
                     title={t(
-                      'Dauerhaft auf deine Blacklist setzen (über alle Geräte synchronisiert)',
-                      'Permanently blacklist this charger (synced across devices)',
+                      'Dauerhaft meiden, auf allen Geräten. Rückgängig: Einstellungen → Ladekarten & Netze',
+                      'Always avoid, on all devices. Undo: Settings → Charging Cards & Networks',
                     )}
                   >
                     <Ban className="h-3 w-3" /> {t('Nie wieder', 'Never again')}
