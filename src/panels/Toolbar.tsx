@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react';
 import { Sun, Moon, Monitor } from 'lucide-react';
 import { Cloud, CloudOff, Loader2, MonitorSmartphone, Radio, Settings, Zap } from 'lucide-react';
+import { SyncErrorPanel } from '../components/SyncErrorPanel';
 import { useDevMode } from '../lib/devMode';
 import { useI18n } from '../lib/i18n';
 import { useFields } from '../state/planner';
@@ -33,6 +35,11 @@ export function Toolbar({
     'fetchingSoc',
   );
   const { handleFetchLiveSoc, retryProfileSync, mode, cycle, openOptions } = planner;
+  const [syncErrorOpen, setSyncErrorOpen] = useState(false);
+  // Stays open during a retry, so its result is visible, and closes once the sync worked.
+  useEffect(() => {
+    if (cloudSyncStatus === 'synced' || cloudSyncStatus === 'local') setSyncErrorOpen(false);
+  }, [cloudSyncStatus]);
 
   return (
     <>
@@ -69,24 +76,23 @@ export function Toolbar({
         {cloudSyncStatus === 'error' ? (
           <button
             type="button"
-            onClick={() => void retryProfileSync()}
+            onClick={() => setSyncErrorOpen((open) => !open)}
+            aria-expanded={syncErrorOpen}
             aria-label={t(
-              'Synchronisierung fehlgeschlagen, erneut versuchen',
-              'Sync failed, try again',
+              'Synchronisierung fehlgeschlagen, Details anzeigen',
+              'Sync failed, show details',
             )}
             className="pointer-events-auto flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-full border border-rose-500/45 bg-rose-950/85 px-3 text-[11px] font-semibold text-rose-200 shadow-xl backdrop-blur-xl hover:bg-rose-900/80 transition cursor-pointer"
             title={
               cloudSyncError ||
               t(
-                'Cloudflare KV Sync fehlgeschlagen — klicken für erneuten Versuch',
-                'Cloudflare KV sync failed — click to retry',
+                'Cloudflare KV Sync fehlgeschlagen — klicken für Details',
+                'Cloudflare KV sync failed — click for details',
               )
             }
           >
             <CloudOff className="h-3.5 w-3.5 text-rose-400" />
-            <span className="hidden min-[1000px]:inline">
-              {t('Sync-Fehler · Retry', 'Sync error · Retry')}
-            </span>
+            <span className="hidden min-[1000px]:inline">{t('Sync-Fehler', 'Sync error')}</span>
           </button>
         ) : (
           <span
@@ -196,6 +202,13 @@ export function Toolbar({
           <Settings className="h-4 w-4 text-slate-200" />
         </button>
       </div>
+      {syncErrorOpen && (
+        <SyncErrorPanel
+          error={cloudSyncError}
+          onRetry={() => void retryProfileSync()}
+          onClose={() => setSyncErrorOpen(false)}
+        />
+      )}
     </>
   );
 }
