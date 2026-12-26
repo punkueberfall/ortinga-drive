@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { SyncedUserProfile, TripOptions } from '../../shared/types';
 import { fetchSyncedProfile, saveSyncedProfileApi, apiFetch } from '../lib/apiClient';
 import { parseSharedRouteFromUrl } from '../lib/exportRoute';
@@ -108,6 +108,9 @@ export function useProfileSync(runPlan: ReturnType<typeof usePlanning>['runPlan'
   const uploadRef = useRef<(() => Promise<void>) | null>(null);
   const skipNextUploadRef = useRef(false);
   const uploadSeqRef = useRef(0);
+  // The default origin at startup. Once it changed (restored trip, shared link, user input),
+  // the profile must not replace it with "Home".
+  const [startupOrigin] = useState(() => getPlannerStore().getState().origin);
 
   useEffect(() => {
     const timer = window.setTimeout(() => saveTripOptions(options), 150);
@@ -238,7 +241,7 @@ export function useProfileSync(runPlan: ReturnType<typeof usePlanning>['runPlan'
             // them with the remote state and the merged result is applied afterwards.
             pendingStartupUploadRef.current = true;
           } else {
-            applyRemoteProfile(remote, !parseSharedRouteFromUrl(window.location.search));
+            applyRemoteProfile(remote, getPlannerStore().getState().origin === startupOrigin);
           }
           setCloudSyncError(null);
           setCloudSyncStatus(res.kvEnabled ? 'synced' : 'local');
