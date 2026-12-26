@@ -63,6 +63,11 @@
 - **Sprint C — Light Mode, Mobile Drive HUD, PlanOptions & Render Performance ([#59](https://github.com/punkueberfall/ortinga-drive/issues/59) · PR [#62](https://github.com/punkueberfall/ortinga-drive/pull/62)):** Defaulted mobile `result` & `drive` sheets to `48 dvh` with a collapsed live-drive HUD bar, completed Light Mode contrast tokens + dark `VehicleModal` scrim + touch-scrubbable theme-aware `ElevationSocChart`, unified `PlanOptionsModal` cargo & destination-reserve controls with a sticky Apply bar, promoted Charging Stop #1 above the fold, rendered all 4 speed trade-off cards, made toll advisories tap-expandable, upgraded touch targets & WCAG `aria-label`s, and memoized `buildEffectivePlanRequest` / `planningVehicle`.
 - **Verification:** **51 test files / 321 tests passing**, `npm audit --omit=dev` = `0 vulnerabilities`, Excellence Scorecard raised from **6.3 / 10** → **8.5 / 10**.
 
+### v1.8 — Tire & Wheel Physics Model (EU 2020/740) (2026-12-26)
+- **EU Tire Label Rolling-Resistance & Wheel Aero Physics ([#63](https://github.com/punkueberfall/ortinga-drive/issues/63)):** Added `shared/tires.ts` grounded in EU Tire Label Regulation (EU) 2020/740 / UNECE R117 (`A`–`E` $C_{rr}$ from `0.0062` to `0.0112`), seasonal compound & temperature physics (`Sommer`, `Ganzjahr`, `Winter`), wheel rim size aero/mass deltas (`Serie Aero`, `+1"`, `+2"`), and 9 curated European EV tire presets (*Michelin e.Primacy*, *Hankook iON evo / i\*cept / FlexClimate*, *Michelin CrossClimate 2*, *Continental WinterContact TS 870 P*, *Goodyear Vector 4Seasons*, etc.).
+- **Calibration Preservation & Cross-Device Sync:** Threaded `tireProfile` into `calculateSegmentEnergy` and `intervalModel` so seasonal tire swaps stay physically accurate without distorting learned vehicle calibration; persisted & synced via Cloudflare KV / `FileKV` with strict request validation.
+- **UI Integration:** Added a dedicated **Reifen & Felgen / Tires & Wheels** selector card in `PlanOptionsModal.tsx` with live consumption delta preview and a compact active-tire badge on `VehicleCard.tsx`.
+
 ---
 
 ## Upcoming Roadmap

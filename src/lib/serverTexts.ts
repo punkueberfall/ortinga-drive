@@ -169,6 +169,7 @@ export const SERVER_TEXTS: Record<string, string> = {
   'Ungültige Zuladung (0–3500 kg).': 'Invalid extra payload (0–3500 kg).',
   'Ungültige Mindest-Ladeleistung (11–500 kW).': 'Invalid minimum charging power (11–500 kW).',
   'Ungültiger Beladungsmodus.': 'Invalid cargo mode.',
+  'Ungültiges Reifenprofil.': 'Invalid tire profile.',
   'Zugangstoken fehlt oder ist ungültig.': 'The access token is missing or invalid.',
   'Profil konnte nicht gelesen werden.': 'The profile could not be read.',
   'Ungültiges Profil-Payload.': 'Invalid profile data.',

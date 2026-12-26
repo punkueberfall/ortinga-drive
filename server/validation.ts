@@ -3,6 +3,9 @@ import type { RoutePlanRequest } from '../shared/types.js';
 const MAX_WAYPOINTS = 10;
 const MAX_CHARGER_ID_LIST = 50;
 const VALID_CARGO_MODES = new Set(['none', 'bike_rack', 'roof_box', 'trailer_small', 'caravan']);
+const VALID_TIRE_SEASONS = new Set(['summer', 'all_season', 'winter']);
+const VALID_TIRE_CLASSES = new Set(['A', 'B', 'C', 'D', 'E']);
+const VALID_WHEEL_DELTAS = new Set([0, 1, 2]);
 
 const isFiniteNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const inRange = (v: unknown, min: number, max: number): v is number =>
@@ -107,6 +110,19 @@ export function validateRoutePlanRequest(body: unknown): string | null {
   }
   if (o.cargoMode !== undefined && !VALID_CARGO_MODES.has(o.cargoMode)) {
     return 'Ungültiger Beladungsmodus.';
+  }
+  if (o.tireProfile !== undefined) {
+    const tp = o.tireProfile;
+    if (
+      !tp ||
+      typeof tp !== 'object' ||
+      !VALID_TIRE_SEASONS.has(tp.season) ||
+      !VALID_TIRE_CLASSES.has(tp.efficiencyClass) ||
+      !VALID_WHEEL_DELTAS.has(tp.wheelSizeDelta) ||
+      (tp.presetId !== undefined && (typeof tp.presetId !== 'string' || tp.presetId.length > 60))
+    ) {
+      return 'Ungültiges Reifenprofil.';
+    }
   }
   if (
     o.chargingCards !== undefined &&
