@@ -26,6 +26,8 @@ interface ChargingStopCardProps {
   onCloseEditNote: () => void;
   onSwapCharger: (oldId: string, newId: string) => void;
   onExcludeCharger: (chargerId: string) => void;
+  lockedTargetSocPct?: number;
+  onSetStopTarget?: (chargerId: string, targetSocPct: number | null) => void;
   onSaveStationNote?: (note: StationNote | null, stationId: string) => void;
 }
 
@@ -40,6 +42,8 @@ export function ChargingStopCard({
   onCloseEditNote,
   onSwapCharger,
   onExcludeCharger,
+  lockedTargetSocPct,
+  onSetStopTarget,
   onSaveStationNote,
 }: ChargingStopCardProps) {
   const { t } = useI18n();
@@ -187,6 +191,48 @@ export function ChargingStopCard({
             </span>
           </div>
         </div>
+
+        {/* 1-Tap "Charge Longer Here" Per-Stop Target Override */}
+        {onSetStopTarget && (
+          <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px] num">
+            <span className="text-slate-400 font-medium">
+              {t('Hier länger laden:', 'Charge longer here:')}
+            </span>
+            <div className="flex items-center gap-1.5">
+              {[
+                { pct: 90, labelDe: 'Auf 90 %', labelEn: 'To 90%' },
+                { pct: 100, labelDe: 'Voll (100 %)', labelEn: 'Full (100%)' },
+              ].map((opt) => {
+                const active = lockedTargetSocPct === opt.pct;
+                return (
+                  <button
+                    key={opt.pct}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => onSetStopTarget(stop.station.id, active ? null : opt.pct)}
+                    className={`min-h-8 rounded-lg border px-2.5 py-1 font-semibold transition cursor-pointer ${
+                      active
+                        ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-200'
+                        : 'border-white/10 bg-card text-slate-300 hover:border-emerald-500/40 hover:text-white'
+                    }`}
+                  >
+                    {t(opt.labelDe, opt.labelEn)}
+                  </button>
+                );
+              })}
+              {lockedTargetSocPct !== undefined && (
+                <button
+                  type="button"
+                  onClick={() => onSetStopTarget(stop.station.id, null)}
+                  className="min-h-8 rounded-lg border border-slate-700/80 bg-slate-800/70 px-2 py-1 font-semibold text-slate-300 hover:text-white transition cursor-pointer"
+                  title={t('Automatisches Ladeziel wiederherstellen', 'Restore automatic target')}
+                >
+                  Auto
+                </button>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Historical Congestion Hint (from KV anonymous stall snapshots) */}
         {congestion && congestion.busyPct >= 65 && (

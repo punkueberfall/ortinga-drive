@@ -68,6 +68,12 @@
 - **Calibration Preservation & Cross-Device Sync:** Threaded `tireProfile` into `calculateSegmentEnergy` and `intervalModel` so seasonal tire swaps stay physically accurate without distorting learned vehicle calibration; persisted & synced via Cloudflare KV / `FileKV` with strict request validation.
 - **UI Integration:** Added a dedicated **Reifen & Felgen / Tires & Wheels** selector card in `PlanOptionsModal.tsx` with live consumption delta preview and a compact active-tire badge on `VehicleCard.tsx`.
 
+### v1.9 — Everyday EV Intelligence: Wallbox Preheat, Alpine Pass Dip, Per-Stop Target & Trip Cost Breakdown (2026-12-26)
+- **Wallbox / Garage Preheated Departure ([#65](https://github.com/punkueberfall/ortinga-drive/issues/65)):** 1-tap `preheatedAtDeparture` toggle models a warm cabin (45% lower HVAC draw on the first 25 km below 10 °C) and warm Leg-0 starting battery (`>= 16 °C`), improving winter LFP/NMC first-stop accuracy.
+- **Alpine Pass / Lowest SoC Dip Banner:** Pure `findAlpineDip(profile)` detection surfaces significant summit SoC dips followed by `>= 250 m` descent & `>= +3%` downhill regen recovery right in `TripSummary.tsx`.
+- **"Charge Longer Here" Per-Stop Target Override:** 1-tap `Auf 90 %` / `Voll (100 %)` / `Auto` controls on `ChargingStopCard.tsx` backed by `lockedChargerTargets` in the DP optimizer so longer meal breaks automatically shorten or eliminate subsequent stops.
+- **Total Trip Cost Breakdown:** Configurable `homeElectricityPriceEurPerKwh` (with PV `0,08 €` / `0,22 €` / `0,35 €` presets in `SettingsModal.tsx`) + clickable cost pill in `TripSummary.tsx` breaking down home start-battery energy, en-route DC charging, and Austrian/EU section tolls.
+
 ---
 
 ## Upcoming Roadmap

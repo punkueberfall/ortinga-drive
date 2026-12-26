@@ -32,6 +32,7 @@ export function SavedPanel({
     setWaypoints,
     setCardView,
     setLockedChargerIds,
+    setLockedChargerTargets,
     setExcludedChargerIds,
   } = useFields(
     'vehicles',
@@ -46,6 +47,7 @@ export function SavedPanel({
     'setWaypoints',
     'setCardView',
     'setLockedChargerIds',
+    'setLockedChargerTargets',
     'setExcludedChargerIds',
   );
   const { activeVehicle, plan, setPlan, cancel, stale, runPlan } = planner;
@@ -102,11 +104,13 @@ export function SavedPanel({
                   setActiveVehicleId(vehicle.id);
                   saveActiveVehicleId(vehicle.id);
                   setLockedChargerIds(sp.locked ?? []);
+                  setLockedChargerTargets({});
                   setExcludedChargerIds(sp.excluded ?? []);
                   setOptions(nextOpts);
                   runPlan({
                     vehicle,
                     locked: sp.locked ?? [],
+                    lockedTargets: {},
                     excluded: sp.excluded ?? [],
                     origin: sp.origin,
                     destination: sp.destination,

@@ -112,3 +112,123 @@ export function roundTripCandidates<
     return [station, { ...station, routeKm: km, distanceFromRouteKm: best }];
   });
 }
+
+export interface AlpineDip {
+  distanceKm: number;
+  elevationM: number;
+  socPct: number;
+  regenGainAfterPct: number;
+  recoveredAtKm: number;
+}
+
+/**
+ * Finds the deepest alpine pass SoC dip along driving points where the vehicle subsequently
+ * descends at least 250 m and recovers at least +3 % SoC via regenerative braking before
+ * reaching the next charging stop or destination.
+ */
+export function findAlpineDip(profile: RoutePlanResponse['profile']): AlpineDip | null {
+  if (profile.length < 2) return null;
+
+  let best: AlpineDip | null = null;
+  for (let i = 0; i < profile.length; i++) {
+    const p = profile[i];
+    if (p.isChargingStop) continue;
+
+    let maxAfterSoc = -Infinity;
+    let recoveredAtKm = p.distanceKm;
+    let minElevAfter = Infinity;
+
+    for (let j = i + 1; j < profile.length; j++) {
+      const next = profile[j];
+      if (next.isChargingStop) break;
+      if (next.socPct > maxAfterSoc) {
+        maxAfterSoc = next.socPct;
+        recoveredAtKm = next.distanceKm;
+      }
+      if (next.elevationM < minElevAfter) {
+        minElevAfter = next.elevationM;
+      }
+    }
+
+    if (maxAfterSoc === -Infinity || minElevAfter === Infinity) continue;
+
+    const regenGain = maxAfterSoc - p.socPct;
+    const elevDrop = p.elevationM - minElevAfter;
+    if (regenGain >= 3 && elevDrop >= 250) {
+      if (
+        !best ||
+        p.socPct < best.socPct ||
+        (p.socPct === best.socPct && regenGain > best.regenGainAfterPct)
+      ) {
+        best = {
+          distanceKm: Number(p.distanceKm.toFixed(1)),
+          elevationM: Math.round(p.elevationM),
+          socPct: Number(p.socPct.toFixed(1)),
+          regenGainAfterPct: Number(regenGain.toFixed(1)),
+          recoveredAtKm: Number(recoveredAtKm.toFixed(1)),
+        };
+      }
+    }
+  }
+
+  return best;
+}
+
+export interface TripCostBreakdown {
+  homeKwh: number;
+  homeCostEur: number;
+  dcCostEur: number;
+  estimatedTollsEur: number;
+  totalCostEur: number;
+}
+
+/**
+ * Estimates full trip cost across starting-battery electricity (at home AC rate, pure kWh),
+ * en-route DC fast-charging cost, and detected Austrian/EU section tolls.
+ */
+export function estimateTripCostBreakdown(
+  plan: Pick<RoutePlanResponse, 'summary' | 'tollAdvisories'>,
+  capacityKwh: number,
+  homePriceEurPerKwh = 0.22,
+): TripCostBreakdown {
+  const safeRate =
+    typeof homePriceEurPerKwh === 'number' && Number.isFinite(homePriceEurPerKwh)
+      ? Math.max(0, homePriceEurPerKwh)
+      : 0.22;
+  const fallbackConsumed = Math.max(
+    0,
+    ((plan.summary.startSocPct - Math.max(0, plan.summary.arrivalSocPct)) / 100) * capacityKwh,
+  );
+  const consumed = Number.isFinite(plan.summary.totalEnergyConsumedKwh)
+    ? plan.summary.totalEnergyConsumedKwh
+    : fallbackConsumed;
+  const charged = Number.isFinite(plan.summary.totalEnergyChargedKwh)
+    ? plan.summary.totalEnergyChargedKwh
+    : 0;
+  const homeKwh = Math.max(0, consumed - charged);
+  const homeCostEur = homeKwh * safeRate;
+  const dcCostEur = Math.max(0, plan.summary.estimatedChargingCostEur || 0);
+
+  let estimatedTollsEur = 0;
+  for (const toll of plan.tollAdvisories ?? []) {
+    if (toll.kind !== 'section-toll') continue;
+    const match = /(\d+[.,]\d{2})\s*€/.exec(toll.detail);
+    if (match) {
+      const parsed = Number(match[1].replace(',', '.'));
+      if (Number.isFinite(parsed)) estimatedTollsEur += parsed;
+    }
+  }
+
+  const round2 = (n: number) => Number(n.toFixed(2));
+  const hKwh = Number(homeKwh.toFixed(1));
+  const hCost = round2(homeCostEur);
+  const dCost = round2(dcCostEur);
+  const tCost = round2(estimatedTollsEur);
+  return {
+    homeKwh: hKwh,
+    homeCostEur: hCost,
+    dcCostEur: dCost,
+    estimatedTollsEur: tCost,
+    totalCostEur: round2(hCost + dCost + tCost),
+  };
+}

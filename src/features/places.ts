@@ -32,6 +32,7 @@ export function usePlaces({
     setPlacesReturnView,
     setPlaceEditor,
     setLockedChargerIds,
+    setLockedChargerTargets,
     setExcludedChargerIds,
   } = useFields(
     'recentPlaces',
@@ -50,6 +51,7 @@ export function usePlaces({
     'setPlacesReturnView',
     'setPlaceEditor',
     'setLockedChargerIds',
+    'setLockedChargerTargets',
     'setExcludedChargerIds',
   );
   const handleStarPlace = (place: SelectedPlace | null) => {
@@ -138,6 +140,7 @@ export function usePlaces({
       setDestination(selected);
     }
     setLockedChargerIds([]);
+    setLockedChargerTargets({});
     setExcludedChargerIds([]);
     if (goToDestinations) {
       setCardView('destinations');
@@ -160,6 +163,7 @@ export function usePlaces({
       setDestination(target);
       setWaypoints([]);
       setLockedChargerIds([]);
+      setLockedChargerTargets({});
       setExcludedChargerIds([]);
       setCardView('destinations');
       return;
@@ -169,12 +173,14 @@ export function usePlaces({
     setDestination(target);
     setWaypoints([]);
     setLockedChargerIds([]);
+    setLockedChargerTargets({});
     setExcludedChargerIds([]);
     runPlan({
       origin: candidateOrigin,
       destination: target,
       waypoints: [],
       locked: [],
+      lockedTargets: {},
       excluded: [],
     });
   };

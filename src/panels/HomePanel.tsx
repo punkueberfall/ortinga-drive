@@ -51,6 +51,7 @@ export function HomePanel({
     setFocusDestInput,
     setPlaceEditor,
     setLockedChargerIds,
+    setLockedChargerTargets,
     setExcludedChargerIds,
     setPanelOpen,
   } = useFields(
@@ -68,6 +69,7 @@ export function HomePanel({
     'setFocusDestInput',
     'setPlaceEditor',
     'setLockedChargerIds',
+    'setLockedChargerTargets',
     'setExcludedChargerIds',
     'setPanelOpen',
   );
@@ -331,12 +333,14 @@ export function HomePanel({
                     setDestination(qr.destination);
                     setWaypoints([]);
                     setLockedChargerIds([]);
+                    setLockedChargerTargets({});
                     setExcludedChargerIds([]);
                     runPlan({
                       origin: useOrigin,
                       destination: qr.destination,
                       waypoints: [],
                       locked: [],
+                      lockedTargets: {},
                       excluded: [],
                     });
                   }}

@@ -629,6 +629,74 @@ export function SettingsModal({
 
           {tab === 'networks' && (
             <div className="space-y-5 text-xs">
+              {/* Heimstrom-Preis für Gesamtkosten-Schätzung */}
+              <div className="rounded-2xl border border-white/10 bg-card p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-sm font-bold text-white">
+                      {t('Heimstrom-Preis (€/kWh)', 'Home electricity rate (€/kWh)')}
+                    </div>
+                    <p className="text-slate-400">
+                      {t(
+                        'Für die Gesamtkosten-Schätzung aus Start-Akku, DC-Laden & Streckenmaut.',
+                        'Used for total trip cost including start battery, DC charging & section tolls.',
+                      )}
+                    </p>
+                  </div>
+                  <label className="flex h-9 items-center gap-1 rounded-xl border border-white/10 bg-field px-2.5 text-xs text-slate-300">
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      max="2"
+                      aria-label={t('Heimstrom-Preis (€/kWh)', 'Home electricity rate (€/kWh)')}
+                      value={options.homeElectricityPriceEurPerKwh ?? 0.22}
+                      onChange={(e) => {
+                        const val = Number(e.target.value);
+                        if (!Number.isFinite(val)) return;
+                        onUpdateOptions({
+                          ...options,
+                          homeElectricityPriceEurPerKwh: Math.max(0, Math.min(2, val)),
+                        });
+                      }}
+                      className="w-14 bg-transparent text-right font-bold text-brand outline-none num"
+                    />
+                    <span>€/kWh</span>
+                  </label>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {[
+                    { value: 0.08, labelDe: 'PV 0,08 €', labelEn: 'PV €0.08' },
+                    { value: 0.22, labelDe: '0,22 €', labelEn: '€0.22' },
+                    { value: 0.35, labelDe: '0,35 €', labelEn: '€0.35' },
+                  ].map((preset) => {
+                    const active =
+                      Math.abs((options.homeElectricityPriceEurPerKwh ?? 0.22) - preset.value) <
+                      0.005;
+                    return (
+                      <button
+                        key={preset.value}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() =>
+                          onUpdateOptions({
+                            ...options,
+                            homeElectricityPriceEurPerKwh: preset.value,
+                          })
+                        }
+                        className={`rounded-full px-3 py-1 text-[11px] font-semibold transition cursor-pointer num ${
+                          active
+                            ? 'bg-brand-fill text-on-brand-fill'
+                            : 'bg-field text-slate-300 hover:text-white'
+                        }`}
+                      >
+                        {t(preset.labelDe, preset.labelEn)}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               {/* Ladekarten-Wallet */}
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">

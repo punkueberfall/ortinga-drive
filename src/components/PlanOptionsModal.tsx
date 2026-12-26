@@ -883,6 +883,19 @@ export function PlanOptionsModal({
                   </label>
                 </div>
               )}
+
+              <div className="rounded-2xl bg-card px-4">
+                <SwitchRow
+                  icon={PlugZap}
+                  label={t('Garage / an Wallbox vorgeheizt', 'Preheated in garage / wallbox')}
+                  hint={t(
+                    'Warmer Innenraum & vorgeheizter LFP/NMC-Akku bei Abfahrt an kalten Tagen (weniger Heizverbrauch auf den ersten 25 km & volle Ladeleistung).',
+                    'Warm cabin & preheated LFP/NMC battery at departure on cold days (lower heating draw for the first 25 km & full fast-charge speed).',
+                  )}
+                  checked={Boolean(draft.preheatedAtDeparture)}
+                  onChange={(checked) => setDraft({ ...draft, preheatedAtDeparture: checked })}
+                />
+              </div>
             </div>
           </div>
         )}

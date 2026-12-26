@@ -87,8 +87,10 @@ export const DEFAULT_TRIP_OPTIONS: TripOptions = {
   networkPricesEurPerKwh: { ...DEFAULT_NETWORK_PRICES_EUR },
   chargingCards: DEFAULT_CHARGING_CARDS.map((c) => ({ ...c })),
   defaultFallbackPriceEurPerKwh: DEFAULT_FALLBACK_PRICE_EUR,
+  homeElectricityPriceEurPerKwh: 0.22,
   preferSingleFastStops: true,
   batteryPreconditioning: true,
+  preheatedAtDeparture: false,
 };
 
 export const DEFAULT_LIVE_SOC_CONFIG: LiveSocConfig = {
