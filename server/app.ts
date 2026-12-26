@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { corsForAllowedOrigins, requireApiToken } from './middleware/security.js';
 import { rateLimitByIp } from './middleware/rateLimit.js';
 import { registerTelemetry } from './routes/telemetry.js';
@@ -11,21 +12,74 @@ import type { AppEnv } from './environment.js';
 import { logEvent } from './lib/log.js';
 export type { AppEnv } from './environment.js';
 export { resolveHomeAssistantCredentials } from './routes/telemetry.js';
+
+const PRIVATE_API_PREFIXES = [
+  '/api/profile',
+  '/api/active-route',
+  '/api/telemetry/',
+  '/api/trips/',
+  '/api/live-soc/',
+  '/api/auth/',
+];
+
+function scrubSecrets(text: string | undefined): string | undefined {
+  if (!text) return text;
+  return text.replace(/([?&](?:key|apikey|token|secret)=)[^&\s]+/gi, '$1[REDACTED]');
+}
+
+const jsonTooLarge = (c: { json: (body: unknown, status: 413) => Response }) =>
+  c.json({ ok: false, error: 'Anfrage zu groß.' }, 413);
+
 export function createApiApp(getEnv: () => AppEnv, overrides: Partial<PlanningProviders> = {}) {
   const app = new Hono();
 
-  // Request ID for correlating client errors with server logs.
+  // Request ID + baseline security headers on every API response.
   app.use('/api/*', async (c, next) => {
     const incoming = c.req.header('x-request-id');
     const id = incoming && /^[\w-]{8,64}$/.test(incoming) ? incoming : crypto.randomUUID();
     c.set('requestId' as never, id as never);
     await next();
     c.header('X-Request-Id', id);
+    c.header('X-Content-Type-Options', 'nosniff');
+    c.header('X-Frame-Options', 'DENY');
+    c.header('Referrer-Policy', 'no-referrer');
+    if (PRIVATE_API_PREFIXES.some((prefix) => c.req.path.startsWith(prefix))) {
+      c.header('Cache-Control', 'no-store');
+    }
   });
   app.use('/api/*', corsForAllowedOrigins(getEnv));
   app.use('/api/*', requireApiToken(getEnv));
-  app.use('/api/route/*', rateLimitByIp(getEnv));
-  app.use('/api/chargers/*', rateLimitByIp(getEnv));
+
+  // Streamed body-size limits (protects against chunked-encoding memory exhaustion).
+  const limit64k = bodyLimit({ maxSize: 64 * 1024, onError: jsonTooLarge });
+  const limit512k = bodyLimit({ maxSize: 512 * 1024, onError: jsonTooLarge });
+  const limitTripLog = bodyLimit({
+    maxSize: 1_500_000,
+    onError: (c) => c.json({ ok: false, error: 'Aufzeichnung zu groß.' }, 413),
+  });
+  app.use('/api/route/*', limit64k);
+  app.use('/api/chargers/*', limit64k);
+  app.use('/api/active-route/replan', limit64k);
+  app.use('/api/telemetry/push', limit64k);
+  app.use('/api/live-soc/fetch', limit64k);
+  app.use('/api/test-tomtom', limit64k);
+  app.use('/api/test-econtrol', limit64k);
+  app.use('/api/profile', limit512k);
+  app.use('/api/active-route', limit512k);
+  app.use('/api/trips/log', limitTripLog);
+
+  // Per-IP rate limiting across all expensive, geocoding, and auth-sensitive endpoints.
+  const limit = rateLimitByIp(getEnv);
+  app.use('/api/route/*', limit);
+  app.use('/api/chargers/*', limit);
+  app.use('/api/active-route/replan', limit);
+  app.use('/api/geocode', limit);
+  app.use('/api/reverse-geocode', limit);
+  app.use('/api/auth/check', limit);
+  app.use('/api/telemetry/push', limit);
+  app.use('/api/live-soc/fetch', limit);
+  app.use('/api/test-tomtom', limit);
+  app.use('/api/test-econtrol', limit);
 
   app.get('/api/health', (c) => {
     const env = getEnv();
@@ -59,8 +113,8 @@ export function createApiApp(getEnv: () => AppEnv, overrides: Partial<PlanningPr
       method: c.req.method,
       path: c.req.routePath,
       error: err.name,
-      message: err.message,
-      stack: err.stack?.split('\n').slice(0, 6).join('\n'),
+      message: scrubSecrets(err.message),
+      stack: scrubSecrets(err.stack?.split('\n').slice(0, 6).join('\n')),
     });
     c.header('X-Request-Id', requestId);
     return c.json({ error: 'Anfrage konnte nicht verarbeitet werden.', requestId }, 500);

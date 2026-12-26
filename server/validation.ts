@@ -108,6 +108,12 @@ export function validateRoutePlanRequest(body: unknown): string | null {
   if (o.cargoMode !== undefined && !VALID_CARGO_MODES.has(o.cargoMode)) {
     return 'Ungültiger Beladungsmodus.';
   }
+  if (
+    o.chargingCards !== undefined &&
+    (!Array.isArray(o.chargingCards) || o.chargingCards.length > 30)
+  ) {
+    return 'Ungültige Ladekarten-Liste (max. 30).';
+  }
 
   if (
     !isStringList(req.lockedChargerIds) ||

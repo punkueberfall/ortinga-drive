@@ -4,6 +4,8 @@ import type { TelemetryKVLike } from './liveSoc.js';
 
 const HEALTH_TTL_SEC = 60 * 60 * 24 * 30; // 30 days
 const MAX_STATIONS_PER_PLAN = 6;
+/** After collecting the initial 2-sample baseline, throttle KV writes to at most 1 per 12h per station. */
+const KV_WRITE_THROTTLE_MS = 12 * 60 * 60 * 1000;
 
 interface StoredHealthRecord {
   busyPct: number;
@@ -36,6 +38,17 @@ export async function recordAndEnrichStationHealth(
         const busyStalls = Math.min(avail.total, avail.occupied + avail.outOfService);
         const instantBusyPct = Math.round((busyStalls / avail.total) * 100);
         const prevCount = existing?.sampleCount ?? 0;
+        const lastSeenMs = existing?.lastSeenAt ? Date.parse(existing.lastSeenAt) : 0;
+        const withinThrottleWindow =
+          prevCount >= 2 &&
+          Number.isFinite(lastSeenMs) &&
+          Date.now() - lastSeenMs < KV_WRITE_THROTTLE_MS;
+
+        if (withinThrottleWindow && existing) {
+          stop.station.congestionRisk = toRisk(existing);
+          return;
+        }
+
         // Blend slowly with rolling weight so one outlier doesn't dominate history
         const alpha = prevCount === 0 ? 1 : Math.max(0.15, 1 / (prevCount + 1));
         const nextBusyPct = Math.round(

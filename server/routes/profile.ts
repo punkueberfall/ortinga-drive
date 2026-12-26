@@ -88,6 +88,111 @@ function openWaypoints(route: ActiveCarRoute | null, pos: LatLng, drivenKm: unkn
     }));
 }
 
+const SAFE_VEHICLE_IMAGE_RE = /^\/vehicles\/[\w-]+\.webp(\?v=\d+)?$/;
+
+function sanitizeProfilePayload(body: SyncedUserProfile): SyncedUserProfile | null {
+  if (
+    !body ||
+    typeof body !== 'object' ||
+    !Array.isArray(body.vehicles) ||
+    body.vehicles.length > 25
+  ) {
+    return null;
+  }
+  const optionalArrayFields = [
+    body.favorites,
+    body.recentPlaces,
+    body.savedPlans,
+    body.calibrationHistory,
+    body.drivenSegments,
+    body.stationNotes,
+  ];
+  if (optionalArrayFields.some((f) => f !== undefined && !Array.isArray(f))) {
+    return null;
+  }
+  const cleanVehicles = body.vehicles.map((v) => ({
+    ...v,
+    ...(v.imageUrl !== undefined
+      ? { imageUrl: SAFE_VEHICLE_IMAGE_RE.test(String(v.imageUrl)) ? v.imageUrl : undefined }
+      : {}),
+    ...(v.bikeRackImageUrl !== undefined
+      ? {
+          bikeRackImageUrl: SAFE_VEHICLE_IMAGE_RE.test(String(v.bikeRackImageUrl))
+            ? v.bikeRackImageUrl
+            : undefined,
+        }
+      : {}),
+  }));
+  return {
+    vehicles: cleanVehicles,
+    activeVehicleId: typeof body.activeVehicleId === 'string' ? body.activeVehicleId : '',
+    options: body.options,
+    homePlace: body.homePlace ?? null,
+    workPlace: body.workPlace ?? null,
+    favorites: body.favorites ?? [],
+    recentPlaces: body.recentPlaces ?? [],
+    savedPlans: body.savedPlans ?? [],
+    calibrationHistory: body.calibrationHistory ?? [],
+    ...(body.drivenSegments ? { drivenSegments: body.drivenSegments } : {}),
+    ...(body.stationNotes ? { stationNotes: body.stationNotes } : {}),
+    ...(body.deleted ? { deleted: body.deleted } : {}),
+    updatedAt: typeof body.updatedAt === 'string' ? body.updatedAt : new Date().toISOString(),
+    ...(typeof body.baseRevision === 'number' && Number.isFinite(body.baseRevision)
+      ? { baseRevision: body.baseRevision }
+      : {}),
+  };
+}
+
+function sanitizeActiveRoutePayload(body: ActiveCarRoute): ActiveCarRoute | null {
+  if (
+    !body ||
+    typeof body !== 'object' ||
+    typeof body.originLabel !== 'string' ||
+    typeof body.destinationLabel !== 'string' ||
+    !Number.isFinite(body.totalDistanceKm) ||
+    !Number.isFinite(body.etaMinutes)
+  ) {
+    return null;
+  }
+  return {
+    originLabel: body.originLabel.slice(0, 120),
+    destinationLabel: body.destinationLabel.slice(0, 120),
+    destinationLat:
+      typeof body.destinationLat === 'number' && Number.isFinite(body.destinationLat)
+        ? body.destinationLat
+        : undefined,
+    destinationLng:
+      typeof body.destinationLng === 'number' && Number.isFinite(body.destinationLng)
+        ? body.destinationLng
+        : undefined,
+    totalDistanceKm: body.totalDistanceKm,
+    etaMinutes: body.etaMinutes,
+    startSocPct: Number.isFinite(body.startSocPct) ? body.startSocPct : 80,
+    arrivalSocPct: Number.isFinite(body.arrivalSocPct) ? body.arrivalSocPct : 15,
+    minChargerArrivalSocPct: body.minChargerArrivalSocPct,
+    minDestinationSocPct: body.minDestinationSocPct,
+    nextChargerName: body.nextChargerName ?? null,
+    nextChargerPowerKw: body.nextChargerPowerKw ?? null,
+    nextChargerDistanceKm: body.nextChargerDistanceKm ?? null,
+    nextChargerArrivalSocPct: body.nextChargerArrivalSocPct ?? null,
+    nextChargerDepartureSocPct: body.nextChargerDepartureSocPct ?? null,
+    nextChargerChargeMin: body.nextChargerChargeMin ?? null,
+    nextChargerLat: body.nextChargerLat ?? null,
+    nextChargerLng: body.nextChargerLng ?? null,
+    preconditionAtKm: body.preconditionAtKm ?? null,
+    currentRoad: typeof body.currentRoad === 'string' ? body.currentRoad.slice(0, 140) : '',
+    ...(Array.isArray(body.expectedSocProfile)
+      ? { expectedSocProfile: body.expectedSocProfile.slice(0, 200) }
+      : {}),
+    ...(Array.isArray(body.waypoints) ? { waypoints: body.waypoints.slice(0, 25) } : {}),
+    ...(Array.isArray(body.chargingStops)
+      ? { chargingStops: body.chargingStops.slice(0, 40) }
+      : {}),
+    ...(Array.isArray(body.path) ? { path: body.path.slice(0, 500) } : {}),
+    sentAt: typeof body.sentAt === 'string' ? body.sentAt : new Date().toISOString(),
+  };
+}
+
 export function registerProfile(
   app: Hono,
   getEnv: () => AppEnv,
@@ -115,8 +220,9 @@ export function registerProfile(
 
   app.put('/api/profile', async (c) => {
     const env = getEnv();
-    const body = (await c.req.json().catch(() => null)) as SyncedUserProfile | null;
-    if (!body || !Array.isArray(body.vehicles)) {
+    const raw = (await c.req.json().catch(() => null)) as SyncedUserProfile | null;
+    const body = raw ? sanitizeProfilePayload(raw) : null;
+    if (!body) {
       return c.json({ ok: false, error: 'Ungültiges Profil-Payload.' }, 400);
     }
     let res;
@@ -161,12 +267,9 @@ export function registerProfile(
 
   app.put('/api/active-route', async (c) => {
     const env = getEnv();
-    const body = (await c.req.json().catch(() => null)) as ActiveCarRoute | null;
-    if (
-      !body ||
-      typeof body.originLabel !== 'string' ||
-      typeof body.destinationLabel !== 'string'
-    ) {
+    const raw = (await c.req.json().catch(() => null)) as ActiveCarRoute | null;
+    const body = raw ? sanitizeActiveRoutePayload(raw) : null;
+    if (!body) {
       return c.json({ ok: false, error: 'Ungültige aktive Route.' }, 400);
     }
     const res = await saveActiveCarRoute(body, env.TELEMETRY_KV);

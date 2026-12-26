@@ -20,20 +20,21 @@ export function registerStations(app: Hono, getEnv: () => AppEnv) {
       typeof body.lat !== 'number' ||
       typeof body.lng !== 'number' ||
       !Number.isFinite(body.lat) ||
-      !Number.isFinite(body.lng)
+      !Number.isFinite(body.lng) ||
+      Math.abs(body.lat) > 90 ||
+      Math.abs(body.lng) > 180
     ) {
       return c.json({ ok: false, chargers: [], error: 'Koordinaten erforderlich.' }, 400);
     }
+    const radiusM =
+      typeof body.radiusM === 'number' && Number.isFinite(body.radiusM)
+        ? Math.max(100, Math.min(10_000, Math.round(body.radiusM)))
+        : 1600;
     const tomtomKey = (body.tomtomApiKey || env.TOMTOM_API_KEY || '').trim() || undefined;
     const econtrolKey = (body.econtrolApiKey || env.ECONTROL_API_KEY || '').trim() || undefined;
     const econtrolReferer = env.ECONTROL_REFERER || new URL(c.req.url).origin;
 
-    const chargers = await findNearbyDestinationChargers(
-      body.lat,
-      body.lng,
-      body.radiusM ?? 1600,
-      tomtomKey,
-    );
+    const chargers = await findNearbyDestinationChargers(body.lat, body.lng, radiusM, tomtomKey);
     if (econtrolKey && chargers.length > 0) {
       await enrichChargersWithEControl(chargers, econtrolKey, econtrolReferer);
     }

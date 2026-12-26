@@ -1,13 +1,34 @@
 import { haversineDistanceM } from '../../shared/physics.js';
 import type { NearbyAmenities, PlannedChargingStop } from '../../shared/types.js';
-import { getCachedJson, setCachedJson } from './kvCache.js';
 import type { TelemetryKVLike } from './liveSoc.js';
 import { providerFetch } from '../lib/http.js';
 
 const OVERPASS_URLS = [
-  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
   'https://overpass-api.de/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
 ];
+
+const AMENITIES_TTL_MS = 24 * 60 * 60 * 1000;
+const MAX_AMENITIES_CACHE = 300;
+const amenitiesCache = new Map<string, { value: NearbyAmenities; expiresAtMs: number }>();
+
+function getCachedAmenity(key: string): NearbyAmenities | null {
+  const entry = amenitiesCache.get(key);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAtMs) {
+    amenitiesCache.delete(key);
+    return null;
+  }
+  return entry.value;
+}
+
+function setCachedAmenity(key: string, value: NearbyAmenities): void {
+  if (amenitiesCache.size >= MAX_AMENITIES_CACHE) {
+    const oldest = amenitiesCache.keys().next().value;
+    if (oldest !== undefined) amenitiesCache.delete(oldest);
+  }
+  amenitiesCache.set(key, { value, expiresAtMs: Date.now() + AMENITIES_TTL_MS });
+}
 
 interface OsmPoiElement {
   lat?: number;
@@ -23,14 +44,14 @@ interface OsmPoiElement {
  */
 export async function enrichStopsWithNearbyAmenities(
   stops: PlannedChargingStop[],
-  kv?: TelemetryKVLike,
+  _kv?: TelemetryKVLike,
 ): Promise<void> {
   if (stops.length === 0) return;
 
   const missing: PlannedChargingStop[] = [];
   for (const stop of stops.slice(0, 6)) {
     const key = `amen:${stop.station.lat.toFixed(3)},${stop.station.lng.toFixed(3)}`;
-    const cached = await getCachedJson<NearbyAmenities>(key, kv);
+    const cached = getCachedAmenity(key);
     if (cached) {
       stop.nearbyAmenities = cached;
     } else {
@@ -146,6 +167,6 @@ out center 120;`;
     if (result.pullThrough) stop.station.pullThrough = true;
 
     const key = `amen:${stop.station.lat.toFixed(3)},${stop.station.lng.toFixed(3)}`;
-    await setCachedJson(key, result, 60 * 60 * 24, kv);
+    setCachedAmenity(key, result);
   }
 }

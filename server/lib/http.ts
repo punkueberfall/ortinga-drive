@@ -28,6 +28,7 @@ const RETRYABLE_STATUS = new Set([429, 502, 503, 504]);
 const BREAKER_THRESHOLD = 5;
 const BREAKER_OPEN_MS = 30_000;
 const MAX_BACKOFF_MS = 2_500;
+const MAX_BREAKERS = 200;
 
 /** Consecutive failures per host. In Workers this lives per isolate, which is enough to shed load. */
 const breakers = new Map<string, { failures: number; openUntil: number }>();
@@ -79,7 +80,9 @@ export async function providerFetch(url: string, options: ProviderFetchOptions):
     let failure: { kind: ProviderErrorKind; status?: number; cause?: unknown } | null = null;
     let response: Response | null = null;
     try {
-      response = await fetch(url, { ...init, signal });
+      // Default to redirect: 'manual' so sensitive API-key headers (Apikey, X-API-Key, Authorization)
+      // are never forwarded across cross-origin redirects.
+      response = await fetch(url, { redirect: 'manual', ...init, signal });
       if (RETRYABLE_STATUS.has(response.status))
         failure = { kind: 'network', status: response.status };
     } catch (err) {
@@ -116,6 +119,10 @@ export async function providerFetch(url: string, options: ProviderFetchOptions):
 
     // Rate limits (429) are temporary QPS bursts, not host outages — do not trip the 30s breaker.
     if (failure!.status !== 429) {
+      if (!breakers.has(host) && breakers.size >= MAX_BREAKERS) {
+        const oldest = breakers.keys().next().value;
+        if (oldest !== undefined) breakers.delete(oldest);
+      }
       const state = breakers.get(host) ?? { failures: 0, openUntil: 0 };
       state.failures += 1;
       if (state.failures >= BREAKER_THRESHOLD) {

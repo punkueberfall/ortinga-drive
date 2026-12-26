@@ -11,7 +11,36 @@ import type { AppEnv } from '../environment.js';
 import { hasValidApiToken, safeEqual } from '../middleware/security.js';
 import { errorName, logEvent } from '../lib/log.js';
 function normalizeBaseUrl(url: string | undefined): string {
-  return (url ?? '').trim().replace(/\/+$/, '');
+  const trimmed = (url ?? '').trim().replace(/\/+$/, '');
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+    // Strip path, query, fragment, and embedded credentials so client URLs cannot smuggle paths.
+    return parsed.origin;
+  } catch {
+    return trimmed;
+  }
+}
+
+function isBlockedTelemetryHost(hostname: string): boolean {
+  const h = hostname
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '');
+  if (
+    h === 'localhost' ||
+    h === '0.0.0.0' ||
+    h === '::1' ||
+    h === '::' ||
+    h === 'metadata.google.internal' ||
+    h === 'metadata.aws.internal'
+  ) {
+    return true;
+  }
+  if (/^127\./.test(h) || /^169\.254\./.test(h) || /^0\./.test(h)) return true;
+  if (/^fe80:/i.test(h) || /^fc[0-9a-f]{2}:/i.test(h) || /^fd[0-9a-f]{2}:/i.test(h)) return true;
+  return false;
 }
 
 /**
@@ -56,10 +85,16 @@ export function clientTelemetryUrlAllowed(
   serverUrl: string | undefined,
   opts: { authenticated: boolean; allowClientUrls: boolean },
 ): boolean {
+  if (!(clientUrl ?? '').trim()) return true;
   const target = normalizeBaseUrl(clientUrl);
-  if (!target) return true;
-  if (!isHttpUrl(target)) return false;
+  if (!target || !isHttpUrl(target)) return false;
   if (target === normalizeBaseUrl(serverUrl)) return true;
+  try {
+    const parsed = new URL(target);
+    if (isBlockedTelemetryHost(parsed.hostname)) return false;
+  } catch {
+    return false;
+  }
   return opts.authenticated || opts.allowClientUrls;
 }
 
@@ -178,40 +213,73 @@ export function registerTelemetry(app: Hono, getEnv: () => AppEnv) {
 
     const rawBattTemp = body.batteryTempC ?? body.batt_temp ?? body.hv_temp ?? body.HV_BATT_TEMP;
     const rawPowerKw = body.chargingPowerKw ?? body.power_kw;
+    const rawLat =
+      typeof body.lat === 'number' && Number.isFinite(body.lat) && Math.abs(body.lat) <= 90
+        ? body.lat
+        : undefined;
+    const rawLngCandidate = typeof body.lng === 'number' ? body.lng : body.lon;
+    const rawLng =
+      typeof rawLngCandidate === 'number' &&
+      Number.isFinite(rawLngCandidate) &&
+      Math.abs(rawLngCandidate) <= 180
+        ? rawLngCandidate
+        : undefined;
 
     const reading = {
       socPct: Math.max(0, Math.min(100, Math.round(rawSoc))),
-      isCharging: body.isCharging ?? body.charging,
-      rangeKm: body.rangeKm,
+      isCharging:
+        typeof (body.isCharging ?? body.charging) === 'boolean'
+          ? (body.isCharging ?? body.charging)
+          : undefined,
+      rangeKm:
+        typeof body.rangeKm === 'number' &&
+        Number.isFinite(body.rangeKm) &&
+        body.rangeKm >= 0 &&
+        body.rangeKm <= 2000
+          ? Math.round(body.rangeKm)
+          : undefined,
       batteryTempC:
-        typeof rawBattTemp === 'number' && Number.isFinite(rawBattTemp)
+        typeof rawBattTemp === 'number' &&
+        Number.isFinite(rawBattTemp) &&
+        rawBattTemp >= -50 &&
+        rawBattTemp <= 90
           ? Number(rawBattTemp.toFixed(1))
           : undefined,
       chargingPowerKw:
-        typeof rawPowerKw === 'number' && Number.isFinite(rawPowerKw)
+        typeof rawPowerKw === 'number' &&
+        Number.isFinite(rawPowerKw) &&
+        rawPowerKw >= -500 &&
+        rawPowerKw <= 1000
           ? Number(rawPowerKw.toFixed(1))
           : undefined,
       ambientTempC:
-        typeof body.ambientTempC === 'number' && Number.isFinite(body.ambientTempC)
+        typeof body.ambientTempC === 'number' &&
+        Number.isFinite(body.ambientTempC) &&
+        body.ambientTempC >= -60 &&
+        body.ambientTempC <= 70
           ? Number(body.ambientTempC.toFixed(1))
           : undefined,
       odometerKm:
-        typeof body.odometerKm === 'number' && Number.isFinite(body.odometerKm)
+        typeof body.odometerKm === 'number' &&
+        Number.isFinite(body.odometerKm) &&
+        body.odometerKm >= 0 &&
+        body.odometerKm <= 5_000_000
           ? Math.round(body.odometerKm)
           : undefined,
       speedKmh:
-        typeof body.speedKmh === 'number' && Number.isFinite(body.speedKmh)
+        typeof body.speedKmh === 'number' &&
+        Number.isFinite(body.speedKmh) &&
+        body.speedKmh >= 0 &&
+        body.speedKmh <= 350
           ? Math.round(body.speedKmh)
           : undefined,
-      lat: typeof body.lat === 'number' ? body.lat : undefined,
-      lng:
-        typeof body.lng === 'number'
-          ? body.lng
-          : typeof body.lon === 'number'
-            ? body.lon
-            : undefined,
+      lat: rawLat,
+      lng: rawLng,
       updatedAt: new Date().toISOString(),
-      source: body.source || 'Webhook / WiCAN OBD2',
+      source:
+        typeof body.source === 'string' && body.source.trim()
+          ? body.source.trim().slice(0, 80)
+          : 'Webhook / WiCAN OBD2',
     };
 
     await saveWebhookTelemetry(reading, env.TELEMETRY_KV);

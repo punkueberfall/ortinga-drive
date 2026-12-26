@@ -1,0 +1,9 @@
+{
+  "name": "ortinga-telemetry-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "mqtt": "5.10.1"
+  }
+}

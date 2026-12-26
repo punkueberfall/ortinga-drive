@@ -144,6 +144,8 @@ export const SERVER_TEXTS: Record<string, string> = {
 
   // Request errors
   'Anfrage konnte nicht verarbeitet werden.': 'The request could not be processed.',
+  'Anfrage zu groß.': 'Request payload is too large.',
+  'Ungültige Ladekarten-Liste (max. 30).': 'Invalid charging card list (max 30).',
   'Ungültige Anfrage.': 'Invalid request.',
   'Ungültige Anfrage: Start, Ziel, Fahrzeug und Optionen erforderlich.':
     'Invalid request: origin, destination, vehicle and options are required.',

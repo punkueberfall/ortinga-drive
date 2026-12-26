@@ -1,23 +1,32 @@
 import type { Hono } from 'hono';
-import { isTripLog } from '../../shared/tripLog.js';
+import { isTripLog, type TripLog } from '../../shared/tripLog.js';
 import type { AppEnv } from '../environment.js';
 import { getTripLog, saveTripLog } from '../services/tripLogs.js';
 
-/** A full-day recording is far below this; anything larger is not a trip log. */
-const MAX_BODY_BYTES = 1_500_000;
+/** Strips any unknown top-level keys before long-term KV persistence. */
+function sanitizeTripLog(log: TripLog): TripLog {
+  return {
+    id: log.id,
+    vehicleId: log.vehicleId,
+    capacityKwh: log.capacityKwh,
+    bikeRackMounted: log.bikeRackMounted,
+    ...(log.cargoMode ? { cargoMode: log.cargoMode } : {}),
+    startedAt: log.startedAt,
+    ...(log.endedAt ? { endedAt: log.endedAt } : {}),
+    ...(log.uploadedAt ? { uploadedAt: log.uploadedAt } : {}),
+    ...(log.segmentsTaken ? { segmentsTaken: log.segmentsTaken } : {}),
+    samples: log.samples,
+  };
+}
 
 export function registerTrips(app: Hono, getEnv: () => AppEnv) {
   app.put('/api/trips/log', async (c) => {
     const env = getEnv();
-    const length = Number(c.req.header('content-length') ?? 0);
-    if (length > MAX_BODY_BYTES) {
-      return c.json({ ok: false, error: 'Aufzeichnung zu groß.' }, 413);
-    }
     const body = await c.req.json().catch(() => null);
     if (!isTripLog(body)) {
       return c.json({ ok: false, error: 'Ungültige Aufzeichnung.' }, 400);
     }
-    const res = await saveTripLog(body, env.TELEMETRY_KV);
+    const res = await saveTripLog(sanitizeTripLog(body), env.TELEMETRY_KV);
     return c.json({ ok: true, ...res });
   });
 
