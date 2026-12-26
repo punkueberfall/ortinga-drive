@@ -35,9 +35,10 @@ export function visitDistances(visits: LatLng[], samples: Sample[]): number[] {
 
 export function itinerary(plan: RoutePlanResponse) {
   const waypoints = plan.waypoints ?? [];
-  const visits = plan.roundTrip
-    ? [...waypoints, plan.destination, ...[...waypoints].reverse()]
-    : waypoints;
+  const returnWaypoints = [...waypoints]
+    .reverse()
+    .map(({ departureSocPct: _overnightOutboundOnly, ...rest }) => rest);
+  const visits = plan.roundTrip ? [...waypoints, plan.destination, ...returnWaypoints] : waypoints;
   const km = visitDistances(
     visits,
     plan.profile.filter((p) => !p.isChargingStop),

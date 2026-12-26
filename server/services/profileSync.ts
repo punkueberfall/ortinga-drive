@@ -30,6 +30,137 @@ function maxIso(a?: string, b?: string): string | undefined {
   return parseMs(a) >= parseMs(b) ? a : b;
 }
 
+function clampIso(iso: string | undefined, maxMs: number): string | undefined {
+  if (!iso) return iso;
+  const ms = parseMs(iso);
+  if (ms <= 0 || ms <= maxMs) return iso;
+  return new Date(maxMs).toISOString();
+}
+
+function clampDeletionMap(
+  map: Record<string, string> | undefined,
+  maxMs: number,
+): Record<string, string> | undefined {
+  if (!map) return undefined;
+  const out: Record<string, string> = {};
+  for (const [id, ts] of Object.entries(map)) {
+    if (!id || typeof ts !== 'string' || parseMs(ts) <= 0) continue;
+    out[id] = clampIso(ts, maxMs) ?? ts;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function clampProfileDeletions(
+  del: ProfileDeletions | undefined,
+  maxMs: number,
+): ProfileDeletions | undefined {
+  if (!del) return undefined;
+  const favorites = clampDeletionMap(del.favorites, maxMs);
+  const recentPlaces = clampDeletionMap(del.recentPlaces, maxMs);
+  const recentClearedAt = clampIso(del.recentClearedAt, maxMs);
+  const savedPlans = clampDeletionMap(del.savedPlans, maxMs);
+  const stationNotes = clampDeletionMap(del.stationNotes, maxMs);
+  const calibrationHistory = clampDeletionMap(del.calibrationHistory, maxMs);
+  if (
+    !favorites &&
+    !recentPlaces &&
+    !recentClearedAt &&
+    !savedPlans &&
+    !stationNotes &&
+    !calibrationHistory
+  ) {
+    return undefined;
+  }
+  return {
+    ...(favorites ? { favorites } : {}),
+    ...(recentPlaces ? { recentPlaces } : {}),
+    ...(recentClearedAt ? { recentClearedAt } : {}),
+    ...(savedPlans ? { savedPlans } : {}),
+    ...(stationNotes ? { stationNotes } : {}),
+    ...(calibrationHistory ? { calibrationHistory } : {}),
+  };
+}
+
+/**
+ * When a client deletes an item on top of the latest revision (`basedOnLatest`),
+ * bump that tombstone to at least the deleted item's stored timestamp so a 1–2 min
+ * clock skew between devices cannot resurrect an item the user explicitly deleted.
+ */
+function elevateDeletionsOverExisting(
+  incomingDel: ProfileDeletions | undefined,
+  existing: SyncedUserProfile,
+  maxMs: number,
+): ProfileDeletions | undefined {
+  if (!incomingDel) return undefined;
+  const bumpMap = <T>(
+    delMap: Record<string, string> | undefined,
+    items: T[] | undefined,
+    getKey: (item: T) => string,
+    getTsMs: (item: T) => number,
+  ): Record<string, string> | undefined => {
+    if (!delMap) return undefined;
+    const itemTs = new Map<string, number>();
+    for (const item of items ?? []) {
+      const k = getKey(item);
+      if (k) itemTs.set(k, Math.min(getTsMs(item), maxMs));
+    }
+    const out: Record<string, string> = {};
+    for (const [id, ts] of Object.entries(delMap)) {
+      const existingTs = itemTs.get(id) ?? 0;
+      const tombMs = parseMs(ts);
+      out[id] = existingTs > tombMs ? new Date(existingTs).toISOString() : ts;
+    }
+    return out;
+  };
+
+  let recentClearedAt = incomingDel.recentClearedAt;
+  if (recentClearedAt) {
+    const clearedMs = parseMs(recentClearedAt);
+    const maxRecentMs = (existing.recentPlaces ?? []).reduce(
+      (acc, r) => Math.max(acc, Math.min(parseMs(r.usedAt), maxMs)),
+      0,
+    );
+    if (maxRecentMs > clearedMs) {
+      recentClearedAt = new Date(maxRecentMs).toISOString();
+    }
+  }
+
+  return {
+    ...incomingDel,
+    favorites: bumpMap(
+      incomingDel.favorites,
+      existing.favorites,
+      (x) => x.id,
+      (x) => parseMs(x.updatedAt),
+    ),
+    recentPlaces: bumpMap(
+      incomingDel.recentPlaces,
+      existing.recentPlaces,
+      (x) => x.id,
+      (x) => parseMs(x.usedAt),
+    ),
+    ...(recentClearedAt ? { recentClearedAt } : {}),
+    savedPlans: bumpMap(
+      incomingDel.savedPlans,
+      existing.savedPlans,
+      (x) => x.id,
+      (x) => parseMs(x.savedAt),
+    ),
+    stationNotes: bumpMap(
+      incomingDel.stationNotes,
+      existing.stationNotes,
+      (x) => x.stationId,
+      (x) => parseMs(x.updatedAt),
+    ),
+    calibrationHistory: bumpMap(
+      incomingDel.calibrationHistory,
+      existing.calibrationHistory,
+      (x) => x.id,
+      (x) => parseMs(x.date),
+    ),
+  };
+}
+
 function mergeDeletionMap(
   a?: Record<string, string>,
   b?: Record<string, string>,
@@ -236,6 +367,24 @@ export function mergeProfiles(
   const { baseRevision, ...incomingRest } = incomingRaw;
   const incoming: SyncedUserProfile = {
     ...incomingRest,
+    favorites: (incomingRest.favorites ?? []).map((x) =>
+      x.updatedAt ? { ...x, updatedAt: clampIso(x.updatedAt, latestAllowedMs) ?? x.updatedAt } : x,
+    ),
+    recentPlaces: (incomingRest.recentPlaces ?? []).map((x) =>
+      x.usedAt ? { ...x, usedAt: clampIso(x.usedAt, latestAllowedMs) ?? x.usedAt } : x,
+    ),
+    savedPlans: (incomingRest.savedPlans ?? []).map((x) =>
+      x.savedAt ? { ...x, savedAt: clampIso(x.savedAt, latestAllowedMs) ?? x.savedAt } : x,
+    ),
+    calibrationHistory: (incomingRest.calibrationHistory ?? []).map((x) =>
+      x.date ? { ...x, date: clampIso(x.date, latestAllowedMs) ?? x.date } : x,
+    ),
+    stationNotes: (incomingRest.stationNotes ?? []).map((x) =>
+      x.updatedAt ? { ...x, updatedAt: clampIso(x.updatedAt, latestAllowedMs) ?? x.updatedAt } : x,
+    ),
+    ...(incomingRest.deleted !== undefined
+      ? { deleted: clampProfileDeletions(incomingRest.deleted, latestAllowedMs) }
+      : {}),
     updatedAt: new Date(clampedIncomingMs).toISOString(),
   };
   const revision = (existing?.revision ?? 0) + 1;
@@ -324,11 +473,20 @@ function mergeProfilesByTime(
     baseRevision >= existing.revision;
   const incomingIsNewer = basedOnLatest || incomingMs >= existingMs;
 
-  let mergedDeleted = mergeProfileDeletions(incoming.deleted, existing.deleted);
+  const incomingDeleted = basedOnLatest
+    ? elevateDeletionsOverExisting(incoming.deleted, existing, latestAllowedMs)
+    : incoming.deleted;
+  const existingDeleted = clampProfileDeletions(existing.deleted, latestAllowedMs);
+  let mergedDeleted = mergeProfileDeletions(incomingDeleted, existingDeleted);
   if (incomingMs > existingMs && incoming.deleted === undefined) {
     const inferred = inferLegacyDeletions(incoming, existing, incomingMs, incomingIso);
     mergedDeleted = mergeProfileDeletions(mergedDeleted, inferred);
   }
+
+  const healTs = (iso?: string) => {
+    const ms = parseMs(iso);
+    return ms > latestAllowedMs ? nowMs : ms;
+  };
 
   return {
     vehicles: incomingIsNewer ? incoming.vehicles : existing.vehicles,
@@ -340,7 +498,7 @@ function mergeProfilesByTime(
       incoming: incoming.favorites ?? [],
       existing: existing.favorites ?? [],
       getKey: (x) => x.id,
-      getTimestampMs: (x) => parseMs(x.updatedAt),
+      getTimestampMs: (x) => healTs(x.updatedAt),
       incomingIsNewer,
       tombstones: mergedDeleted?.favorites,
       limit: 50,
@@ -349,7 +507,7 @@ function mergeProfilesByTime(
       incoming: incoming.recentPlaces ?? [],
       existing: existing.recentPlaces ?? [],
       getKey: (x) => x.id,
-      getTimestampMs: (x) => parseMs(x.usedAt),
+      getTimestampMs: (x) => healTs(x.usedAt),
       incomingIsNewer,
       tombstones: mergedDeleted?.recentPlaces,
       clearedAtIso: mergedDeleted?.recentClearedAt,
@@ -360,7 +518,7 @@ function mergeProfilesByTime(
       incoming: incoming.savedPlans ?? [],
       existing: existing.savedPlans ?? [],
       getKey: (x) => x.id,
-      getTimestampMs: (x) => parseMs(x.savedAt),
+      getTimestampMs: (x) => healTs(x.savedAt),
       incomingIsNewer,
       tombstones: mergedDeleted?.savedPlans,
       sortDesc: true,
@@ -370,7 +528,7 @@ function mergeProfilesByTime(
       incoming: incoming.calibrationHistory ?? [],
       existing: existing.calibrationHistory ?? [],
       getKey: (x) => x.id,
-      getTimestampMs: (x) => parseMs(x.date),
+      getTimestampMs: (x) => healTs(x.date),
       incomingIsNewer,
       tombstones: mergedDeleted?.calibrationHistory,
       sortDesc: true,
@@ -382,7 +540,7 @@ function mergeProfilesByTime(
       incoming: incoming.stationNotes ?? [],
       existing: existing.stationNotes ?? [],
       getKey: (x) => x.stationId,
-      getTimestampMs: (x) => parseMs(x.updatedAt),
+      getTimestampMs: (x) => healTs(x.updatedAt),
       incomingIsNewer,
       tombstones: mergedDeleted?.stationNotes,
       limit: 100,

@@ -273,7 +273,7 @@ export function evaluateSubscriptionSavings(stops: PlannedChargingStop[]): Subsc
     let currentCost = 0;
     let subCost = 0;
     for (const s of matchingStops) {
-      const billedKwh = Math.max(0.5, s.energyAddedKwh * 1.06);
+      const billedKwh = Math.max(0.5, s.energyAddedKwh * DC_CHARGING_LOSS_FACTOR);
       currentCost += s.estimatedCostEur;
       subCost += billedKwh * plan.rateEurPerKwh;
     }

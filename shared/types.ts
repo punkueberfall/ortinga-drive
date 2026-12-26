@@ -77,6 +77,8 @@ export interface DrivenSegment {
   vehicleId: string;
   capacityKwh: number;
   bikeRackMounted: boolean;
+  /** Optional aerodynamic cargo profile (isolated so caravan/roof-box trips never bias bare-car learning). */
+  cargoMode?: CargoMode;
   km: number;
   measuredKwh: number;
   aeroKwh: number;
@@ -137,6 +139,7 @@ export interface CalibrationEntry {
   actualArrivalSocPct: number;
   deltaSocPct: number;
   bikeRackMounted: boolean;
+  cargoMode?: CargoMode;
   avgTempC: number;
   appliedAdjustmentPct: number;
   /** Correction this trip alone implies: (100 + adjustment used) · measured/planned − 100. */
@@ -227,7 +230,7 @@ export interface ActiveCarRoute {
   /** Two points at the same km mark a charging stop: arrival first, then departure. */
   expectedSocProfile?: Array<{ km: number; socPct: number }>;
   /** Places still to visit in driving order, including the turning point of a round trip. */
-  waypoints?: Array<LatLng & { label: string; km: number }>;
+  waypoints?: Array<LatLng & { label: string; km: number; departureSocPct?: number }>;
   /** All charging stops; the nextCharger* fields repeat the first one for older app versions. */
   chargingStops?: CarChargingStop[];
   /** Thinned route line as [lat, lng, km], so the car can tell how far it has driven. */

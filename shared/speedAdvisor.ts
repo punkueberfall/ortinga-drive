@@ -1,7 +1,13 @@
 import { optimizeChargingStops, type RouteSample } from './optimizer.js';
 import { resolveCargoMode } from './physics.js';
 import { CARGO_PROFILES } from './physicsConstants.js';
-import type { ChargerStation, SpeedTradeoffOption, TripOptions, VehicleProfile } from './types.js';
+import type {
+  ChargerStation,
+  SpeedTradeoffOption,
+  TripOptions,
+  VehicleProfile,
+  WaypointChargeReset,
+} from './types.js';
 
 const STANDARD_HIGHWAY_SPEEDS = [100, 115, 130] as const;
 
@@ -18,6 +24,7 @@ export function computeSpeedTradeoffs(params: {
   lockedIds: string[];
   excludedIds: string[];
   favoriteIds: string[];
+  waypointResets?: WaypointChargeReset[];
   trafficDelayMin?: number;
 }): SpeedTradeoffOption[] {
   const {
@@ -28,6 +35,7 @@ export function computeSpeedTradeoffs(params: {
     lockedIds,
     excludedIds,
     favoriteIds,
+    waypointResets = [],
     trafficDelayMin = 0,
   } = params;
   if (samples.length < 2) return [];
@@ -59,6 +67,7 @@ export function computeSpeedTradeoffs(params: {
       lockedIds,
       excludedIds,
       favoriteIds,
+      waypointResets,
     );
     const drivingMin = Number((opt.drivingTimeMin + trafficDelayMin).toFixed(1));
     const totalMin = Number((drivingMin + opt.chargingTimeMin).toFixed(1));

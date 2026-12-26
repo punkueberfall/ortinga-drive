@@ -262,12 +262,19 @@ export function useProfileSync(runPlan: ReturnType<typeof usePlanning>['runPlan'
       setOrigin(shared.origin);
       setDestination(shared.destination);
       setWaypoints(shared.waypoints);
+      const loaded = loadTripOptions();
+      const bikeRackMounted = shared.bikeRackMounted ?? loaded.bikeRackMounted;
       const nextOpts: TripOptions = {
-        ...loadTripOptions(),
+        ...loaded,
         roundTrip: Boolean(shared.roundTrip),
-        startSocPct: shared.startSocPct ?? loadTripOptions().startSocPct,
-        bikeRackMounted: shared.bikeRackMounted ?? loadTripOptions().bikeRackMounted,
-        departureTimeIso: shared.departureTimeIso ?? loadTripOptions().departureTimeIso,
+        startSocPct: shared.startSocPct ?? loaded.startSocPct,
+        bikeRackMounted,
+        cargoMode: shared.bikeRackMounted
+          ? 'bike_rack'
+          : shared.bikeRackMounted === false && loaded.cargoMode === 'bike_rack'
+            ? 'none'
+            : loaded.cargoMode,
+        departureTimeIso: shared.departureTimeIso ?? loaded.departureTimeIso,
       };
       setOptions(nextOpts);
       runPlan({
@@ -309,16 +316,25 @@ export function useProfileSync(runPlan: ReturnType<typeof usePlanning>['runPlan'
     if (seq !== uploadSeqRef.current) return; // Discard stale late response
     if (res.status === 'synced') {
       const mergedOthers = (res.profile.revision ?? 0) > baseRevision + 1;
-      if (mergedOthers && unchangedSince(payload)) {
+      const clean = unchangedSince(payload);
+      if (mergedOthers && clean) {
         // Another device wrote in between: take over the merged state (items, deletions).
         applyRemoteProfile(res.profile, false);
-      } else {
+      } else if (!mergedOthers) {
         saveProfileUpdatedAt(res.savedAt);
         saveProfileRevision(res.profile.revision);
-        if (res.profile.deleted) saveProfileDeletions(res.profile.deleted);
+        if (res.profile.deleted) {
+          saveProfileDeletions(res.profile.deleted);
+        }
+      } else {
+        // Another device wrote in between while local edits happened in flight:
+        // keep baseRevision untouched so the next upload still triggers server merge.
+        if (res.profile.deleted) {
+          saveProfileDeletions(res.profile.deleted);
+        }
       }
       // Edits made while the request was in flight start their own upload and stay dirty.
-      if (unchangedSince(payload)) saveProfileDirty(false);
+      if (clean) saveProfileDirty(false);
       setCloudSyncError(null);
       setCloudSyncStatus('synced');
     } else if (res.status === 'local_only') {

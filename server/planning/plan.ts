@@ -45,10 +45,11 @@ export async function planTrip(
 
   if (!rawRoutes.length) throw new NoRouteError('Keine befahrbare Route gefunden.');
   const context = { ...config, req, env, providers, baseRoutePoints, useLiveTraffic };
-  const evaluate = (route: (typeof rawRoutes)[number]) => evaluateRoute(route, context);
-  const results = [await evaluate(rawRoutes[0])];
+  const evaluate = (route: (typeof rawRoutes)[number], isAlternative = false) =>
+    evaluateRoute(route, context, { isAlternative });
+  const results = [await evaluate(rawRoutes[0], false)];
   for (const altRoute of rawRoutes.slice(1, 2)) {
-    const result = await evaluate(altRoute).catch(() => null);
+    const result = await evaluate(altRoute, true).catch(() => null);
     if (result) results.push(result);
   }
 

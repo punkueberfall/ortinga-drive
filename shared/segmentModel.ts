@@ -70,7 +70,7 @@ export function intervalModel(
   next: TripSample,
   plan: { computedAt: string; profile: RouteProfilePoint[] },
   vehicle: VehicleProfile,
-  options: Pick<TripOptions, 'bikeRackMounted' | 'extraWeightKg'>,
+  options: Pick<TripOptions, 'bikeRackMounted' | 'extraWeightKg' | 'cargoMode'>,
 ): TripSample['e'] {
   const ms = next.t - prev.t;
   if (
@@ -113,6 +113,7 @@ export function intervalModel(
     raw,
     {
       bikeRackMounted: options.bikeRackMounted,
+      cargoMode: options.cargoMode,
       extraWeightKg: options.extraWeightKg,
       maxHighwaySpeedKmh: MAX_SPEED_KMH,
       speedAdjustmentPct: 100,
@@ -173,6 +174,7 @@ export function segmentsFromLog(log: TripLog): DrivenSegment[] {
         vehicleId: log.vehicleId,
         capacityKwh: log.capacityKwh,
         bikeRackMounted: log.bikeRackMounted,
+        cargoMode: log.cargoMode ?? (log.bikeRackMounted ? 'bike_rack' : 'none'),
         km: r(km),
         measuredKwh: r((drop * log.capacityKwh) / 100),
         aeroKwh: r(aero),
@@ -191,14 +193,18 @@ export function matchingSegments(
   segments: DrivenSegment[],
   vehicle: VehicleProfile,
   rack: boolean,
+  cargoMode?: TripOptions['cargoMode'],
 ): DrivenSegment[] {
+  const targetCargo = cargoMode ?? (rack ? 'bike_rack' : 'none');
   return segments
-    .filter(
-      (s) =>
+    .filter((s) => {
+      const segCargo = s.cargoMode ?? (s.bikeRackMounted ? 'bike_rack' : 'none');
+      return (
         s.vehicleId === vehicle.id &&
-        s.bikeRackMounted === rack &&
-        s.capacityKwh === vehicle.batteryUsableKwh,
-    )
+        segCargo === targetCargo &&
+        s.capacityKwh === vehicle.batteryUsableKwh
+      );
+    })
     .sort((a, b) => Date.parse(b.date) - Date.parse(a.date))
     .slice(0, MAX_FIT_SEGMENTS);
 }

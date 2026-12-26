@@ -84,6 +84,7 @@ export function DrivePanel({
           vehicleId: activeVehicle.id,
           capacityKwh: activeVehicle.batteryUsableKwh,
           bikeRackMounted: options.bikeRackMounted,
+          cargoMode: options.cargoMode ?? (options.bikeRackMounted ? 'bike_rack' : 'none'),
         }}
         vehicleProfile={activeVehicle}
         tripOptions={effectiveOptions(options, end)}

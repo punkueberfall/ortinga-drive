@@ -2,6 +2,7 @@ import { calibrationMultiplier, temperatureBand } from './physics.js';
 import { fitSegmentModel, matchingSegments, type SegmentFit } from './segmentModel.js';
 import type {
   CalibrationEntry,
+  CargoMode,
   DrivenSegment,
   RoutePlanResponse,
   TemperatureBand,
@@ -79,20 +80,29 @@ export function matchingHistory(
   history: CalibrationEntry[],
   vehicle: VehicleProfile,
   rack: boolean,
+  cargoMode?: CalibrationEntry['cargoMode'],
 ) {
+  const targetCargo = cargoMode ?? (rack ? 'bike_rack' : 'none');
   return [...history]
-    .filter(
-      (e) =>
+    .filter((e) => {
+      const entryCargo = e.cargoMode ?? (e.bikeRackMounted ? 'bike_rack' : 'none');
+      return (
         e.vehicleId === vehicle.id &&
-        e.bikeRackMounted === rack &&
+        entryCargo === targetCargo &&
         e.capacityKwh === vehicle.batteryUsableKwh &&
-        e.baseAdjustmentPct === vehicle.consumptionAdjustmentPct,
-    )
+        e.baseAdjustmentPct === vehicle.consumptionAdjustmentPct
+      );
+    })
     .sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
 }
 
-export function adjustmentFor(history: CalibrationEntry[], vehicle: VehicleProfile, rack: boolean) {
-  const match = matchingHistory(history, vehicle, rack)[0];
+export function adjustmentFor(
+  history: CalibrationEntry[],
+  vehicle: VehicleProfile,
+  rack: boolean,
+  cargoMode?: CargoMode,
+) {
+  const match = matchingHistory(history, vehicle, rack, cargoMode)[0];
   return match && Number.isFinite(match.appliedAdjustmentPct)
     ? clamp(match.appliedAdjustmentPct, ADJUSTMENT_MIN, ADJUSTMENT_MAX)
     : vehicle.consumptionAdjustmentPct || 0;
@@ -117,9 +127,10 @@ export function adjustmentsByBand(
   history: CalibrationEntry[],
   vehicle: VehicleProfile,
   rack: boolean,
+  cargoMode?: CargoMode,
 ): Partial<Record<TemperatureBand, number>> {
   const out: Partial<Record<TemperatureBand, number>> = {};
-  for (const e of matchingHistory(history, vehicle, rack)) {
+  for (const e of matchingHistory(history, vehicle, rack, cargoMode)) {
     const band = entryBand(e);
     if (out[band] === undefined && Number.isFinite(e.appliedAdjustmentPct)) {
       out[band] = clamp(e.appliedAdjustmentPct, ADJUSTMENT_MIN, ADJUSTMENT_MAX);
@@ -133,11 +144,12 @@ export function calibratedVehicle(
   history: CalibrationEntry[],
   vehicle: VehicleProfile,
   rack: boolean,
+  cargoMode?: CargoMode,
 ): VehicleProfile {
-  const byBand = adjustmentsByBand(history, vehicle, rack);
+  const byBand = adjustmentsByBand(history, vehicle, rack, cargoMode);
   return {
     ...vehicle,
-    consumptionAdjustmentPct: adjustmentFor(history, vehicle, rack),
+    consumptionAdjustmentPct: adjustmentFor(history, vehicle, rack, cargoMode),
     ...(Object.keys(byBand).length ? { consumptionAdjustmentByBandPct: byBand } : {}),
   };
 }
@@ -151,11 +163,12 @@ export function planningVehicle(
   segments: DrivenSegment[],
   vehicle: VehicleProfile,
   rack: boolean,
+  cargoMode?: CargoMode,
 ): { vehicle: VehicleProfile; fit: SegmentFit } {
-  const fit = fitSegmentModel(matchingSegments(segments, vehicle, rack));
+  const fit = fitSegmentModel(matchingSegments(segments, vehicle, rack, cargoMode));
   return fit.factors
     ? { vehicle: { ...vehicle, consumptionAdjustmentPct: 0, learnedFactors: fit.factors }, fit }
-    : { vehicle: calibratedVehicle(history, vehicle, rack), fit };
+    : { vehicle: calibratedVehicle(history, vehicle, rack, cargoMode), fit };
 }
 
 /**
@@ -192,15 +205,18 @@ export function bandCalibration(
   rack: boolean,
   /** Vehicle the plan was computed with (planningVehicle); default: the band correction. */
   planned?: VehicleProfile,
+  cargoMode?: CargoMode,
 ) {
   const band = temperatureBand(plan.weather.avgTempC);
-  const effective = calibratedVehicle(history, vehicle, rack);
+  const effective = calibratedVehicle(history, vehicle, rack, cargoMode);
   const adjustment =
     effective.consumptionAdjustmentByBandPct?.[band] ?? effective.consumptionAdjustmentPct;
   return {
     band,
     adjustment,
-    history: matchingHistory(history, vehicle, rack).filter((e) => entryBand(e) === band),
+    history: matchingHistory(history, vehicle, rack, cargoMode).filter(
+      (e) => entryBand(e) === band,
+    ),
     basePct: vehicle.consumptionAdjustmentPct || 0,
     multiplier: planMultiplier(plan, planned ?? effective),
   };
@@ -221,6 +237,9 @@ export function assessTrip(
   multiplier = 1 + adjustment / 100,
 ) {
   const { start, arrival, charged } = m;
+  const overnightResets = (plan.waypoints ?? []).filter(
+    (wp) => typeof wp.departureSocPct === 'number',
+  ).length;
   if (
     ![start, arrival, charged, capacity, adjustment].every(Number.isFinite) ||
     capacity <= 0 ||
@@ -229,7 +248,7 @@ export function assessTrip(
     arrival < 0 ||
     arrival > 100 ||
     charged < 0 ||
-    charged > 100 * plan.chargingStops.length
+    charged > 100 * (plan.chargingStops.length + overnightResets)
   )
     return { error: 'Bitte prüfe die Akkustände und die geladene Menge.' } as const;
   const measured = (capacity * (start - arrival + charged)) / 100;
