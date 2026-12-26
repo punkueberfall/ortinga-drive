@@ -382,8 +382,9 @@ export function mergeProfiles(
     stationNotes: (incomingRest.stationNotes ?? []).map((x) =>
       x.updatedAt ? { ...x, updatedAt: clampIso(x.updatedAt, latestAllowedMs) ?? x.updatedAt } : x,
     ),
+    // Keep an empty map: only a missing one marks a legacy client whose deletions are inferred.
     ...(incomingRest.deleted !== undefined
-      ? { deleted: clampProfileDeletions(incomingRest.deleted, latestAllowedMs) }
+      ? { deleted: clampProfileDeletions(incomingRest.deleted, latestAllowedMs) ?? {} }
       : {}),
     updatedAt: new Date(clampedIncomingMs).toISOString(),
   };

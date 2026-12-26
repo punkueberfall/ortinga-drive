@@ -5,6 +5,7 @@ import { parseSharedRouteFromUrl } from '../lib/exportRoute';
 import { preferencesOf, withPreferences } from '../lib/tripOptions';
 import { mergeSegments } from '../../shared/segmentModel';
 import {
+  dedupeRecentPlaces,
   loadCalibrationHistory,
   loadFavorites,
   loadHomePlace,
@@ -150,7 +151,7 @@ export function useProfileSync(runPlan: ReturnType<typeof usePlanning>['runPlan'
         saveFavorites(remote.favorites);
       }
       if (Array.isArray(remote.recentPlaces)) {
-        setRecentPlaces(remote.recentPlaces);
+        setRecentPlaces(dedupeRecentPlaces(remote.recentPlaces));
         saveRecentPlaces(remote.recentPlaces);
       }
       if (Array.isArray(remote.savedPlans)) {

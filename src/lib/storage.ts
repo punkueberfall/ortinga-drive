@@ -412,17 +412,22 @@ function normalizePlaceKey(label: string): string {
   return label.split('(')[0].split(',')[0].trim().toLowerCase();
 }
 
-function dedupeRecentPlaces(list: RecentPlace[]): RecentPlace[] {
+function isSameRecentPlace(
+  a: { label: string; lat: number; lng: number },
+  b: { label: string; lat: number; lng: number },
+): boolean {
+  const key = normalizePlaceKey(a.label);
+  return (
+    (Math.abs(a.lat - b.lat) < 0.004 && Math.abs(a.lng - b.lng) < 0.004) ||
+    (key.length >= 3 && normalizePlaceKey(b.label) === key)
+  );
+}
+
+export function dedupeRecentPlaces(list: RecentPlace[]): RecentPlace[] {
   const out: RecentPlace[] = [];
   for (const item of list) {
     const baseLabel = item.label.split('(')[0].split(',')[0].trim() || item.label.trim();
-    const key = normalizePlaceKey(baseLabel);
-    const dup = out.some(
-      (p) =>
-        (Math.abs(p.lat - item.lat) < 0.004 && Math.abs(p.lng - item.lng) < 0.004) ||
-        (key.length >= 3 && normalizePlaceKey(p.label) === key),
-    );
-    if (!dup) {
+    if (!out.some((p) => isSameRecentPlace(p, item))) {
       out.push({ ...item, label: baseLabel });
     }
   }
@@ -447,7 +452,8 @@ export function pushRecentPlace(
   const baseLabel = cleanLabel.split('(')[0].split(',')[0].trim() || cleanLabel;
   const next = dedupeRecentPlaces([
     {
-      id: `rec-${Date.now()}`,
+      // Reuse the id: the sync merges by id, a new one would bring the old entry back as a duplicate.
+      id: existing.find((r) => isSameRecentPlace(r, place))?.id ?? `rec-${Date.now()}`,
       label: baseLabel,
       address: place.address || (cleanLabel.includes(',') ? cleanLabel : undefined),
       lat: place.lat,
