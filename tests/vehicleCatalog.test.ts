@@ -90,8 +90,8 @@ describe('Open-source EV vehicle catalog', () => {
       `/vehicles/custom.webp${v}`,
     );
 
-    const withImages = VEHICLE_CATALOG.filter((v) => v.imageUrl || v.bikeRackImageUrl);
-    expect(withImages.length).toBeGreaterThanOrEqual(3);
+    const withImages = VEHICLE_CATALOG.filter((v) => v.imageUrl);
+    expect(withImages.length).toBe(VEHICLE_CATALOG.length);
     for (const v of withImages) {
       for (const rel of [v.imageUrl, v.bikeRackImageUrl].filter(Boolean) as string[]) {
         const diskPath = join(process.cwd(), 'public', rel.replace(/^\/+/, ''));

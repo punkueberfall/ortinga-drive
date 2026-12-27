@@ -74,19 +74,17 @@
 - **"Charge Longer Here" Per-Stop Target Override:** 1-tap `Auf 90 %` / `Voll (100 %)` / `Auto` controls on `ChargingStopCard.tsx` backed by `lockedChargerTargets` in the DP optimizer so longer meal breaks automatically shorten or eliminate subsequent stops.
 - **Total Trip Cost Breakdown:** Configurable `homeElectricityPriceEurPerKwh` (with PV `0,08 €` / `0,22 €` / `0,35 €` presets in `SettingsModal.tsx`) + clickable cost pill in `TripSummary.tsx` breaking down home start-battery energy, en-route DC charging, and Austrian/EU section tolls.
 
-### v2.0 (Part 1) — Playwright E2E CI & Real-World Workflow Guide (2026-12-26)
-- **Playwright Chromium E2E Smoke Suite (Part of [#66](https://github.com/punkueberfall/ortinga-drive/issues/66)):** Deterministic 4-test browser suite (`playwright.config.ts`, `e2e/smoke.spec.ts`) running against the built production Node server (`npm run test:e2e`) and wired into `.github/workflows/ci.yml` — verifying security headers, studio WebP loading, Dark/Light mode toggle, EV catalog search, Tire/Preheat options, and the full Route Result UI (Speed Advisor, Alpine Dip, Cost Breakdown, Per-Stop Targets, SVG Elevation Chart).
-- **End-to-End Example Workflow:** Added bilingual [Cycling Holiday to Tuscany (`Graz → Siena`)](workflows/tuscany-cycling-trip.md) walkthrough to README & GitHub Wiki.
-
-### v2.0 (Part 2) — 21/31 EV Studio Renders (Cupra, Tesla, Hyundai, Kia, BMW, Audi, Mercedes) (2026-12-26)
-- **Neural-Segmented Studio EV Catalog Renders (Part of [#66](https://github.com/punkueberfall/ortinga-drive/issues/66)):** Added 13 new transparent studio WebP renders (`cupra-born`, `tesla-model-3-lr`, `tesla-model-y-rwd`, `tesla-model-y-lr`, `hyundai-ioniq5`, `hyundai-ioniq6`, `hyundai-kona`, `kia-ev6`, `kia-ev3`, `bmw-i4`, `bmw-ix1`, `audi-q4-etron`, `mercedes-eqa`), bringing studio-render coverage to **21 / 31 models** (100 % of VW, Škoda, Cupra, Tesla, Hyundai, Kia, BMW, Audi & Mercedes-Benz).
+### v2.0 — Complete 31/31 EV Studio Renders, Playwright E2E CI & Tuscany Cycling Workflow (2026-12-27 · [#66](https://github.com/punkueberfall/ortinga-drive/issues/66))
+- **100 % EV Catalog Studio Renders (`31 / 31` Models, 16 Brands):** Completed neural-segmented transparent studio WebP renders for every single vehicle in the European catalog — Part 2 added 13 renders (`cupra-born`, `tesla-model-3-lr`, `tesla-model-y-rwd`, `tesla-model-y-lr`, `hyundai-ioniq5`, `hyundai-ioniq6`, `hyundai-kona`, `kia-ev6`, `kia-ev3`, `bmw-i4`, `bmw-ix1`, `audi-q4-etron`, `mercedes-eqa`), and Part 3 completed the final 10 (`renault-scenic`, `renault-5`, `volvo-ex30`, `polestar-2`, `byd-dolphin`, `byd-seal`, `mg4-standard`, `mg4-luxury`, `peugeot-e208`, `dacia-spring`).
+- **Playwright Chromium E2E Smoke Suite:** Deterministic 4-test browser suite (`playwright.config.ts`, `e2e/smoke.spec.ts`) running against the built production Node server (`npm run test:e2e`) and wired into `.github/workflows/ci.yml` — verifying security headers, studio WebP loading, Dark/Light mode toggle, EV catalog search, Tire/Preheat options, and the full Route Result UI (Speed Advisor, Alpine Dip, Cost Breakdown, Per-Stop Targets, SVG Elevation Chart).
+- **End-to-End Example Workflow:** Added bilingual [Cycling Holiday to Tuscany (`Graz → Siena`)](workflows/tuscany-cycling-trip.md) walkthrough with 4 simulated 2× Retina screenshots (including live 0/4 full-charger swap) to README & GitHub Wiki.
 
 ---
 
 ## Upcoming Roadmap
 
-- **Final 10 EV Catalog Studio Renders ([#66](https://github.com/punkueberfall/ortinga-drive/issues/66)):** Renault Scenic/5, Volvo EX30, Polestar 2, BYD Dolphin/Seal, MG4 Standard/Luxury, Peugeot e-208, Dacia Spring.
 - **Further Module Decomposition:** Optional extraction of sub-modules from `shared/optimizer.ts`, `SettingsModal.tsx`, and `LiveDriveOverlay.tsx`.
+- **Additional Bike-Rack & Roof-Box Vehicle Variants:** Expand rear bike-rack studio renders beyond VW ID.3 as community requests come in.
 
 ---
 
