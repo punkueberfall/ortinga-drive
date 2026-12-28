@@ -3,7 +3,7 @@ import { buildCorridorCacheKey } from '../services/kvCache.js';
 import { buildTripTimeline, type TripPause } from '../../shared/tripTimeline.js';
 import { type RawRoutePoint } from '../services/routing.js';
 import { enrichRouteWithElevationAndWeather } from '../services/weatherElevation.js';
-import { forecastAnchorIndices } from '../services/forecastTiming.js';
+import { forecastAnchorHours } from '../services/forecastTiming.js';
 import type { PlanningContext } from './providers.js';
 import type { RawRouteResult } from '../services/routing.js';
 export async function loadCorridor(
@@ -32,9 +32,7 @@ export async function loadCorridor(
     pauses: TripPause[],
     pointArrivalTimesMs: number[],
   ) => {
-    const hours = forecastAnchorIndices(points.length)
-      .map((index) => Math.round(pointArrivalTimesMs[index] / 3_600_000))
-      .join(',');
+    const hours = forecastAnchorHours(pointArrivalTimesMs);
     const cacheKey = buildCorridorCacheKey('wx', points, `${weatherKeyExtra}:${hours}`);
     const cached =
       await providers.cache?.get<Awaited<ReturnType<typeof enrichRouteWithElevationAndWeather>>>(
@@ -88,17 +86,18 @@ export async function loadCorridor(
     return bundled;
   };
 
+  const baseArrivalTimesMs = buildTripTimeline(
+    rawRoute.sampledPoints,
+    departureTimeMs,
+    basePauses,
+    rawRoute.travelTimeMin,
+  ).pointArrivalTimesMs;
   const [baseEnriched, chargerBundle] = await Promise.all([
-    loadWeather(
-      rawRoute.sampledPoints,
-      basePauses,
-      buildTripTimeline(rawRoute.sampledPoints, departureTimeMs, basePauses, rawRoute.travelTimeMin)
-        .pointArrivalTimesMs,
-    ),
+    loadWeather(rawRoute.sampledPoints, basePauses, baseArrivalTimesMs),
     loadChargers(),
   ]);
   const chargerRes = chargerBundle;
   const econtrolWarnings = chargerBundle.econtrolWarnings;
 
-  return { baseEnriched, chargerRes, econtrolWarnings, loadWeather };
+  return { baseEnriched, baseArrivalTimesMs, chargerRes, econtrolWarnings, loadWeather };
 }

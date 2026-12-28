@@ -1,6 +1,7 @@
 import { routeStatus } from '../../shared/journey.js';
 import { activeRoutePlanningContext } from '../../shared/activeRoute.js';
 import { tripDepartureTimeMs } from '../../shared/tripTimeline.js';
+import { computeSpeedTradeoffs } from '../../shared/speedAdvisor.js';
 import type {
   LatLng,
   RouteAlternativeOption,
@@ -57,11 +58,9 @@ export async function planTrip(
     useLiveTraffic,
     departureTimeMs,
   };
-  const evaluate = (route: (typeof rawRoutes)[number], isAlternative = false) =>
-    evaluateRoute(route, context, { isAlternative });
-  const results = [await evaluate(rawRoutes[0], false)];
+  const results = [await evaluateRoute(rawRoutes[0], context)];
   for (const altRoute of rawRoutes.slice(1, 2)) {
-    const result = await evaluate(altRoute, true).catch(() => null);
+    const result = await evaluateRoute(altRoute, context).catch(() => null);
     if (result) results.push(result);
   }
 
@@ -72,7 +71,7 @@ export async function planTrip(
   const rank = (r: RoutePlanResponse) => ({ ready: 0, reserve: 1 })[status(r) as string] ?? 2;
   const goal = req.options.routeOptimizationGoal;
   // Stable sort: ties, and the whole scenic goal, keep the provider's order.
-  const [response, ...others] = [...results].sort((a, b) => {
+  const [winner, ...others] = results.sort(({ response: a }, { response: b }) => {
     const byStatus = rank(a) - rank(b);
     if (byStatus || goal === 'scenic') return byStatus;
     const byCost =
@@ -81,13 +80,16 @@ export async function planTrip(
         : 0;
     return byCost || a.summary.totalTripTimeMin - b.summary.totalTripTimeMin;
   });
+  const { response, speedAdvisorInput } = winner;
+  const speedOptions = computeSpeedTradeoffs(speedAdvisorInput);
+  if (speedOptions.length >= 2) response.speedOptions = speedOptions;
   // Provider fallback notes are attached to its first route only and apply to the whole plan.
   response.warnings = [...new Set([...rawRoutes[0].warnings, ...response.warnings])];
   const planningContext = activeRoutePlanningContext(req);
   response.planningContext = planningContext;
 
   const alternatives: RouteAlternativeOption[] = [];
-  for (const candidate of others) {
+  for (const { response: candidate } of others) {
     if (rank(candidate) === 2) continue;
     const number = alternatives.length + 1;
     alternatives.push({
