@@ -13,8 +13,12 @@ import { Dialogs } from './panels/Dialogs';
 import { HomePanel } from './panels/HomePanel';
 import { DestinationsPanel } from './panels/DestinationsPanel';
 import { SavedPanel } from './panels/SavedPanel';
-import { ResultPanel } from './panels/ResultPanel';
+import { lazy, Suspense } from 'react';
 import { DrivePanel } from './panels/DrivePanel';
+const ResultPanel = lazy(() =>
+  import('./panels/ResultPanel').then((m) => ({ default: m.ResultPanel })),
+);
+
 export default function App() {
   const { t } = useI18n();
   const planner = usePlanner();
@@ -233,7 +237,13 @@ export default function App() {
           {cardView === 'home' && <HomePanel planner={planner} />}
           {cardView === 'destinations' && <DestinationsPanel planner={planner} />}
           {cardView === 'saved' && <SavedPanel planner={planner} />}
-          {cardView === 'result' && <ResultPanel planner={planner} />}
+          {cardView === 'result' && (
+            <Suspense
+              fallback={<div role="status">{t('Route wird geladen…', 'Loading route…')}</div>}
+            >
+              <ResultPanel planner={planner} />
+            </Suspense>
+          )}
           {cardView === 'drive' && <DrivePanel planner={planner} />}
           {cardView === 'places' && (
             <PlacesPanel

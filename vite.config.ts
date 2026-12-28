@@ -64,6 +64,7 @@ export default defineConfig({
     }),
   ],
   build: {
+    manifest: process.env.BUNDLE_REPORT === '1',
     rollupOptions: {
       output: {
         manualChunks: {
