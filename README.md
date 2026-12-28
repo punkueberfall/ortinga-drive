@@ -2,13 +2,20 @@
 
 [![CI](https://github.com/punkueberfall/ortinga-drive/actions/workflows/ci.yml/badge.svg)](https://github.com/punkueberfall/ortinga-drive/actions/workflows/ci.yml)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
-[![Self-Hosted](https://img.shields.io/badge/Self--Hosted-Cloudflare%20%7C%20Docker-10b981.svg)](#-quick-start--self-hosting)
+[![Self-Hosted](https://img.shields.io/badge/Self--Hosted-Cloudflare%20%7C%20Docker-10b981.svg)](#quick-start--self-hosting)
 
-**Free, privacy-first, open-source self-hosted EV route planner** — built with a real-world EV physics engine, live weather & elevation profiling, dynamic in-drive charging stop replanning, live charging assistant, charging-card cost comparison, live OBD2/WiCAN/Home Assistant/EVCC telemetry, and an optional native **Android Auto** companion app.
+**Plan EV trips around your car, charging cards and overnight stops.** Ortinga Drive estimates energy use along the route, compares charging options and tracks the next stop as you drive. Host the bilingual web app yourself and optionally send trips to [Android Auto](android/README.md).
 
-> **English summary below** · [Zur deutschen Anleitung springen](#-deutsch--funktionen--self-hosting) · [🚲 Example Workflow: Cycling Holiday to Tuscany](docs/workflows/tuscany-cycling-trip.md) · [Roadmap & Release History](docs/ROADMAP.md) · [Excellence Review](docs/excellence-review.md) · [Wiki](https://github.com/punkueberfall/ortinga-drive/wiki)
+[Quick start](#quick-start--self-hosting) · [Deutsch](#deutsch) · [Wiki](https://github.com/punkueberfall/ortinga-drive/wiki) · [Graz to Siena](docs/workflows/tuscany-cycling-trip.md) · [Roadmap](docs/ROADMAP.md) · [Redeploy](docs/REDEPLOY.md)
 
----
+| Start here | What you need |
+| --- | --- |
+| [Try it locally](#local-development) | Node.js 24 and npm. Basic planning uses public services without provider keys. |
+| [Run on a NAS](#docker-compose) | Docker Compose and a persistent volume for your profile and trip data. |
+| [Run on Workers](#cloudflare-workers) | A Cloudflare account, a KV namespace and the SQLite-backed ProfileSync Durable Object. |
+| [Upgrade an installation](docs/REDEPLOY.md) | Back up FileKV on Docker. On Workers, review the [profile migration](docs/workers-profile-sync.md) first. |
+
+Each instance shares one profile. Routing, weather and map requests can send location data to external providers. Review the [data sources](#data-sources) before connecting telemetry.
 
 ## Screenshots
 
@@ -24,23 +31,19 @@
 
 ---
 
-## Why Ortinga Drive?
+## From planning to arrival
 
-- **100% Self-Hosted & Free:** Runs on Cloudflare Workers Free Tier or a single Docker Compose container — no subscriptions, no tracking, your vehicle telemetry & favorites stay on your own server.
-- **Physics-Based Consumption Model:** Models aerodynamic drag (air density by temperature & altitude + real headwind/tailwind vector), **EU 2020/740 tire rolling resistance (`A`–`E`, Summer/All-Season/Winter & wheel rim aero)**, elevation gain & regen (**incl. Alpine Pass summit-SoC dip & downhill regen callout**), heat-pump COP in winter, **wallbox/garage preheated cold-start**, battery preconditioning, and **5 cargo/towing profiles** (`None`, `Bike rack`, `Roof box`, `Trailer`, `Caravan` with pull-through stall preference).
-- **Multi-Day Trips, Per-Stop Targets & Highway Speed Sweet-Spot:** Set per-waypoint overnight AC departure SoC (`80 / 90 / 100 %`), extend any charging stop to `90 %` or `100 %` in 1 tap during meal breaks, compare `100 / 115 / 130 km/h` total time/stops/cost in-memory, view total trip cost (home/PV + DC + section tolls), and switch between `Fastest`, `Cheapest`, and `Scenic` routing.
-- **Charging Wallet, Live Availability & Station Health:** Compare all your charging cards (kWh & AT minute tariffs) per stop, toggle strict **"My charging cards only"** filtering, inspect live TomTom / MobiData BW OCPDB / E-Control stall status & 24/7 lighting/amenities, and tag broken/throttled chargers across devices.
-- **31 European EVs Out of the Box:** Searchable catalog across 16 brands (VW, Škoda, Cupra, Tesla, Hyundai, Kia, BMW, Audi, Mercedes-Benz, Renault, Volvo, Polestar, BYD, MG, Peugeot, Dacia) with studio renders for all 31 models, realistic LFP/NMC DC charging curves, and a custom vehicle editor.
-- **Dynamic Charging Replanning & Live Charging Assistant:** Monitors live GPS + SoC (BLE WiCAN Pro / OBD2 / Home Assistant / EVCC), automatically adapts charging stops when consumption drifts, suggests 1-tap alternatives if a station is full, and displays live time-to-continue while charging.
-- **Self-Calibrating Consumption:** Learns your real-world efficiency from recorded drives across temperature bands (`< 5 °C`, `5–20 °C`, `> 20 °C`) and segment-level drag/rolling/HVAC regression — isolated per vehicle and cargo/towing mode.
-- **Production-Hardened Security & Automated E2E CI:** Strict CSP & HTTP security headers, `Cache-Control: no-store` on private APIs, optional per-IP rate limiting (`RATE_LIMIT_RPM`), streamed request body limits, SSRF host protection, zero `innerHTML` DOM sinks, non-root Docker images, unit tests and a **Playwright Chromium E2E smoke suite** in GitHub Actions CI.
-- **Export & Android Auto:** 1-click handoff to Google Maps, Apple Maps, GPX, offline route maps, installable PWA (Dark & Light themes, DE/EN), plus a native Kotlin **Android Auto** app (`android/`) with live BLE OBD2, dynamic replanning, and optional AAPS/Nightscout CGM HUD.
+- **Choose a vehicle.** Start with one of 31 EVs from 16 brands or edit your own charging curve. Tire size, temperature, wind, elevation, preheating and cargo affect the estimate.
+- **Compare routes.** Review the lowest state of charge (SoC) on each leg, including mountain passes. Compare highway speeds, charging cards, stop duration and cost. Live stall data depends on provider coverage.
+- **Plan overnight stops.** An overnight target below arrival SoC preserves the surplus. The itinerary shows elapsed time and arrival date. It assumes an estimated 08:00 departure in local solar time after at least six hours of rest.
+- **Follow the trip.** The compact and expanded phone views share remaining distance and next-stop progress. An approximate percentage indicates estimated charge. A failed replan keeps the current trip available.
+- **Connect the car.** Use optional WiCAN, Home Assistant or EVCC telemetry. Android Auto uses the vehicle sent with the trip for charging estimates. Resend older trips if the vehicle is missing.
 
----
+The [field validation guide](docs/field-validation.md) explains how to compare predictions with measurements offline. Shared web and Android charging tests check agreement on synthetic examples. Multi-vehicle field measurements are still pending in [#117](https://github.com/punkueberfall/ortinga-drive/issues/117).
 
 ## 🚲 Example Workflow: Cycling Holiday to Tuscany (`Graz → Siena`, 741 km)
 
-Want to see how all features fit together on a real trip with a road bike on the rear rack — including a live **0/4 full charger → 1-tap backup swap**? Read the full bilingual walkthrough in **[`docs/workflows/tuscany-cycling-trip.md`](docs/workflows/tuscany-cycling-trip.md)** (also in the [Wiki](https://github.com/punkueberfall/ortinga-drive/wiki/Example-Workflow-Tuscany-Bike-Trip)):
+The [bilingual walkthrough](docs/workflows/tuscany-cycling-trip.md) illustrates a trip with a rear bike rack and a simulated charger swap. The screenshots show example availability and prices. [View the walkthrough in the wiki](https://github.com/punkueberfall/ortinga-drive/wiki/Example-Workflow-Tuscany-Bike-Trip).
 
 | 1. Setup: Bike Rack, 100 % SoC & Preheat | 2. Plan: 741 km, Speed Sweet-Spot & Total Cost |
 | :---: | :---: |
@@ -61,82 +64,86 @@ Want to see how all features fit together on a real trip with a road bike on the
 
 [Redeploy Runbook (Cloudflare / Docker / Agents)](docs/REDEPLOY.md) · [Identify your build, back up and restore FileKV](docs/release-and-recovery.md) · [Roadmap and open work](docs/ROADMAP.md)
 
-### Option A — Local Development
+### Local development
+
+Use Node.js 24 as in [CI](.github/workflows/ci.yml). Start in a fresh checkout.
 
 ```bash
 git clone https://github.com/punkueberfall/ortinga-drive.git
 cd ortinga-drive
-npm install
-cp .env.example .env   # optional — works out of the box without any keys
+npm ci
 npm run dev
 ```
 
-Open `http://localhost:5173`.
+Open [localhost:5173](http://localhost:5173). The development proxy forwards API calls to port 8787. For optional integrations, copy [.env.example](.env.example) to a new `.env` and restart the server.
 
-### Option B — Docker Compose / Portainer / NAS (with persistent storage)
+### Docker Compose
+
+From the repository root, configure the instance in `.env`. Preserve any existing file. Set `API_TOKEN` before exposing the service and configure `WEBHOOK_SECRET` if you use telemetry push.
 
 ```bash
-cp .env.example .env
-# Optionally set API_TOKEN, TOMTOM_API_KEY, HA_URL, EVCC_URL in .env
 docker compose up -d --build
+docker compose ps
+curl -fsS http://localhost:8787/api/health
 ```
 
-Available on `http://<your-host>:8787` (profiles, calibration, trip logs, active routes, and telemetry persist via `DATA_DIR=/data` on the `ortinga_data` Docker volume). Put behind HTTPS (reverse proxy / Cloudflare Tunnel) for mobile PWA & GPS.
+Open `http://<your-host>:8787`. Use HTTPS for mobile installation and GPS. The [Compose stack](docker-compose.yml) mounts `ortinga_data` at `/data`. Keep that volume and [back up FileKV](docs/release-and-recovery.md) before upgrading.
 
-### Option C — Cloudflare Workers (Free Tier)
- 
-> **Upgrading Workers?** Follow the [profile migration guide](docs/workers-profile-sync.md) before deploying. Profile writes require the `PROFILE_SYNC` Durable Object binding and SQLite migration. Existing KV-only installations return HTTP 503 on profile writes until migrated.
+### Cloudflare Workers
+
+**Existing installation** — Keep your private `wrangler.jsonc`, existing `TELEMETRY_KV` namespace and migration history. Follow the [Workers migration guide](docs/workers-profile-sync.md) and [redeploy runbook](docs/REDEPLOY.md). A KV-only upgrade without `PROFILE_SYNC` returns HTTP 503 on profile writes. Once imported, the legacy profile in KV is a snapshot.
+
+**First installation** — Run `npm ci` in a fresh checkout. Protect access before connecting personal data.
+
+1. Copy [wrangler.example.jsonc](wrangler.example.jsonc) to `wrangler.jsonc`. Keep private configuration and credentials out of Git.
+2. Run `npx wrangler login` and confirm the account with `npx wrangler whoami`.
+3. Run `npx wrangler kv namespace create TELEMETRY_KV`. Uncomment the complete `kv_namespaces` block and replace its placeholder with the returned ID. Keep the `ASSETS` and `PROFILE_SYNC` bindings and the `profile-sync-v1` SQLite migration.
+4. Configure the intended route and secrets. Use `npx wrangler secret put API_TOKEN` for the API token. Follow the [build, deploy and verification steps](docs/REDEPLOY.md).
+
+**After updating**, check `/api/health`, Settings → Web-Build and whether a reversible profile edit survives reload. GitHub CI builds and tests the project. Publishing a Worker is a separate step.
+
+## Deutsch
+
+Ortinga Drive plant Ladestopps für dein Elektroauto. Du kannst die Web-App auf einem NAS mit Docker oder als Cloudflare Worker betreiben. Alle Geräte einer Instanz teilen sich ein Profil. Für Routen, Wetter und Karten können Standortdaten an externe Anbieter gehen.
+
+### Erste Fahrt
+
+1. Wähle dein Auto oder erstelle ein eigenes Profil. Trage Akkustand, gewünschte Reserve am Ziel, Reifen und Beladung ein.
+2. Vergleiche Fahrzeit, Ladekosten und den niedrigsten Akkustand je Etappe. Auf einer Passstraße kann die Reserve am Gipfel kleiner sein als am Ziel.
+3. Plane für eine Übernachtung den gewünschten Akkustand bei Abfahrt. Kommst du mit mehr Ladung an, bleibt sie erhalten. Die Zeitplanung rechnet mit mindestens sechs Stunden Pause und einer Weiterfahrt gegen 8 Uhr lokaler Sonnenzeit.
+4. Prüfe den nächsten Stopp im Stand. Die kompakte und die große Fahrtansicht zeigen denselben Fortschritt. Ein ≈ kennzeichnet eine Schätzung. Schlägt die Neuberechnung fehl, bleibt die bisherige Fahrt erhalten.
+
+[Beispiel mit Fahrradträger von Graz nach Siena](docs/workflows/tuscany-cycling-trip.md) · [Android Auto](android/README.md) · [Feldtest und Messprotokoll](docs/field-validation.md)
+
+### Installation und Updates
+
+- **Lokal testen** — Mit Node.js 24 im Projektordner `npm ci` und danach `npm run dev` ausführen. Öffne [localhost:5173](http://localhost:5173).
+- **Docker oder Portainer** — Vor dem Update [FileKV sichern](docs/release-and-recovery.md). Beim Neubau das bestehende Datenvolume beibehalten.
+- **Cloudflare Workers** — Vor dem [Redeploy](docs/REDEPLOY.md) die [Profilmigration](docs/workers-profile-sync.md) prüfen. Die bestehende KV-Zuordnung bleibt erhalten. Ohne das Durable Object `PROFILE_SYNC` können ältere KV-Installationen keine Profiländerungen speichern.
+- **Nach dem Update** — Unter Einstellungen → Web-Build die laufende Version prüfen und eine Teständerung am Profil nach dem Neuladen wieder rückgängig machen.
+
+## Verification
+
+The [28 December 2026 run for 53ad6aeb](https://github.com/punkueberfall/ortinga-drive/actions/runs/52273543612) passed 398 tests in 60 Vitest files, a separate Workers integration test and 22 Playwright tests. Chromium covers the full browser suite. Firefox runs selected keyboard and focus checks. The Android job also produced a signed app bundle. See [current CI runs](https://github.com/punkueberfall/ortinga-drive/actions/workflows/ci.yml) for the latest results.
+
+Run the web checks from the repository root in Bash.
 
 ```bash
-cp wrangler.example.jsonc wrangler.jsonc
-npx wrangler login
-npx wrangler kv namespace create TELEMETRY_KV
-# Paste the returned KV namespace id into wrangler.jsonc
-npm run deploy:cf
+set -e
+npm run typecheck
+npm run lint
+npm run format:check
+npm run test:coverage
+node --test tests/workers/profileSync.integration.mjs
+BUNDLE_REPORT=1 npm run build
+node scripts/check-bundle.mjs
+npx playwright install --with-deps chromium firefox
+npm run test:e2e
 ```
 
-Set secrets via Wrangler (never commit keys to Git):
+Run `npm run bench` separately for five synthetic optimizer workloads. See the [JavaScript budgets](docs/build-budget.md). Before deployment, rebuild without `BUNDLE_REPORT` as described in the [runbook](docs/REDEPLOY.md).
 
-```bash
-npx wrangler secret put API_TOKEN        # Strongly recommended if publicly reachable
-npx wrangler secret put TOMTOM_API_KEY   # Optional: live traffic & live stall availability
-npx wrangler secret put ECONTROL_API_KEY # Optional (Austria): official live ad-hoc prices
-npx wrangler secret put WEBHOOK_SECRET   # Optional: protects POST /api/telemetry/push
-```
-
-> **Tip:** Put your custom domain behind **Cloudflare Zero Trust Access** (free for up to 50 users) for zero-password login with email OTP / Passkey.
-
----
-
-## 🇩🇪 Deutsch — Funktionen & Self-Hosting
-
-Ein kostenloser, datenschutzfreundlicher **Open-Source-EV-Routenplaner zum Selbst-Hosten** — mit echtem Physikmodell, Live-Wetter & Höhenprofil, dynamischer Ladeplanung, Live-Lade-Assistent, Ladekarten-Vergleich, OBD2/WiCAN-Telemetrie und optionaler **Android-Auto-App**.
-
-> **Self-Host First (Single-User):** Jede Instanz gehört genau dir. Alle API-Keys, Favoriten, Fahrtenbücher und Fahrzeugdaten bleiben in deinem eigenen Cloudflare-Account (Free Tier) oder auf deinem eigenen Docker-/NAS-Server.
-
-### Highlights
-
-- **Echtes EV-Physikmodell:** Luftwiderstand (inkl. Luftdichte nach Temperatur & Höhe + Gegen-/Rückenwindvektor), **EU-Reifenlabel-Rollwiderstand (`A`–`E`, Sommer/Ganzjahr/Winter, EV-Reifen-Presets & Felgengröße)**, Höhenprofil inkl. Rekuperation (**mit Alpenpass-Tiefpunkt-Hinweis**), Wärmepumpen-COP im Winter, **Garage-/Wallbox-Vorheizung**, Batterie-Vorkonditionierung und **5 Beladungs-/Anhänger-Profile** (*Keine, Fahrradträger, Dachbox, Anhänger, Wohnwagen* inkl. Durchfahrts-Lader-Präferenz).
-- **Mehrtages-Routen, Stopp-Ladeziele & Tempo-Sweet-Spot:** Pro Zwischenziel Übernachtungs-Abfahrts-SoC (`80 / 90 / 100 %`) setzen, einzelne Ladestopps per 1-Tap auf `90 %` / `100 %` verlängern, Autobahntempo (`100 / 115 / 130 km/h`) vergleichen, Gesamtkosten-Breakout (Heimstrom/PV + DC + Maut) einsehen und zwischen *Schnellste*, *Günstigste* & *Panorama* wechseln.
-- **Ladekarten-Wallet, Live-Status & Stations-Gesundheit:** Vergleicht alle eigenen Ladekarten (kWh- & AT-Minutentarife), optionaler Filter **„Nur meine Ladekarten-Netze“**, Live-Belegung (TomTom / MobiData BW OCPDB / E-Control), 24/7- & Beleuchtungs-Badges sowie 1-Tap-Status (*Läuft / Gedrosselt / Defekt*).
-- **Erweiterbarer EV-Fahrzeugkatalog (31 Modelle / 16 Marken):** VW ID.3/ID.4/ID.7, Škoda Enyaq/Elroq, Cupra Born, Tesla Model 3/Y (LFP & NMC), Hyundai IONIQ 5/6 & Kona, Kia EV6/EV3, BMW i4/iX1, Audi Q4 e-tron, Mercedes EQA, Renault Scenic/R5, Volvo EX30, Polestar 2, BYD Dolphin/Seal, MG4, Peugeot e-208, Dacia Spring — inkl. bearbeitbarer DC-Ladekurven und Studio-Renders für alle 31 Modelle.
-- **Dynamische Ladeplanung & Live-Lade-Assistent:** Passt Ladestopps unterwegs im Hintergrund an, wenn Live-SoC (OBD2/WiCAN/Home Assistant/EVCC) oder Route vom Plan abweichen; warnt bei voll belegten Ladeparks mit 1-Tap-Alternative und zeigt beim Laden Live-Restzeit sowie „Genug geladen“-Signal.
-- **Lernendes Verbrauchsmodell:** Kalibriert dein Fahrzeug automatisch anhand echter Fahrten (inkl. Temperaturbereiche `< 5 °C`, `5–20 °C`, `> 20 °C` und Segment-Regression — sauber getrennt pro Beladungsmodus).
-- **Sofort lauffähig ohne API-Key & Security-gehärtet:** OSRM + Open-Meteo + OpenStreetMap Overpass funktionieren direkt ohne Registrierung; strikte CSP/Security-Header, optionales Rate-Limiting (`RATE_LIMIT_RPM`), Body-Limits, SSRF-Schutz und Non-Root-Docker-Images inklusive.
-- **Native Android-Auto-App (`android/`):** Direkt im Auto-Display mit Live-OBD2 (BLE WiCAN Pro / OBDLink CX), dynamischer Umplanung, Live-Lade-Assistent und optionalem **AAPS / Nightscout CGM-HUD** (siehe [`android/README.md`](android/README.md)).
-
-### CI-Checks lokal ausführen
-
-```bash
-npm run typecheck && npm run lint && npm run format:check
-npm run test:coverage   # Unit- & Architekturtests inkl. Coverage-Ratchet (53 Suites / 335 Tests)
-npm run build && npm run test:e2e  # Playwright Chromium E2E Smoke-Suite
-npm run bench           # Optimizer-Benchmark (Kurz-, Mittel-, Langstrecke)
-```
-
----
-
-## Datenquellen / Data Sources
+## Data sources
 
 - Routing: TomTom (optional) / OSRM; Karten- und POI-Daten © OpenStreetMap-Mitwirkende
 - Wetter und Höhenprofil: Open-Meteo
@@ -147,11 +154,11 @@ npm run bench           # Optimizer-Benchmark (Kurz-, Mittel-, Langstrecke)
 
 ## Sicherheit & Umgebungsvariablen / Security & Environment
 
-Alle Variablen sind in [`.env.example`](.env.example) dokumentiert. Ohne `API_TOKEN` ist die API offen — das ist im lokalen Heimnetz oder hinter Cloudflare Access in Ordnung. **Sobald der Server öffentlich im Internet erreichbar ist, setze zwingend `API_TOKEN` (und `WEBHOOK_SECRET` für Telemetrie-Push).**
+Konfigurationsbeispiele stehen in [`.env.example`](.env.example). Ohne `API_TOKEN` ist die API standardmäßig offen. **Sobald der Server öffentlich im Internet erreichbar ist, setze zwingend `API_TOKEN` (und `WEBHOOK_SECRET` für Telemetrie-Push).**
 
 | Variable | Wirkung / Purpose |
 | --- | --- |
-| `API_TOKEN` | Alle `/api/*`-Routen außer `/api/health` und `/api/telemetry/push` verlangen `Authorization: Bearer <Token>`. |
+| `API_TOKEN` | Alle `/api/*`-Routen außer `/api/health`, `/api/auth/login` und `/api/telemetry/push` verlangen `Authorization: Bearer <Token>`. |
 | `WEBHOOK_SECRET` | Secret für `POST /api/telemetry/push` über Header `X-Webhook-Secret` (alternativ gilt `API_TOKEN`). |
 | `ALLOWED_ORIGINS` | Kommagetrennte erlaubte CORS-Origins (leer = nur Same-Origin). |
 | `RATE_LIMIT_RPM` | Optionales Per-IP-Rate-Limit (Anfragen/Min) für Planungs-, Geocode-, Telemetrie- & Auth-Endpunkte (z. B. `30`). |
