@@ -150,3 +150,23 @@ test('real multi-stop plan survives missing telemetry, provider failure and reco
   await expect.poll(async () => (await session()).origin.label).toBe('Aktuelle Position');
   expect((await session()).plan.chargingStops.length).toBeGreaterThanOrEqual(2);
 });
+
+test('keyboard navigation remains available without WebGL', async ({ page }) => {
+  await page.addInitScript(() => {
+    const canvas = HTMLCanvasElement.prototype;
+    const original = canvas.getContext;
+    Object.defineProperty(canvas, 'getContext', {
+      value: function (this: HTMLCanvasElement, ...args: unknown[]) {
+        return String(args[0]).includes('webgl') ? null : Reflect.apply(original, this, args);
+      },
+    });
+  });
+  await page.goto('/');
+  await expect(page.getByText(/Karte nicht verfügbar/)).toBeVisible();
+  const options = page.getByTitle('Planungsoptionen (Routing & Laden)');
+  await options.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog', { name: 'Routenoptionen' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(options).toBeFocused();
+});

@@ -1,3 +1,5 @@
+import { ErrorBoundary } from '../components/ErrorBoundary';
+import { useI18n } from '../lib/i18n';
 import { useRef } from 'react';
 import { RouteMap, type MapPinAction, type MapSelectedPlace } from '../components/RouteMap';
 import { apiFetch, readJson } from '../lib/apiClient';
@@ -58,6 +60,7 @@ export function PlannerMap({
     isDriving,
     theme,
   } = planner;
+  const { t } = useI18n();
   const dragAbortRef = useRef<AbortController | null>(null);
 
   const handleMapSelectPlace = (place: MapSelectedPlace, action: MapPinAction) => {
@@ -135,20 +138,34 @@ export function PlannerMap({
 
   return (
     <div className="absolute inset-0 z-0">
-      <RouteMap
-        plan={cardView === 'result' || cardView === 'drive' ? plan : null}
-        theme={theme}
-        sheetLevel={sheet.level}
-        driving={isDriving}
-        panelOpen={panelOpen}
-        liveGpsPos={liveGpsPos}
-        tomtomKey={tomtomKey}
-        onExcludeCharger={isDriving ? undefined : handleExcludeCharger}
-        onLockCharger={isDriving ? undefined : handleLockCharger}
-        onSelectAlternative={isDriving ? undefined : handleSelectAlternative}
-        onMapSelectPlace={isDriving ? undefined : handleMapSelectPlace}
-        onDragRouteWaypoint={isDriving ? undefined : handleDragRouteWaypoint}
-      />
+      <ErrorBoundary
+        fallback={
+          <div
+            role="status"
+            className="mx-auto mt-24 max-w-xs rounded-xl bg-card p-4 text-center text-sm text-slate-200 lg:ml-[470px]"
+          >
+            {t(
+              'Karte nicht verfügbar. Du kannst weiterhin Routen planen.',
+              'Map unavailable. You can still plan routes.',
+            )}
+          </div>
+        }
+      >
+        <RouteMap
+          plan={cardView === 'result' || cardView === 'drive' ? plan : null}
+          theme={theme}
+          sheetLevel={sheet.level}
+          driving={isDriving}
+          panelOpen={panelOpen}
+          liveGpsPos={liveGpsPos}
+          tomtomKey={tomtomKey}
+          onExcludeCharger={isDriving ? undefined : handleExcludeCharger}
+          onLockCharger={isDriving ? undefined : handleLockCharger}
+          onSelectAlternative={isDriving ? undefined : handleSelectAlternative}
+          onMapSelectPlace={isDriving ? undefined : handleMapSelectPlace}
+          onDragRouteWaypoint={isDriving ? undefined : handleDragRouteWaypoint}
+        />
+      </ErrorBoundary>
     </div>
   );
 }
