@@ -28,6 +28,7 @@ export function computeSpeedTradeoffs(params: {
   waypointResets?: WaypointChargeReset[];
   lockedTargets?: Record<string, number>;
   trafficDelayMin?: number;
+  incompleteChargerData?: boolean;
 }): SpeedTradeoffOption[] {
   const {
     samples,
@@ -40,6 +41,7 @@ export function computeSpeedTradeoffs(params: {
     waypointResets = [],
     lockedTargets = {},
     trafficDelayMin = 0,
+    incompleteChargerData = false,
   } = params;
   if (samples.length < 2) return [];
   const totalKm = samples[samples.length - 1].distanceKm;
@@ -80,7 +82,11 @@ export function computeSpeedTradeoffs(params: {
       opt.totalDistanceKm > 0.5
         ? Number(((opt.totalEnergyConsumedKwh / opt.totalDistanceKm) * 100).toFixed(1))
         : vehicle.referenceConsumption110Kwh100;
-    const status = energyStatus(opt, options, requiredStops);
+    const rawStatus = energyStatus(opt, options, requiredStops);
+    const dependsOnIncompleteChargers =
+      incompleteChargerData &&
+      (!opt.reachableWithoutCharging || rawStatus === 'unreachable' || rawStatus === 'incomplete');
+    const status = dependsOnIncompleteChargers ? 'incomplete' : rawStatus;
     results.push({
       maxHighwaySpeedKmh: speed,
       drivingTimeMin: drivingMin,

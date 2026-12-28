@@ -571,6 +571,7 @@ export async function evaluateRoute(rawRoute: RawRouteResult, context: PlanningC
       waypointResets: baseWaypointResets,
       lockedTargets,
       trafficDelayMin: road.trafficDelayMin,
+      incompleteChargerData,
     },
   };
 }

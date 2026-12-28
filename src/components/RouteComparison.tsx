@@ -3,6 +3,7 @@ import type { RoutePlanResponse } from '../../shared/types';
 import { itineraryMinutes, routeStatus } from '../../shared/journey';
 import { formatDuration } from '../lib/exportRoute';
 import { localeTag, useI18n } from '../lib/i18n';
+import { describeAlternativeBadge, isProvisionalPlan } from '../lib/reachabilityMessage';
 
 const euro = (value: number) =>
   new Intl.NumberFormat(localeTag(), { style: 'currency', currency: 'EUR' }).format(value);
@@ -15,10 +16,14 @@ interface Props {
 }
 
 export function RouteComparison({ plan, select, ...limits }: Props) {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
   if (!plan.alternatives?.length) return null;
   const active = plan.summary;
-  const ranked = [plan, ...plan.alternatives].filter((r) => routeStatus(r, limits) === 'ready');
+  const activeState = routeStatus(plan, limits);
+  const activeProvisional = isProvisionalPlan(plan, activeState);
+  const ranked = [plan, ...plan.alternatives].filter(
+    (r) => routeStatus(r, limits) === 'ready' && !isProvisionalPlan(r, 'ready'),
+  );
   const fastest = Math.min(...ranked.map((r) => itineraryMinutes(r)));
   const cheapest = Math.min(...ranked.map((r) => r.summary.estimatedChargingCostEur));
   return (
@@ -30,17 +35,23 @@ export function RouteComparison({ plan, select, ...limits }: Props) {
         const cost =
           Math.round((s.estimatedChargingCostEur - active.estimatedChargingCostEur) * 100) / 100;
         const state = routeStatus(r, limits);
-        const detail =
-          state === 'reserve'
-            ? t('Unter Reserve', 'Below reserve')
-            : state !== 'ready'
-              ? t('Prüfen', 'Check')
-              : itineraryMinutes(r) === fastest && fastest < itineraryMinutes(plan)
-                ? t('Schnellste', 'Fastest')
-                : s.estimatedChargingCostEur === cheapest &&
-                    cheapest < active.estimatedChargingCostEur
-                  ? t('Günstigste', 'Cheapest')
-                  : r.label;
+        const provisional = isProvisionalPlan(r, state);
+        const detail = describeAlternativeBadge({
+          candidate: r,
+          state,
+          provisional,
+          isFastest:
+            !provisional &&
+            state === 'ready' &&
+            itineraryMinutes(r) === fastest &&
+            fastest < itineraryMinutes(plan),
+          isCheapest:
+            !provisional &&
+            state === 'ready' &&
+            s.estimatedChargingCostEur === cheapest &&
+            cheapest < active.estimatedChargingCostEur,
+          lang,
+        });
         return (
           <button
             type="button"
@@ -53,7 +64,7 @@ export function RouteComparison({ plan, select, ...limits }: Props) {
               <span className="text-sm text-slate-300">{Math.round(s.totalDistanceKm)} km</span>
               <span
                 className={
-                  state === 'ready'
+                  state === 'ready' && !provisional
                     ? 'ml-auto text-xs text-emerald-300'
                     : 'ml-auto text-xs text-amber-300'
                 }
@@ -69,7 +80,8 @@ export function RouteComparison({ plan, select, ...limits }: Props) {
               </span>
               <span>{euro(s.estimatedChargingCostEur)}</span>
               <span>
-                {t('Ziel', 'Arrival')} {Math.round(s.arrivalSocPct)} %
+                {t('Ziel', 'Arrival')}{' '}
+                {s.arrivalSocPct < 0 ? '—' : `${Math.round(s.arrivalSocPct)} %`}
               </span>
             </span>
             <span className="mt-2 block border-t border-slate-700 pt-2 text-sm font-medium">
@@ -80,6 +92,7 @@ export function RouteComparison({ plan, select, ...limits }: Props) {
               {cost === 0
                 ? t('gleiche Ladekosten', 'same charging cost')
                 : `${euro(Math.abs(cost))} ${cost < 0 ? t('günstiger', 'cheaper') : t('teurer', 'more')}`}
+              {(provisional || activeProvisional) && ` · ${t('Vorläufig', 'Provisional')}`}
             </span>
           </button>
         );
