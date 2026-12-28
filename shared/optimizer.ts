@@ -18,6 +18,20 @@ import type {
 
 /** Fixed time per charging stop for plugging in, payment and leaving (min). */
 const STOP_OVERHEAD_MIN = 3;
+
+function overnightDepartureSoc(arrivalSocPct: number, reset: WaypointChargeReset): number {
+  return Math.max(arrivalSocPct, reset.departureSocPct);
+}
+
+function routeWaypointResets(
+  resets: WaypointChargeReset[],
+  distanceKm: number,
+): WaypointChargeReset[] {
+  return resets
+    .filter((r) => r.km > 0.5 && r.km < distanceKm - 0.5 && Number.isFinite(r.departureSocPct))
+    .map((r) => ({ ...r, departureSocPct: Math.max(10, Math.min(100, r.departureSocPct)) }))
+    .sort((a, b) => a.km - b.km);
+}
 /** Assumed average speed on the off-route detour to a charger and back (km/h). */
 const DETOUR_AVG_SPEED_KMH = 48;
 
@@ -46,6 +60,8 @@ export interface OptimizationOutput {
   chargingStops: PlannedChargingStop[];
   energyBreakdown: EnergyBreakdown;
   drivingTimeMin: number;
+  /** Per-sample road time, indexed like the samples passed to the optimizer. */
+  segmentDrivingTimesMin: number[];
   chargingTimeMin: number;
   totalDistanceKm: number;
   totalEnergyConsumedKwh: number;
@@ -487,7 +503,7 @@ function solveChargingStopsDp(params: {
   favoriteSet: Set<string>;
   floorSoc: number;
   minSafeMidwaySoc: number;
-}): DpChoice[] | null {
+}): { choices: DpChoice[]; arrivalSocPct: number } | null {
   const {
     evaluated,
     candidates,
@@ -655,7 +671,7 @@ function solveChargingStopsDp(params: {
             : 0;
         const edge = u * stride + v;
         const { endSocPct: arrivalSocV, minSocPct: minSocOnLeg } = socAfterLeg(
-          depSocU,
+          recU.departureSocPct,
           {
             endDeltaKwh: legEndKwh[edge],
             peakDeltaKwh: legPeakKwh[edge],
@@ -755,24 +771,30 @@ function solveChargingStopsDp(params: {
             driveTimeMinV,
             u > 0,
           );
-          const pricing = evaluateStopPricing({
-            networkId: stationV.networkId,
-            energyAddedKwh: sim.energyAddedKwh,
-            chargeTimeMin: sim.chargeTimeMin,
-            adHocPrice: stationV.adHocPrice,
-            chargingCards: options.chargingCards,
-            networkPricesEurPerKwh: options.networkPricesEurPerKwh,
-            fallbackPriceEurPerKwh: options.defaultFallbackPriceEurPerKwh,
-          });
+          if (!vLocked && sim.energyAddedKwh === 0) continue;
+          const pricing =
+            sim.energyAddedKwh > 0
+              ? evaluateStopPricing({
+                  networkId: stationV.networkId,
+                  energyAddedKwh: sim.energyAddedKwh,
+                  chargeTimeMin: sim.chargeTimeMin,
+                  adHocPrice: stationV.adHocPrice,
+                  chargingCards: options.chargingCards,
+                  networkPricesEurPerKwh: options.networkPricesEurPerKwh,
+                  fallbackPriceEurPerKwh: options.defaultFallbackPriceEurPerKwh,
+                })
+              : undefined;
 
           // If user plans a meal/coffee break around this km, charging during the break is mostly "free time"
           const mealCreditMin =
             mealWindow && options.mealBreak?.enabled
               ? Math.min(sim.chargeTimeMin * 0.72, options.mealBreak.durationMin * 0.7)
               : 0;
-          const effectiveChargeMin = Math.max(2, sim.chargeTimeMin - mealCreditMin);
-          const timeCostMin = effectiveChargeMin + overheadTimeMin + detourMin + stopPenaltyMin;
-          const costEur = pricing.bestQuote.estimatedCostEur;
+          const chargeAndOverheadMin = pricing
+            ? Math.max(2, sim.chargeTimeMin - mealCreditMin) + overheadTimeMin
+            : 0;
+          const timeCostMin = chargeAndOverheadMin + detourMin + stopPenaltyMin;
+          const costEur = pricing?.bestQuote.estimatedCostEur ?? 0;
 
           // Objective function: 'fastest' minimizes total trip time; 'cheapest' minimizes € cost!
           const edgeCost =
@@ -824,7 +846,7 @@ function solveChargingStopsDp(params: {
   }
 
   choices.reverse();
-  return choices;
+  return { choices, arrivalSocPct: bestDestRec.arrivalSocPct };
 }
 
 function pickStopAlternatives(
@@ -885,32 +907,35 @@ function buildPlannedStop(params: {
     alreadyWarmFromPrevCharge,
   );
 
-  const pricing = evaluateStopPricing({
-    networkId: station.networkId,
-    energyAddedKwh: sim.energyAddedKwh,
-    chargeTimeMin: sim.chargeTimeMin,
-    adHocPrice: station.adHocPrice,
-    chargingCards: options.chargingCards,
-    networkPricesEurPerKwh: options.networkPricesEurPerKwh,
-    fallbackPriceEurPerKwh: options.defaultFallbackPriceEurPerKwh,
-  });
+  const pricing =
+    sim.energyAddedKwh > 0
+      ? evaluateStopPricing({
+          networkId: station.networkId,
+          energyAddedKwh: sim.energyAddedKwh,
+          chargeTimeMin: sim.chargeTimeMin,
+          adHocPrice: station.adHocPrice,
+          chargingCards: options.chargingCards,
+          networkPricesEurPerKwh: options.networkPricesEurPerKwh,
+          fallbackPriceEurPerKwh: options.defaultFallbackPriceEurPerKwh,
+        })
+      : undefined;
 
   return {
     station,
     arrivalSocPct: Number(arrivalSocPct.toFixed(1)),
-    departureSocPct: Number(departureSocPct.toFixed(1)),
+    departureSocPct: Number((pricing ? departureSocPct : arrivalSocPct).toFixed(1)),
     energyAddedKwh: Number(sim.energyAddedKwh.toFixed(1)),
     chargeTimeMin: Number(sim.chargeTimeMin.toFixed(1)),
-    overheadTimeMin: STOP_OVERHEAD_MIN,
+    overheadTimeMin: pricing ? STOP_OVERHEAD_MIN : 0,
     avgChargePowerKw: Number(sim.avgPowerKw.toFixed(1)),
     peakChargePowerKw: Number(sim.peakPowerKw.toFixed(1)),
     distanceFromStartKm: Number(routeKm.toFixed(1)),
     detourKm: Number(detourKm.toFixed(1)),
-    estimatedCostEur: pricing.bestQuote.estimatedCostEur,
-    priceEurPerKwh: pricing.bestQuote.effectiveEurPerKwh,
-    bestCardQuote: pricing.bestQuote,
-    adHocQuote: pricing.adHocQuote,
-    allQuotes: pricing.allQuotes,
+    estimatedCostEur: pricing?.bestQuote.estimatedCostEur ?? 0,
+    priceEurPerKwh: pricing?.bestQuote.effectiveEurPerKwh ?? 0,
+    bestCardQuote: pricing?.bestQuote,
+    adHocQuote: pricing?.adHocQuote,
+    allQuotes: pricing?.allQuotes,
     preconditioningEnergyKwh: sim.preconditioningEnergyKwh || undefined,
     preconditioningRecommendedMinBefore: sim.preconditioningRecommendedMinBefore || undefined,
     coldBatteryWarning: sim.coldBatteryWarning,
@@ -928,6 +953,7 @@ function buildPlannedStop(params: {
 function buildSocProfile(
   evaluated: EvaluatedSample[],
   plannedStops: PlannedChargingStop[],
+  stopKms: number[],
   startSocPct: number,
   usableKwh: number,
   detourReturnKwh: (stop: PlannedChargingStop) => number,
@@ -938,98 +964,92 @@ function buildSocProfile(
   let stopIdx = 0;
   let resetIdx = 0;
   let prevResetKm = 0;
+  let previous = evaluated[0];
 
-  for (let i = 0; i < evaluated.length; i++) {
-    const pt = evaluated[i];
-    if (i > 0) {
-      const prevKm = evaluated[i - 1].distanceKm;
-      let preheatSegKwh = 0;
-      const upcomingStop = plannedStops[stopIdx];
-      if (upcomingStop && (upcomingStop.preconditioningEnergyKwh ?? 0) > 0) {
-        const preheatEndKm = upcomingStop.distanceFromStartKm;
-        const preheatSpanKm = Math.max(10, Math.min(40, preheatEndKm - prevResetKm));
-        // Never bleed Day 2+ preconditioning energy across an overnight waypoint reset!
-        const preheatStartKm = Math.max(prevResetKm, preheatEndKm - preheatSpanKm);
-        const overlapStart = Math.max(prevKm, preheatStartKm);
-        const overlapEnd = Math.min(pt.distanceKm, preheatEndKm);
-        if (overlapEnd > overlapStart) {
-          preheatSegKwh =
-            (upcomingStop.preconditioningEnergyKwh ?? 0) *
-            ((overlapEnd - overlapStart) / Math.max(1, preheatEndKm - preheatStartKm));
-        }
+  function advanceTo(point: EvaluatedSample) {
+    const upcomingStop = plannedStops[stopIdx];
+    const preheatKwh = upcomingStop?.preconditioningEnergyKwh ?? 0;
+    let preheatSegKwh = 0;
+    if (preheatKwh > 0) {
+      const preheatEndKm = stopKms[stopIdx];
+      const pendingReset = waypointResets[resetIdx];
+      const preheatSpanKm = Math.max(10, Math.min(40, preheatEndKm - prevResetKm));
+      let preheatStartKm = Math.max(prevResetKm, preheatEndKm - preheatSpanKm);
+      if (pendingReset && pendingReset.km <= preheatEndKm) {
+        preheatStartKm = Math.max(preheatStartKm, pendingReset.km);
       }
-      // Regeneration cannot charge a full battery any further.
-      runningSoc = Math.min(
-        100,
-        runningSoc - ((pt.segEnergyKwh + preheatSegKwh) / usableKwh) * 100,
-      );
+      const overlapStart = Math.max(previous.distanceKm, preheatStartKm);
+      const overlapEnd = Math.min(point.distanceKm, preheatEndKm);
+      if (overlapEnd > overlapStart) {
+        preheatSegKwh =
+          preheatKwh * ((overlapEnd - overlapStart) / Math.max(1, preheatEndKm - preheatStartKm));
+      }
     }
+    const energyKwh = point.cumEnergyKwh - previous.cumEnergyKwh + preheatSegKwh;
+    runningSoc = Math.min(100, runningSoc - (energyKwh / usableKwh) * 100);
+    previous = point;
+  }
 
-    // Apply fast-charging stops and overnight waypoint SoC resets in true route-km order
+  function addMarkers(
+    sample: EvaluatedSample,
+    lat: number,
+    lng: number,
+    label: string,
+    socValues: number[],
+  ) {
+    for (const socPct of socValues) {
+      profile.push({
+        lat,
+        lng,
+        distanceKm: Number(sample.distanceKm.toFixed(1)),
+        elevationM: Math.round(sample.elevationM),
+        socPct: Number(socPct.toFixed(1)),
+        speedKmh: Math.round(sample.speedKmh),
+        tempC: Number(sample.tempC.toFixed(1)),
+        headwindKmh: Number(sample.headwindKmh.toFixed(1)),
+        consumptionKwhPer100: Number(sample.consumptionKwhPer100.toFixed(1)),
+        isChargingStop: true,
+        stopName: label,
+      });
+    }
+  }
+
+  for (const pt of evaluated) {
+    // Split the sample interval at visits so regeneration and preconditioning stay on the correct leg.
     while (true) {
-      const nextStop =
-        stopIdx < plannedStops.length && plannedStops[stopIdx].distanceFromStartKm <= pt.distanceKm
-          ? plannedStops[stopIdx]
-          : null;
-      const nextReset =
-        resetIdx < waypointResets.length && waypointResets[resetIdx].km <= pt.distanceKm
-          ? waypointResets[resetIdx]
-          : null;
-      if (!nextStop && !nextReset) break;
+      const stopKm = stopKms[stopIdx] ?? Infinity;
+      const reset = waypointResets[resetIdx];
+      const resetKm = reset?.km ?? Infinity;
+      if (Math.min(stopKm, resetKm) > pt.distanceKm) break;
 
-      if (nextStop && (!nextReset || nextStop.distanceFromStartKm <= nextReset.km)) {
-        const stopSample = interpolateSampleAtKm(evaluated, nextStop.distanceFromStartKm);
-        for (const socPct of [nextStop.arrivalSocPct, nextStop.departureSocPct]) {
-          profile.push({
-            lat: nextStop.station.lat,
-            lng: nextStop.station.lng,
-            distanceKm: nextStop.distanceFromStartKm,
-            elevationM: Math.round(stopSample.elevationM),
-            socPct: Number(socPct.toFixed(1)),
-            speedKmh: Math.round(stopSample.speedKmh),
-            tempC: Number(stopSample.tempC.toFixed(1)),
-            headwindKmh: Number(stopSample.headwindKmh.toFixed(1)),
-            consumptionKwhPer100: Number(stopSample.consumptionKwhPer100.toFixed(1)),
-            isChargingStop: true,
-            stopName: nextStop.station.name,
-          });
-        }
-        const afterStopDelta = pt.cumEnergyKwh - stopSample.cumEnergyKwh;
+      if (stopKm < resetKm) {
+        const stop = plannedStops[stopIdx];
+        const sample = interpolateSampleAtKm(evaluated, stopKm);
+        addMarkers(sample, stop.station.lat, stop.station.lng, stop.station.name, [
+          stop.arrivalSocPct,
+          stop.departureSocPct,
+        ]);
         runningSoc = Math.min(
           100,
-          nextStop.departureSocPct -
-            ((afterStopDelta + detourReturnKwh(nextStop)) / usableKwh) * 100,
+          stop.departureSocPct - (detourReturnKwh(stop) / usableKwh) * 100,
         );
+        previous = sample;
         stopIdx++;
-      } else if (nextReset) {
-        const resetSample = interpolateSampleAtKm(evaluated, nextReset.km);
-        const arrivalAtReset = Math.min(
-          100,
-          runningSoc + ((pt.cumEnergyKwh - resetSample.cumEnergyKwh) / usableKwh) * 100,
-        );
-        const departureAfterReset = Math.max(arrivalAtReset, nextReset.departureSocPct);
-        for (const socPct of [arrivalAtReset, departureAfterReset]) {
-          profile.push({
-            lat: resetSample.lat,
-            lng: resetSample.lng,
-            distanceKm: Number(nextReset.km.toFixed(1)),
-            elevationM: Math.round(resetSample.elevationM),
-            socPct: Number(socPct.toFixed(1)),
-            speedKmh: Math.round(resetSample.speedKmh),
-            tempC: Number(resetSample.tempC.toFixed(1)),
-            headwindKmh: Number(resetSample.headwindKmh.toFixed(1)),
-            consumptionKwhPer100: Number(resetSample.consumptionKwhPer100.toFixed(1)),
-            isChargingStop: true,
-            stopName: `🌙 ${nextReset.label}`,
-          });
-        }
-        const afterResetDelta = pt.cumEnergyKwh - resetSample.cumEnergyKwh;
-        runningSoc = Math.min(100, departureAfterReset - (afterResetDelta / usableKwh) * 100);
-        prevResetKm = nextReset.km;
+      } else {
+        const sample = interpolateSampleAtKm(evaluated, resetKm);
+        advanceTo(sample);
+        const departureSocPct = overnightDepartureSoc(runningSoc, reset);
+        addMarkers(sample, sample.lat, sample.lng, `🌙 ${reset.label}`, [
+          runningSoc,
+          departureSocPct,
+        ]);
+        runningSoc = departureSocPct;
+        prevResetKm = resetKm;
         resetIdx++;
       }
     }
 
+    advanceTo(pt);
     profile.push({
       lat: pt.lat,
       lng: pt.lng,
@@ -1072,6 +1092,7 @@ export function replanStopsOnRoute(
   projectedStops?: number[],
   waypointResets: WaypointChargeReset[] = [],
   lockedTargets: Record<string, number> = {},
+  lockedChargerIds: string[] = [],
 ): OptimizationOutput {
   const warnings: string[] = [];
   const { evaluated, breakdown, totalDurationSec } = evaluateRouteSegments(
@@ -1085,9 +1106,8 @@ export function replanStopsOnRoute(
     MIN_CHARGE_TARGET_SOC_PCT,
     Math.min(100, options.maxChargeTargetSocPct || 100),
   );
-  const sortedResets = [...waypointResets]
-    .filter((r) => r.km > 0.5 && r.km < totalDistanceKm - 0.5)
-    .sort((a, b) => a.km - b.km);
+  const sortedResets = routeWaypointResets(waypointResets, totalDistanceKm);
+  const lockedSet = new Set([...lockedChargerIds, ...Object.keys(lockedTargets)]);
 
   // The server also matches non-charging visits, so return stops stay after the turnaround.
   const stopKms =
@@ -1127,6 +1147,7 @@ export function replanStopsOnRoute(
   };
 
   const plannedStops: PlannedChargingStop[] = [];
+  const plannedStopKms: number[] = [];
   let soc = options.startSocPct;
   let prevKm = 0;
   let nextResetIdx = 0;
@@ -1149,7 +1170,7 @@ export function replanStopsOnRoute(
           `Auf der realen Strecke kommst du bei „${r.label}“ mit nur ~${Math.round(minSocPct)} % an (Ziel: ≥ ${options.minChargerArrivalSocPct} %).`,
         );
       }
-      soc = Math.max(arrivalAtReset, r.departureSocPct);
+      soc = overnightDepartureSoc(arrivalAtReset, r);
       prevKm = r.km;
       currentLegStartDurationSec = interpolateSampleAtKm(evaluated, r.km).cumDurationSec;
       stopsInCurrentLeg = 0;
@@ -1157,23 +1178,17 @@ export function replanStopsOnRoute(
     }
     const alreadyWarm = stopsInCurrentLeg > 0;
     const isFirstLeg = nextResetIdx === 0;
-    const { endSocPct: arrival, minSocPct } = legSoc(
+    let { endSocPct: arrival, minSocPct } = legSoc(
       soc,
       prevKm,
       km,
       stopPrecondKwh(i, alreadyWarm, currentLegStartDurationSec, isFirstLeg),
     );
-    if (minSocPct < options.minChargerArrivalSocPct - 0.5) {
-      warnings.push(
-        `Auf der realen Strecke kommst du bei „${stop.station.name}“ mit nur ~${Math.round(minSocPct)} % an (Ziel: ≥ ${options.minChargerArrivalSocPct} %).`,
-      );
-    }
-
     // SoC needed to safely make the next leg (stopping at next overnight waypoint if closer)
     const isLast = i === stops.length - 1;
     const nextStopKm = isLast ? totalDistanceKm : stopKms[i + 1];
     const nextReset = sortedResets[nextResetIdx];
-    const stopsAtOvernight = Boolean(nextReset && nextReset.km < nextStopKm);
+    const stopsAtOvernight = Boolean(nextReset && nextReset.km <= nextStopKm);
     const nextKm = stopsAtOvernight ? nextReset.km : nextStopKm;
     const next = legSocDrop(km, nextKm);
     const nextPrecondPct =
@@ -1206,7 +1221,7 @@ export function replanStopsOnRoute(
       departure = Math.max(departure, raised);
     }
 
-    const replanned = buildPlannedStop({
+    let replanned = buildPlannedStop({
       station: stop.station,
       arrivalSocPct: arrival,
       departureSocPct: departure,
@@ -1220,7 +1235,25 @@ export function replanStopsOnRoute(
       legStartDurationSec: currentLegStartDurationSec,
       isFirstLeg,
     });
+    if (replanned.chargeTimeMin === 0) {
+      if (!lockedSet.has(stop.station.id)) continue;
+      // A visit without charging does not precondition the battery.
+      ({ endSocPct: arrival, minSocPct } = legSoc(soc, prevKm, km));
+      departure = arrival;
+      replanned = {
+        ...replanned,
+        arrivalSocPct: Number(arrival.toFixed(1)),
+        departureSocPct: Number(arrival.toFixed(1)),
+      };
+    }
+    if (minSocPct < options.minChargerArrivalSocPct - 0.5) {
+      warnings.push(
+        `Auf der realen Strecke kommst du bei „${stop.station.name}“ mit nur ~${Math.round(minSocPct)} % an (Ziel: ≥ ${options.minChargerArrivalSocPct} %).`,
+      );
+    }
+
     plannedStops.push(replanned);
+    plannedStopKms.push(km);
     totalChargingTimeMin += replanned.chargeTimeMin + replanned.overheadTimeMin;
     totalEnergyChargedKwh += replanned.energyAddedKwh;
     totalChargingCostEur += replanned.estimatedCostEur;
@@ -1228,7 +1261,7 @@ export function replanStopsOnRoute(
 
     soc = departure;
     prevKm = km;
-    stopsInCurrentLeg++;
+    if (replanned.chargeTimeMin > 0) stopsInCurrentLeg++;
   }
 
   // Verify any remaining overnight waypoints occurring after the final fast-charging stop
@@ -1240,7 +1273,7 @@ export function replanStopsOnRoute(
         `Auf der realen Strecke kommst du bei „${r.label}“ mit nur ~${Math.round(minSocPct)} % an (Ziel: ≥ ${options.minChargerArrivalSocPct} %).`,
       );
     }
-    soc = Math.max(arrivalAtReset, r.departureSocPct);
+    soc = overnightDepartureSoc(arrivalAtReset, r);
     prevKm = r.km;
     nextResetIdx++;
   }
@@ -1248,6 +1281,7 @@ export function replanStopsOnRoute(
   const profile = buildSocProfile(
     evaluated,
     plannedStops,
+    plannedStopKms,
     options.startSocPct,
     usableKwh,
     () => 0,
@@ -1274,6 +1308,7 @@ export function replanStopsOnRoute(
     chargingStops: plannedStops,
     energyBreakdown: roundBreakdown(adjustedBreakdown, adjustedBreakdown.totalKwh),
     drivingTimeMin: Number((totalDurationSec / 60).toFixed(1)),
+    segmentDrivingTimesMin: evaluated.map((s) => s.segDurationSec / 60),
     chargingTimeMin: Number(totalChargingTimeMin.toFixed(1)),
     totalDistanceKm: Number(totalDistanceKm.toFixed(1)),
     totalEnergyConsumedKwh: Number(adjustedBreakdown.totalKwh.toFixed(2)),
@@ -1314,10 +1349,7 @@ export function optimizeChargingStops(
     ? evalRes.evaluated[evalRes.evaluated.length - 1].distanceKm
     : 0;
 
-  const sortedResets = [...waypointResets]
-    .filter((r) => r.km > 0.5 && r.km < totalDistanceKm - 0.5 && Number.isFinite(r.departureSocPct))
-    .map((r) => ({ ...r, departureSocPct: Math.max(10, Math.min(100, r.departureSocPct)) }))
-    .sort((a, b) => a.km - b.km);
+  const sortedResets = routeWaypointResets(waypointResets, totalDistanceKm);
 
   const effectiveLockedIds = Array.from(
     new Set([...lockedChargerIds, ...Object.keys(lockedTargets)]),
@@ -1371,59 +1403,27 @@ export function optimizeChargingStops(
     ? getWalletPartnerNetworkIds(effectiveOptions)
     : new Set<string>();
 
-  // Split route into independent legs around any overnight waypoint recharges (#43)
-  interface TripLeg {
-    startKm: number;
-    endKm: number;
-    startSocPct: number;
-    destMinSocPct: number;
-  }
-  const legs: TripLeg[] = [];
-  if (sortedResets.length === 0) {
-    legs.push({
-      startKm: 0,
-      endKm: totalDistanceKm,
-      startSocPct: options.startSocPct,
-      destMinSocPct: options.minDestinationSocPct,
-    });
-  } else {
-    let curKm = 0;
-    let curSoc = options.startSocPct;
-    for (const reset of sortedResets) {
-      legs.push({
-        startKm: curKm,
-        endKm: reset.km,
-        startSocPct: curSoc,
-        destMinSocPct: options.minChargerArrivalSocPct,
-      });
-      curKm = reset.km;
-      curSoc = reset.departureSocPct;
-    }
-    legs.push({
-      startKm: curKm,
-      endKm: totalDistanceKm,
-      startSocPct: curSoc,
-      destMinSocPct: options.minDestinationSocPct,
-    });
-  }
-
-  const allLegsReachableDirect =
-    lockedSet.size === 0 &&
-    legs.every((leg) => {
-      const e = maxEnergyBetweenKm(evaluated, leg.startKm, leg.endKm);
-      const { endSocPct, minSocPct } = socAfterLeg(leg.startSocPct, e, usableKwh);
-      return endSocPct >= leg.destMinSocPct && minSocPct >= minSafeMidwaySoc;
-    });
-  const reachableWithoutCharging = allLegsReachableDirect;
+  // Hotel visits divide the candidate pool, but the next leg's SoC depends on the
+  // previous leg's actual arrival, including charging, detours and regeneration.
+  const legs = [
+    ...sortedResets.map((reset) => ({
+      endKm: reset.km,
+      destMinSocPct: options.minChargerArrivalSocPct,
+      reset,
+    })),
+    { endKm: totalDistanceKm, destMinSocPct: options.minDestinationSocPct, reset: undefined },
+  ].map((leg, i) => ({ ...leg, startKm: sortedResets[i - 1]?.km ?? 0 }));
 
   const plannedStops: PlannedChargingStop[] = [];
+  const plannedStopKms: number[] = [];
   let extraDetourKm = 0;
   let extraDetourTimeMin = 0;
   let totalChargingTimeMin = 0;
   let totalEnergyChargedKwh = 0;
   let totalChargingCostEur = 0;
 
-  if (!reachableWithoutCharging) {
+  let reachableWithoutCharging = lockedSet.size === 0;
+  {
     const minStalls = Math.max(1, options.minChargerStalls ?? 1);
     const filterChargers = (
       pool: ChargerStation[],
@@ -1528,24 +1528,27 @@ export function optimizeChargingStops(
       lockedByLeg[targetLeg].add(c.id);
     }
 
+    let legStartSocPct = options.startSocPct;
     for (let legIdx = 0; legIdx < legs.length; legIdx++) {
       const leg = legs[legIdx];
       const legLocked = lockedByLeg[legIdx];
       const legDirect = maxEnergyBetweenKm(evaluated, leg.startKm, leg.endKm);
-      const direct = socAfterLeg(leg.startSocPct, legDirect, usableKwh);
+      const direct = socAfterLeg(legStartSocPct, legDirect, usableKwh);
       if (
         legLocked.size === 0 &&
         direct.endSocPct >= leg.destMinSocPct &&
         direct.minSocPct >= minSafeMidwaySoc
       ) {
+        if (leg.reset) legStartSocPct = overnightDepartureSoc(direct.endSocPct, leg.reset);
         continue;
       }
+      reachableWithoutCharging = false;
 
       const legPool = availableChargers.filter(
         (c) => legLocked.has(c.id) || (c.routeKm > leg.startKm + 2 && c.routeKm < leg.endKm - 2),
       );
 
-      let legSol: DpChoice[] | null = null;
+      let legSol: ReturnType<typeof solveChargingStopsDp> = null;
       for (const stage of stages) {
         const filtered = filterChargers(
           legPool,
@@ -1567,7 +1570,7 @@ export function optimizeChargingStops(
           candidates: dpCandidates,
           startKm: leg.startKm,
           endKm: leg.endKm,
-          startSocPct: leg.startSocPct,
+          startSocPct: legStartSocPct,
           destMinSocPct: leg.destMinSocPct,
           totalDistanceKm,
           avgKwhPerKm,
@@ -1581,7 +1584,7 @@ export function optimizeChargingStops(
           minSafeMidwaySoc: Math.min(stage.floorSoc, leg.destMinSocPct),
         });
         if (sol) {
-          legSol = sol.map((ch) => ({ ...ch, legIndex: legIdx }));
+          legSol = sol;
           if (stage.warning && !warnings.includes(stage.warning)) warnings.push(stage.warning);
           break;
         }
@@ -1590,7 +1593,13 @@ export function optimizeChargingStops(
       if (!legSol) {
         anyLegFailed = true;
       } else {
-        combinedChoices.push(...legSol);
+        combinedChoices.push(...legSol.choices.map((ch) => ({ ...ch, legIndex: legIdx })));
+      }
+      if (leg.reset) {
+        legStartSocPct = overnightDepartureSoc(
+          legSol?.arrivalSocPct ?? direct.endSocPct,
+          leg.reset,
+        );
       }
     }
 
@@ -1635,6 +1644,7 @@ export function optimizeChargingStops(
         totalEnergyChargedKwh += stop.energyAddedKwh;
         totalChargingCostEur += stop.estimatedCostEur;
         plannedStops.push(stop);
+        plannedStopKms.push(choice.station.routeKm);
       }
     }
   }
@@ -1642,6 +1652,7 @@ export function optimizeChargingStops(
   const profile = buildSocProfile(
     evaluated,
     plannedStops,
+    plannedStopKms,
     options.startSocPct,
     usableKwh,
     (stop) => (stop.detourKm / 2) * avgKwhPerKm,
@@ -1676,6 +1687,7 @@ export function optimizeChargingStops(
     chargingStops: plannedStops,
     energyBreakdown: roundBreakdown(adjustedBreakdown, totalEnergyConsumedKwh),
     drivingTimeMin: Number(drivingTimeMin.toFixed(1)),
+    segmentDrivingTimesMin: evaluated.map((s) => s.segDurationSec / 60),
     chargingTimeMin: Number(totalChargingTimeMin.toFixed(1)),
     totalDistanceKm: Number((totalDistanceKm + extraDetourKm).toFixed(1)),
     totalEnergyConsumedKwh: Number(totalEnergyConsumedKwh.toFixed(2)),

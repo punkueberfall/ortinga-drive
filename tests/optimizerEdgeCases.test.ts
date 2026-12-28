@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { MIN_CHARGE_TARGET_SOC_PCT, optimizeChargingStops } from '../shared/optimizer';
+import {
+  evaluateRouteSegments,
+  MIN_CHARGE_TARGET_SOC_PCT,
+  optimizeChargingStops,
+  replanStopsOnRoute,
+} from '../shared/optimizer';
 import { DEFAULT_VEHICLES } from '../shared/vehicles';
 import { DEFAULT_TRIP_OPTIONS } from '../src/lib/storage';
 import { syntheticChargers, syntheticSamples } from './support/syntheticRoute';
@@ -140,4 +145,132 @@ describe('#17: optimizer edge cases', () => {
     );
     for (const stop of result.chargingStops) expect(stop.departureSocPct).toBeLessThanOrEqual(70.5);
   });
+});
+
+const hotelSamples = syntheticSamples(180, { speedKmh: 130 });
+const hotelChargers = syntheticChargers(180);
+const hotelOptions = {
+  ...options,
+  startSocPct: 100,
+  maxHighwaySpeedKmh: 130,
+  allowSpeedAdjustment: false,
+};
+const hotelArrivalSoc =
+  100 -
+  (evaluateRouteSegments(hotelSamples, vehicle, hotelOptions).evaluated[5].cumEnergyKwh /
+    vehicle.batteryUsableKwh) *
+    100;
+
+it.each([
+  { relation: 'above', target: 80, departure: 95, arrival: 21.3 },
+  { relation: 'equal to', target: hotelArrivalSoc, departure: 95, arrival: 21.3 },
+  { relation: 'below', target: 100, departure: 100, arrival: 26.2 },
+])(
+  'preserves SoC when hotel arrival is $relation the set target',
+  ({ target, departure, arrival }) => {
+    const resets = [{ km: 10, label: 'Hotel', departureSocPct: target }];
+    const planned = optimizeChargingStops(
+      hotelSamples,
+      hotelChargers,
+      vehicle,
+      hotelOptions,
+      [],
+      [],
+      [],
+      resets,
+    );
+    const replayed = replanStopsOnRoute(
+      hotelSamples,
+      planned.chargingStops,
+      vehicle,
+      hotelOptions,
+      [],
+      resets,
+    );
+    for (const result of [planned, replayed]) {
+      expect(result.reachableWithoutCharging).toBe(true);
+      expect(result.chargingStops).toHaveLength(0);
+      expect(result.drivingTimeMin).toBe(83.1);
+      expect(result.chargingTimeMin).toBe(0);
+      expect(result.estimatedChargingCostEur).toBe(0);
+      expect(result.arrivalSocPct).toBe(arrival);
+      expect(result.profile.filter((p) => p.stopName === '🌙 Hotel').map((p) => p.socPct)).toEqual([
+        95,
+        departure,
+      ]);
+    }
+  },
+);
+
+it('drops an empty rerouted charge unless the driver requested the visit', () => {
+  const resets = [{ km: 10, label: 'Hotel', departureSocPct: 80 }];
+  const plan = optimizeChargingStops(
+    hotelSamples,
+    hotelChargers,
+    vehicle,
+    { ...hotelOptions, startSocPct: 80 },
+    [],
+    [],
+    [],
+    resets,
+  );
+  expect(plan.chargingStops.map((s) => s.station.id)).toEqual(['chg-160']);
+  expect(plan.totalEnergyChargedKwh).toBeGreaterThan(0);
+  expect(plan.estimatedChargingCostEur).toBeGreaterThan(0);
+
+  const auto = replanStopsOnRoute(
+    hotelSamples,
+    plan.chargingStops,
+    vehicle,
+    hotelOptions,
+    [160],
+    resets,
+  );
+  expect(auto.chargingStops).toHaveLength(0);
+  const locked = replanStopsOnRoute(
+    hotelSamples,
+    plan.chargingStops,
+    vehicle,
+    hotelOptions,
+    [160],
+    resets,
+    {},
+    ['chg-160'],
+  );
+  expect(locked.chargingStops).toHaveLength(1);
+  expect(locked.chargingStops[0]).toMatchObject({
+    arrivalSocPct: 31.1,
+    departureSocPct: 31.1,
+    energyAddedKwh: 0,
+    chargeTimeMin: 0,
+    overheadTimeMin: 0,
+    estimatedCostEur: 0,
+  });
+  for (const result of [auto, locked]) {
+    expect(result.chargingTimeMin).toBe(0);
+    expect(result.totalEnergyChargedKwh).toBe(0);
+    expect(result.estimatedChargingCostEur).toBe(0);
+    expect(result.arrivalSocPct).toBe(21.3);
+  }
+});
+
+it('carries the arrival from a solved charging leg into the next morning', () => {
+  const result = optimizeChargingStops(
+    syntheticSamples(220, { speedKmh: 130 }),
+    syntheticChargers(220),
+    vehicle,
+    { ...hotelOptions, startSocPct: 70 },
+    ['chg-40'],
+    [],
+    [],
+    [{ km: 80, label: 'Hotel', departureSocPct: 50 }],
+    { 'chg-40': 95 },
+  );
+  expect(result.chargingStops.map((s) => s.station.id)).toEqual(['chg-40']);
+  expect(result.profile.filter((p) => p.stopName === '🌙 Hotel').map((p) => p.socPct)).toEqual([
+    78.2, 78.2,
+  ]);
+  expect(result.chargingTimeMin).toBe(28.7);
+  expect(result.estimatedChargingCostEur).toBe(14.03);
+  expect(result.arrivalSocPct).toBe(16.7);
 });
