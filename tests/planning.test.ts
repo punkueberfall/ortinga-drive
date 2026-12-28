@@ -44,36 +44,40 @@ vi.mock('../server/services/weatherElevation', () => ({
   }),
 }));
 vi.mock('../server/services/amenities', () => ({ enrichStopsWithNearbyAmenities: async () => {} }));
-vi.mock('../server/services/chargers', () => ({
-  enrichStopsWithTomTomAvailability: async () => {},
-  supplementCorridorChargers: async () => ({
-    provider: 'none',
-    warnings: [],
-    chargers: [],
-    partial: false,
-    uncoveredIntervals: [],
-  }),
-  findCorridorChargers: async ([point]: { lat: number }[]) => ({
-    provider: 'tomtom',
-    warnings: [],
-    partial: false,
-    uncoveredIntervals: [],
-    chargers: ['excluded', 'chosen'].map((id, i) => ({
-      id,
-      name: id,
-      lat: point.lat,
-      lng: 17 + i / 15,
-      routeKm: 150 + 5 * i,
-      distanceFromRouteKm: 0,
-      operator: 'IONITY',
-      networkId: 'ionity',
-      maxPowerKw: 350,
-      stallCount: 8,
-      connectorTypes: ['CCS'],
-      source: 'tomtom',
-    })),
-  }),
-}));
+vi.mock('../server/services/chargers', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../server/services/chargers')>();
+  return {
+    ...actual,
+    enrichStopsWithTomTomAvailability: async () => {},
+    supplementCorridorChargers: async () => ({
+      provider: 'none',
+      warnings: [],
+      chargers: [],
+      partial: false,
+      uncoveredIntervals: [],
+    }),
+    findCorridorChargers: async ([point]: { lat: number }[]) => ({
+      provider: 'tomtom',
+      warnings: [],
+      partial: false,
+      uncoveredIntervals: [],
+      chargers: ['excluded', 'chosen'].map((id, i) => ({
+        id,
+        name: id,
+        lat: point.lat,
+        lng: 17 + i / 15,
+        routeKm: 150 + 5 * i,
+        distanceFromRouteKm: 0,
+        operator: 'IONITY',
+        networkId: 'ionity',
+        maxPowerKw: 350,
+        stallCount: 8,
+        connectorTypes: ['CCS'],
+        source: 'tomtom',
+      })),
+    }),
+  };
+});
 
 const app = createApiApp(() => ({}));
 async function plan(lockedChargerIds: string[]) {

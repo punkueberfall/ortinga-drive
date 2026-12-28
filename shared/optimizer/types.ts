@@ -20,6 +20,15 @@ export interface EvaluatedSample extends RouteSample {
   consumptionKwhPer100: number;
 }
 
+export interface ReachabilityGap {
+  legIndex: number;
+  startKm: number;
+  endKm: number;
+  legStartKm: number;
+  legEndKm: number;
+  filteredOutCount: number;
+}
+
 export interface OptimizationOutput {
   profile: RouteProfilePoint[];
   chargingStops: PlannedChargingStop[];
@@ -35,4 +44,5 @@ export interface OptimizationOutput {
   arrivalSocPct: number;
   reachableWithoutCharging: boolean;
   warnings: string[];
+  unresolvedGap?: ReachabilityGap;
 }

@@ -3,7 +3,20 @@ import { energyStatus, visitDistances, roundTripCandidates } from '../../shared/
 import { evaluateSubscriptionSavings } from '../../shared/pricing.js';
 import { detectTollAdvisories } from '../../shared/tolls.js';
 import { buildTripTimeline } from '../../shared/tripTimeline.js';
-import type { LatLng, RoutePlanResponse, TripSchedule } from '../../shared/types.js';
+import type {
+  ChargerStation,
+  LatLng,
+  ReachabilityFailureReason,
+  RoutePlanDiagnostics,
+  RoutePlanResponse,
+  TripSchedule,
+} from '../../shared/types.js';
+import {
+  mergeCorridorStations,
+  type ChargerProviderName,
+  type CorridorChargerResult,
+} from '../services/chargers.js';
+import { mergeDistanceIntervals, type DistanceInterval } from '../services/corridorCoverage.js';
 import { recordAndEnrichStationHealth } from '../services/stationHealth.js';
 import type { RawRoutePoint, RawRouteResult } from '../services/routing.js';
 import type { PlanningContext } from './providers.js';
@@ -43,6 +56,23 @@ const activeResets = (resets: ScheduledReset[], points: RawRoutePoint[]) => {
 };
 
 const MAX_CORRIDOR_CHARGERS = 80;
+const MAX_SUPPLEMENT_RETRIES = 2;
+const SUPPLEMENT_GAP_PAD_KM = 15;
+const SUPPLEMENT_MAX_ANCHORS_PER_PROVIDER = 6;
+const SUPPLEMENT_MAX_OVERPASS_SLICES = 8;
+
+function intervalsOverlap(a: DistanceInterval, b: DistanceInterval, toleranceKm = 1): boolean {
+  return a.startKm <= b.endKm + toleranceKm && b.startKm <= a.endKm + toleranceKm;
+}
+
+function combineChargerProvider(
+  a: CorridorChargerResult['provider'],
+  b: CorridorChargerResult['provider'],
+): CorridorChargerResult['provider'] {
+  if (b === 'none') return a;
+  if (a === 'none') return b;
+  return a === b ? a : 'mixed';
+}
 
 export async function evaluateRoute(rawRoute: RawRouteResult, context: PlanningContext) {
   const { req, env, providers, tomtomApiKey, baseRoutePoints, useLiveTraffic, departureTimeMs } =
@@ -92,14 +122,33 @@ export async function evaluateRoute(rawRoute: RawRouteResult, context: PlanningC
       })),
     );
 
-  const candidates = isRoundTrip
-    ? roundTripCandidates(
-        chargerRes.chargers,
-        rawRoute.sampledPoints,
-        baseMiddleDistances[userWaypoints.length],
-        lockedIds,
-      )
-    : chargerRes.chargers;
+  const buildCandidates = (stations: ChargerStation[]) =>
+    isRoundTrip
+      ? roundTripCandidates(
+          stations,
+          rawRoute.sampledPoints,
+          baseMiddleDistances[userWaypoints.length],
+          lockedIds,
+        )
+      : stations;
+
+  let currentChargers = chargerRes.chargers;
+  let currentProvider = chargerRes.provider;
+  const chargerWarnings = [...chargerRes.warnings];
+  let uncoveredIntervals: DistanceInterval[] = [...(chargerRes.uncoveredIntervals ?? [])];
+  let incompleteChargerData = Boolean(chargerRes.partial) || uncoveredIntervals.length > 0;
+  const providersTriedSet = new Set<ChargerProviderName>(chargerRes.providersTried ?? []);
+  if (
+    providersTriedSet.size === 0 &&
+    (chargerRes.provider === 'tomtom' ||
+      chargerRes.provider === 'overpass' ||
+      chargerRes.provider === 'ocm')
+  ) {
+    providersTriedSet.add(chargerRes.provider);
+  }
+  let supplementRetries = 0;
+
+  let candidates = buildCandidates(currentChargers);
 
   const optimize = (samples: typeof baseEnriched.samples, exclusions = excludedIds) =>
     optimizeChargingStops(
@@ -125,7 +174,100 @@ export async function evaluateRoute(rawRoute: RawRouteResult, context: PlanningC
       options: req.options,
     });
 
-  const base = await settleBase(excludedIds);
+  let base = await settleBase(excludedIds);
+
+  // Targeted, bounded supplementary charger search ONLY for affected gap / uncovered sections.
+  // Never relaxes user constraints (min power, wallet, reserves, exclusions, or locked stops).
+  if (providers.supplementCorridorChargers) {
+    const routeEndKm = rawRoute.sampledPoints.at(-1)?.distanceKm ?? rawRoute.totalDistanceKm;
+    let lastTargetKey: string | null = null;
+    while (
+      supplementRetries < MAX_SUPPLEMENT_RETRIES &&
+      energyStatus(base.opt, req.options, lockedIds) !== 'ready'
+    ) {
+      const gap = base.opt.unresolvedGap;
+      let targetIntervals: DistanceInterval[];
+      if (gap) {
+        const paddedGap: DistanceInterval = {
+          startKm: Math.max(0, gap.startKm - SUPPLEMENT_GAP_PAD_KM),
+          endKm: Math.min(routeEndKm, gap.endKm + SUPPLEMENT_GAP_PAD_KM),
+        };
+        const overlappingUncovered = uncoveredIntervals.filter((iv) =>
+          intervalsOverlap(iv, paddedGap),
+        );
+        targetIntervals = mergeDistanceIntervals([paddedGap, ...overlappingUncovered]);
+      } else if (uncoveredIntervals.length > 0) {
+        targetIntervals = mergeDistanceIntervals(uncoveredIntervals);
+      } else {
+        break;
+      }
+
+      if (targetIntervals.length === 0) break;
+      const targetKey = targetIntervals.map((iv) => `${iv.startKm}-${iv.endKm}`).join(',');
+      if (targetKey === lastTargetKey) break;
+      lastTargetKey = targetKey;
+
+      supplementRetries += 1;
+      let supplement: CorridorChargerResult;
+      try {
+        supplement = await providers.supplementCorridorChargers(
+          rawRoute.sampledPoints,
+          targetIntervals,
+          {
+            tomtomApiKey: context.tomtomApiKey,
+            ocmApiKey: context.ocmApiKey,
+            existingChargers: currentChargers,
+            lockedIds,
+            maxAnchorsPerProvider: SUPPLEMENT_MAX_ANCHORS_PER_PROVIDER,
+            maxOverpassSlices: SUPPLEMENT_MAX_OVERPASS_SLICES,
+          },
+        );
+      } catch (err) {
+        logEvent('warn', 'supplement_corridor_chargers_failed', { error: errorName(err) });
+        incompleteChargerData = true;
+        break;
+      }
+
+      for (const providerName of supplement.providersTried ?? []) {
+        providersTriedSet.add(providerName);
+      }
+
+      const prevById = new Map(currentChargers.map((c) => [c.id, c]));
+      const merged = mergeCorridorStations(currentChargers, supplement.chargers, { lockedIds });
+      const hasNewOrUpgraded =
+        merged.length > currentChargers.length ||
+        merged.some((c) => {
+          const old = prevById.get(c.id);
+          return (
+            !old || c.maxPowerKw > old.maxPowerKw || (c.stallCount ?? 0) > (old.stallCount ?? 0)
+          );
+        });
+
+      currentChargers = merged;
+      currentProvider = combineChargerProvider(currentProvider, supplement.provider);
+      if (supplement.warnings.length > 0) {
+        chargerWarnings.push(...supplement.warnings);
+      }
+
+      const untouchedUncovered = uncoveredIntervals.filter(
+        (iv) => !targetIntervals.some((t) => intervalsOverlap(iv, t)),
+      );
+      uncoveredIntervals = mergeDistanceIntervals([
+        ...untouchedUncovered,
+        ...(supplement.uncoveredIntervals ?? []),
+      ]);
+      if (supplement.partial || uncoveredIntervals.length > 0) {
+        incompleteChargerData = true;
+      } else if ((chargerRes.uncoveredIntervals?.length ?? 0) > 0) {
+        incompleteChargerData = uncoveredIntervals.length > 0;
+      }
+
+      if (!hasNewOrUpgraded) break;
+
+      candidates = buildCandidates(currentChargers);
+      base = await settleBase(excludedIds);
+    }
+  }
   let selected = { ...base, reroutedThroughChargers: false };
   const rerouteWarnings: string[] = [];
 
@@ -323,9 +465,41 @@ export async function evaluateRoute(rawRoute: RawRouteResult, context: PlanningC
     req.options.avoid?.tolls && !road.tollsNotAvoided,
   );
   const subscriptionAdvice = evaluateSubscriptionSavings(opt.chargingStops);
+
+  const finalEnergyStatus = energyStatus(opt, req.options, lockedIds);
+  const providersTried = Array.from(providersTriedSet);
+  let diagnostics: RoutePlanDiagnostics | undefined;
+  if (finalEnergyStatus !== 'ready') {
+    const gap = opt.unresolvedGap ?? base.opt.unresolvedGap;
+    const filteredOutCount = gap?.filteredOutCount ?? 0;
+    const reason: ReachabilityFailureReason = incompleteChargerData
+      ? 'incomplete_charger_data'
+      : currentChargers.length === 0
+        ? 'no_chargers_found'
+        : filteredOutCount > 0
+          ? 'excluded_or_filtered_stations'
+          : 'infeasible_leg';
+    diagnostics = {
+      reason,
+      ...(gap ? { gapIntervalKm: { startKm: gap.startKm, endKm: gap.endKm } } : {}),
+      ...(uncoveredIntervals.length > 0 ? { uncoveredIntervalsKm: uncoveredIntervals } : {}),
+      ...(incompleteChargerData ? { incompleteChargerData: true } : {}),
+      ...(filteredOutCount > 0 ? { filteredOutCount } : {}),
+      ...(supplementRetries > 0 ? { supplementRetries } : {}),
+      ...(providersTried.length > 0 ? { providersTried } : {}),
+    };
+  } else if (incompleteChargerData || supplementRetries > 0) {
+    diagnostics = {
+      ...(uncoveredIntervals.length > 0 ? { uncoveredIntervalsKm: uncoveredIntervals } : {}),
+      ...(incompleteChargerData ? { incompleteChargerData: true } : {}),
+      ...(supplementRetries > 0 ? { supplementRetries } : {}),
+      ...(providersTried.length > 0 ? { providersTried } : {}),
+    };
+  }
+
   const response: RoutePlanResponse = {
     routingProvider: road.provider,
-    chargerProvider: chargerRes.provider,
+    chargerProvider: currentProvider,
     origin: {
       lat: req.origin.lat,
       lng: req.origin.lng,
@@ -343,7 +517,7 @@ export async function evaluateRoute(rawRoute: RawRouteResult, context: PlanningC
     profile: opt.profile,
     chargingStops: opt.chargingStops,
     // Sorted by route km: thin out evenly, or the end of a long route has no chargers at all.
-    corridorChargers: chargerRes.chargers.filter(
+    corridorChargers: currentChargers.filter(
       (_, i, all) =>
         all.length <= MAX_CORRIDOR_CHARGERS ||
         Math.floor((i * MAX_CORRIDOR_CHARGERS) / all.length) !==
@@ -374,12 +548,13 @@ export async function evaluateRoute(rawRoute: RawRouteResult, context: PlanningC
         ...rawRoute.warnings,
         ...road.warnings,
         ...enriched.warnings,
-        ...chargerRes.warnings,
+        ...chargerWarnings,
         ...econtrolWarnings,
         ...rerouteWarnings,
         ...opt.warnings,
       ]),
     ],
+    ...(diagnostics ? { diagnostics } : {}),
     computedAt: new Date().toISOString(),
   };
 
