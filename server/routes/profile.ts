@@ -14,7 +14,12 @@ import { NoRouteError } from '../lib/errors.js';
 import { planTrip } from '../planning/plan.js';
 import { defaultProviders, type PlanningProviders } from '../planning/providers.js';
 import { getActiveCarRoute, saveActiveCarRoute } from '../services/activeRoute.js';
-import { getSyncedProfile, ProfileReadError, saveSyncedProfile } from '../services/profileSync.js';
+import {
+  localProfileStore,
+  ProfileReadError,
+  ProfileSyncBindingError,
+  ProfileWriteError,
+} from '../services/profileSync.js';
 import type { AppEnv } from '../environment.js';
 
 import { validateRoutePlanRequest } from '../validation.js';
@@ -238,15 +243,15 @@ export function registerProfile(
   getEnv: () => AppEnv,
   providers: PlanningProviders = defaultProviders(),
 ) {
-  // Cloudflare KV Profile Sync (Home, Work, Favorites, Vehicles, Charging Cards, Calibration)
+  const profileStore = (env: AppEnv) => env.PROFILE_STORE ?? localProfileStore(env.TELEMETRY_KV);
+
+  // Profile sync (Home, Work, Favorites, Vehicles, Charging Cards, Calibration)
   app.get('/api/profile', async (c) => {
     const env = getEnv();
     try {
-      const profile = await getSyncedProfile(env.TELEMETRY_KV);
-      return c.json({
-        profile,
-        kvEnabled: Boolean(env.TELEMETRY_KV),
-      });
+      const store = profileStore(env);
+      const profile = await store.get();
+      return c.json({ profile, kvEnabled: store.persistent });
     } catch (err) {
       if (err instanceof ProfileReadError) {
         return c.json(
@@ -267,7 +272,7 @@ export function registerProfile(
     }
     let res;
     try {
-      res = await saveSyncedProfile(body, env.TELEMETRY_KV);
+      res = await profileStore(env).save(body);
     } catch (err) {
       if (err instanceof ProfileReadError) {
         // Refuse to write: merging against an unreadable profile would delete stored data.
@@ -275,6 +280,20 @@ export function registerProfile(
           {
             ok: false,
             error: 'Gespeichertes Profil nicht lesbar, Speichern abgebrochen.',
+            kvEnabled: true,
+            persistedToKv: false,
+          },
+          503,
+        );
+      }
+      if (err instanceof ProfileSyncBindingError || err instanceof ProfileWriteError) {
+        return c.json(
+          {
+            ok: false,
+            error:
+              err instanceof ProfileSyncBindingError
+                ? 'Profilsynchronisierung erfordert die Durable-Object-Bindung PROFILE_SYNC.'
+                : 'Profil konnte nicht gespeichert werden.',
             kvEnabled: true,
             persistedToKv: false,
           },
@@ -432,7 +451,9 @@ export function registerProfile(
     };
 
     // Latest charger notes are supplemental. The trip owns its vehicle, settings and exclusions.
-    const profile = await getSyncedProfile(env.TELEMETRY_KV).catch(() => null);
+    const profile = await profileStore(env)
+      .get()
+      .catch(() => null);
     const stationNotes = profile?.stationNotes ?? [];
     const excludedChargerIds = Array.from(
       new Set([

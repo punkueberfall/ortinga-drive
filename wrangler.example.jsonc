@@ -13,23 +13,27 @@
   //   }
   // ],
   // Create a KV namespace with: npx wrangler kv namespace create TELEMETRY_KV
-  // and paste the returned `id` below for profile sync, calibration & Android Auto handoff:
+  // and paste the returned `id` below for telemetry, Android Auto handoff, and legacy profile import:
   // "kv_namespaces": [
   //   {
   //     "binding": "TELEMETRY_KV",
   //     "id": "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
   //   }
   // ],
+  "durable_objects": {
+    "bindings": [{ "name": "PROFILE_SYNC", "class_name": "ProfileSync" }],
+  },
+  "migrations": [{ "tag": "profile-sync-v1", "new_sqlite_classes": ["ProfileSync"] }],
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": ["/api/*"],
   },
   "observability": {
     "enabled": true,
     "traces": {
-      "enabled": true
-    }
-  }
+      "enabled": true,
+    },
+  },
 }

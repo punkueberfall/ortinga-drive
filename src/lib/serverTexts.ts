@@ -178,6 +178,9 @@ export const SERVER_TEXTS: Record<string, string> = {
   'Ungültiges Profil-Payload.': 'Invalid profile data.',
   'Gespeichertes Profil nicht lesbar, Speichern abgebrochen.':
     'The stored profile is unreadable, nothing was saved.',
+  'Profilsynchronisierung erfordert die Durable-Object-Bindung PROFILE_SYNC.':
+    'Profile sync requires the PROFILE_SYNC Durable Object binding.',
+  'Profil konnte nicht gespeichert werden.': 'The profile could not be saved.',
   'Cloudflare KV Schreibvorgang fehlgeschlagen.': 'Writing to Cloudflare KV failed.',
   'Ungültige aktive Route.': 'Invalid active route.',
   'Aktive Route konnte nicht gelesen werden.': 'The active route could not be read.',
