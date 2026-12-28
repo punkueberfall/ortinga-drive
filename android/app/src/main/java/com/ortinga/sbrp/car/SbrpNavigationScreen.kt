@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.os.SystemClock
 import androidx.car.app.AppManager
 import androidx.car.app.CarContext
 import androidx.car.app.CarToast
@@ -39,6 +40,7 @@ import com.ortinga.sbrp.model.GlucoseReading
 import com.ortinga.sbrp.model.GlucoseTrend
 import com.ortinga.sbrp.obd.ObdRepository
 import com.ortinga.sbrp.route.CarDynamicPlanner
+import com.ortinga.sbrp.route.CarRoutePosition
 import com.ortinga.sbrp.route.LiveTelemetrySnapshot
 import com.ortinga.sbrp.route.ReplanResult
 import com.ortinga.sbrp.route.SbrpApiClient
@@ -55,7 +57,7 @@ class SbrpNavigationScreen(carContext: CarContext) : Screen(carContext) {
 
     private val prefs = AppPreferences(carContext)
     private val apiClient = SbrpApiClient(prefs)
-    private val renderer = CarHudSurfaceRenderer(carContext, prefs)
+    private val renderer = CarHudSurfaceRenderer(carContext, prefs, ::currentChargingState)
     private val navigationManager = carContext.getCarService(NavigationManager::class.java)
     private val locationManager = carContext.getSystemService(LocationManager::class.java)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -65,8 +67,7 @@ class SbrpNavigationScreen(carContext: CarContext) : Screen(carContext) {
     private var plannedRoute: EvRouteSummary? = null
     /** [plannedRoute] as of now (progress, SoC, charging), rebuilt by [refreshRoute]. */
     private var routeSummary: EvRouteSummary? = null
-    private var track: CarDynamicPlanner.Track? = null
-    private var lastFix: Location? = null
+    private val routePosition = CarRoutePosition()
     private var remoteTelemetry: LiveTelemetrySnapshot? = null
     private var navigationActive = false
     private var lastGlucoseAlertMs = 0L
@@ -77,24 +78,13 @@ class SbrpNavigationScreen(carContext: CarContext) : Screen(carContext) {
 
     // Live GPS & local charging detection
     private var locationUpdatesActive = false
-    private var lastLat: Double? = null
-    private var lastLng: Double? = null
     private var lastSpeedKmh: Double = 0.0
     private var lastObdSocForChargeDetect: Int? = null
     private var locallyDetectedCharging = false
 
     private val locationListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
-            lastLat = location.latitude
-            lastLng = location.longitude
-            lastFix = location
-            lastSpeedKmh = if (location.hasSpeed()) (location.speed * 3.6) else 0.0
-            if (lastSpeedKmh >= 5.0) {
-                locallyDetectedCharging = false
-            }
-            advanceTrack(location)
-            refreshRoute()
-            renderer.updateState(latestGlucose, routeSummary)
+            acceptLocation(location)
         }
     }
 
@@ -152,13 +142,9 @@ class SbrpNavigationScreen(carContext: CarContext) : Screen(carContext) {
             } else {
                 LocationManager.NETWORK_PROVIDER
             }
-            lm.getLastKnownLocation(provider)?.let {
-                lastLat = it.latitude
-                lastLng = it.longitude
-                // An old position would anchor the forward-only progress at the wrong place.
-                if (System.currentTimeMillis() - it.time < 2 * 60_000L) lastFix = it
-            }
-            lm.requestLocationUpdates(provider, 5_000L, 25f, locationListener)
+            lm.getLastKnownLocation(provider)?.let(::acceptLocation)
+            // A parked car still needs periodic fixes while charging.
+            lm.requestLocationUpdates(provider, 5_000L, 0f, locationListener)
             locationUpdatesActive = true
         }
     }
@@ -170,23 +156,21 @@ class SbrpNavigationScreen(carContext: CarContext) : Screen(carContext) {
         locationUpdatesActive = false
     }
 
-    private fun advanceTrack(fix: Location) {
-        val path = plannedRoute?.path ?: return
-        track = CarDynamicPlanner.advanceTrack(
-            path = path,
-            lat = fix.latitude,
-            lng = fix.longitude,
-            accuracyM = fix.accuracy.toDouble(),
-            timeMs = fix.time,
-            last = track,
+    private fun acceptLocation(location: Location) {
+        if (!location.hasAccuracy()) return
+        val fix = CarRoutePosition.Fix(
+            lat = location.latitude,
+            lng = location.longitude,
+            accuracyM = location.accuracy.toDouble(),
+            elapsedMs = location.elapsedRealtimeNanos / 1_000_000L,
         )
-    }
-
-    private fun drivenKm(route: EvRouteSummary): Double {
-        if (route.path.isNotEmpty()) return track?.km ?: 0.0
-        val lat = lastLat ?: return 0.0
-        val lng = lastLng ?: return 0.0
-        return CarDynamicPlanner.estimateDrivenKm(lat, lng, route)
+        if (!routePosition.accept(fix, plannedRoute, SystemClock.elapsedRealtime())) return
+        lastSpeedKmh = if (location.hasSpeed()) location.speed * 3.6 else 0.0
+        if (lastSpeedKmh >= 5.0) locallyDetectedCharging = false
+        refreshRoute()
+        routeSummary?.let(::maybeNotifyChargeReady)
+        renderer.updateState(latestGlucose, routeSummary)
+        invalidate()
     }
 
     private fun freshObd() = ObdRepository.reading.value?.takeIf { it.isFresh() }
@@ -199,7 +183,7 @@ class SbrpNavigationScreen(carContext: CarContext) : Screen(carContext) {
 
     private fun refreshRoute() {
         val planned = plannedRoute ?: return
-        val driven = drivenKm(planned)
+        val driven = routePosition.drivenKm(planned)
         val telemetry = freshTelemetry()
         val charging = locallyDetectedCharging || telemetry?.isCharging == true
         val soc = liveSoc()
@@ -218,8 +202,7 @@ class SbrpNavigationScreen(carContext: CarContext) : Screen(carContext) {
         // Every poll returns the same route again: only a new or changed one restarts the progress.
         if (route != plannedRoute) {
             plannedRoute = route
-            track = null
-            lastFix?.let(::advanceTrack)
+            routePosition.resetRoute(route, SystemClock.elapsedRealtime())
         }
         refreshRoute()
     }
@@ -243,8 +226,12 @@ class SbrpNavigationScreen(carContext: CarContext) : Screen(carContext) {
         carContext.getCarService(AppManager::class.java).showAlert(alert)
     }
 
+    private fun currentChargingState(route: EvRouteSummary) = CarDynamicPlanner.evaluateChargingState(
+        route, routePosition.forReplan(route, SystemClock.elapsedRealtime()),
+    )
+
     private fun maybeNotifyChargeReady(route: EvRouteSummary) {
-        val state = CarDynamicPlanner.evaluateChargingState(route) ?: return
+        val state = currentChargingState(route) ?: return
         if (!state.readyToContinue) return
         val key = "${state.stationName}:${state.targetSocPct}"
         if (lastChargeReadyAlertKey == key) return
@@ -258,25 +245,19 @@ class SbrpNavigationScreen(carContext: CarContext) : Screen(carContext) {
 
     private fun maybeTriggerDynamicReplan(actualSocPct: Int, batteryTempC: Double?) {
         val route = routeSummary ?: return
-        val lat = lastLat ?: return
-        val lng = lastLng ?: return
         if (replanning) return
 
-        // With a route line but no match yet, the position on the route is unknown.
-        if (route.path.isNotEmpty() && track == null) return
-        val drivenKm = drivenKm(route)
-        val reason = CarDynamicPlanner.shouldAutoReplan(
+        val (position, reason) = routePosition.forAutoReplan(
+            route = route,
+            elapsedMs = SystemClock.elapsedRealtime(),
             nowMs = System.currentTimeMillis(),
             lastReplanMs = lastDynamicReplanMs,
-            route = route,
-            drivenKm = drivenKm,
             actualSocPct = actualSocPct,
             autoEnabled = prefs.dynamicAutoReplanEnabled,
         ) ?: return
 
         triggerDynamicReplan(
-            lat = lat,
-            lng = lng,
+            position = position,
             socPct = actualSocPct,
             batteryTempC = batteryTempC,
             reason = reason,
@@ -284,8 +265,7 @@ class SbrpNavigationScreen(carContext: CarContext) : Screen(carContext) {
     }
 
     private fun triggerDynamicReplan(
-        lat: Double,
-        lng: Double,
+        position: CarRoutePosition.Position,
         socPct: Int,
         batteryTempC: Double?,
         reason: String,
@@ -297,14 +277,14 @@ class SbrpNavigationScreen(carContext: CarContext) : Screen(carContext) {
         scope.launch {
             try {
                 val result = apiClient.replanActiveRoute(
-                    lat = lat,
-                    lng = lng,
+                    lat = position.fix.lat,
+                    lng = position.fix.lng,
                     currentSocPct = socPct,
                     batteryTempC = batteryTempC,
                     destinationLat = route.destinationLat,
                     destinationLng = route.destinationLng,
                     destinationLabel = route.destinationLabel,
-                    drivenKm = track?.km,
+                    drivenKm = position.matchedRouteKm,
                     sentAt = route.sentAt,
                 )
                 if (result is ReplanResult.Ready) {
@@ -370,10 +350,11 @@ class SbrpNavigationScreen(carContext: CarContext) : Screen(carContext) {
                 val now = System.currentTimeMillis()
                 if (now - lastObdTelemetryPushMs >= OBD_PUSH_INTERVAL_MS) {
                     lastObdTelemetryPushMs = now
+                    val fix = routePosition.freshFix(SystemClock.elapsedRealtime())
                     apiClient.pushTelemetry(
                         socPct = obd.socPct,
-                        lat = lastLat,
-                        lng = lastLng,
+                        lat = fix?.lat,
+                        lng = fix?.lng,
                         batteryTempC = obd.batteryTempC,
                         isCharging = if (locallyDetectedCharging) true else null,
                     )
@@ -484,7 +465,7 @@ class SbrpNavigationScreen(carContext: CarContext) : Screen(carContext) {
 
         val reading = latestGlucose
         val currentRoute = routeSummary
-        val chargingState = currentRoute?.let { CarDynamicPlanner.evaluateChargingState(it) }
+        val chargingState = currentRoute?.let(::currentChargingState)
 
         val routingInfo = currentRoute?.let { route ->
             val turnCue = if (chargingState != null) {
@@ -554,9 +535,8 @@ class SbrpNavigationScreen(carContext: CarContext) : Screen(carContext) {
                     .setTitle(if (replanning) "Plant…" else "Neu planen")
                     .setOnClickListener {
                         val route = routeSummary
-                        val lat = lastLat
-                        val lng = lastLng
-                        if (route == null || lat == null || lng == null) {
+                        val position = route?.let { routePosition.forReplan(it, SystemClock.elapsedRealtime()) }
+                        if (route == null || position == null) {
                             CarToast.makeText(
                                 carContext,
                                 if (route == null) "Keine aktive Route" else "Warte auf GPS-Signal",
@@ -574,8 +554,7 @@ class SbrpNavigationScreen(carContext: CarContext) : Screen(carContext) {
                                 ).show()
                             }
                             triggerDynamicReplan(
-                                lat = lat,
-                                lng = lng,
+                                position = position,
                                 socPct = current.currentSocPct,
                                 batteryTempC = freshObd()?.batteryTempC,
                                 reason = "manual",

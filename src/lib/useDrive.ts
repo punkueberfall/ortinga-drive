@@ -46,11 +46,11 @@ export function useDrive(plan: RoutePlanResponse | null, onGpsUpdate: (p: LatLng
           speedKmh: c.speed !== null && c.speed >= 0 ? Math.round(c.speed * 3.6) : null,
         };
         setNow(Date.now());
-        setSample((prev) => ({
-          road,
-          fix: next,
-          track: advanceTrack(road, next, prev?.road === road ? prev.track : undefined),
-        }));
+        setSample((prev) => {
+          const previous = prev?.road === road ? prev : undefined;
+          if (previous && next.time <= previous.fix.time) return previous;
+          return { road, fix: next, track: advanceTrack(road, next, previous?.track) };
+        });
         setError('');
         report.current({ lat: next.lat, lng: next.lng });
       },
@@ -65,11 +65,14 @@ export function useDrive(plan: RoutePlanResponse | null, onGpsUpdate: (p: LatLng
       report.current(null);
     };
   }, [road]);
-  const valid = fix && !error && now - fix.time <= 30000;
+  const valid = fix && !error && now >= fix.time && now - fix.time <= 30000;
   const km = track?.km ?? 0;
+  const matchedPosition =
+    valid && track?.time === fix.time && !track.misses ? { ...fix, km } : null;
   return {
     now,
     km,
+    matchedPosition,
     gpsPos: valid ? fix : null,
     gpsError: error || (fix && !valid ? 'GPS veraltet' : ''),
     offRoute: Boolean(valid && track?.offRoute),

@@ -16,7 +16,7 @@ import com.ortinga.sbrp.model.AppPreferences
 import com.ortinga.sbrp.model.EvRouteSummary
 import com.ortinga.sbrp.model.GlucoseReading
 import com.ortinga.sbrp.model.GlucoseTrend
-import com.ortinga.sbrp.route.CarDynamicPlanner
+import com.ortinga.sbrp.route.CarChargingState
 
 /**
  * Draws directly onto the Android Auto NavigationTemplate Surface (12.9" VW ID.3 display):
@@ -27,6 +27,7 @@ import com.ortinga.sbrp.route.CarDynamicPlanner
 class CarHudSurfaceRenderer(
     private val carContext: CarContext,
     private val prefs: AppPreferences,
+    private val chargingState: (EvRouteSummary) -> CarChargingState?,
 ) : SurfaceCallback {
 
     private var surface: Surface? = null
@@ -238,7 +239,7 @@ class CarHudSurfaceRenderer(
         val rightEdge = if (visibleArea.right > 0) visibleArea.right.toFloat() else width.toFloat()
         val bottomEdge = if (visibleArea.bottom > 0) visibleArea.bottom.toFloat() else height.toFloat()
 
-        val charging = CarDynamicPlanner.evaluateChargingState(route)
+        val charging = chargingState(route)
         val cardW = if (charging != null) 380f else if (route.socIsLive) 310f else 410f
         val cardH = 88f
         val margin = 24f

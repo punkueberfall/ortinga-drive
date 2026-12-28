@@ -157,6 +157,7 @@ describe('Live charging session assistant', () => {
     chargingStops: [plannedStop],
     weather: { avgTempC: 10 },
   } as unknown as RoutePlanResponse;
+  const position = { lat: plannedStop.station.lat, lng: plannedStop.station.lng, km: 100 };
 
   it('returns null when vehicle is not charging', () => {
     expect(
@@ -168,7 +169,7 @@ describe('Live charging session assistant', () => {
           source: 'WiCAN',
         },
         plan,
-        currentRouteKm: 100,
+        position,
         vehicle: DEFAULT_VEHICLES[0],
         options: DEFAULT_TRIP_OPTIONS,
       }),
@@ -186,7 +187,7 @@ describe('Live charging session assistant', () => {
         source: 'WiCAN',
       },
       plan,
-      currentRouteKm: 100,
+      position,
       vehicle: DEFAULT_VEHICLES[0],
       options: DEFAULT_TRIP_OPTIONS,
     });
@@ -209,12 +210,51 @@ describe('Live charging session assistant', () => {
         source: 'WiCAN',
       },
       plan,
-      currentRouteKm: 100,
+      position,
       vehicle: DEFAULT_VEHICLES[0],
       options: DEFAULT_TRIP_OPTIONS,
     });
     expect(status?.readyToContinue).toBe(true);
     expect(status?.estimatedRemainingMin).toBe(0);
     expect(status?.progressPct).toBe(100);
+  });
+
+  it('only advises departure when a stop matches both the route progress and GPS', () => {
+    const stop = { ...plannedStop, distanceFromStartKm: 150, departureSocPct: 40 };
+    const chargingPlan = { ...plan, chargingStops: [stop] };
+    const chargingPosition = { ...position, km: 150 };
+    const input = {
+      reading: {
+        socPct: 45,
+        isCharging: true,
+        updatedAt: new Date().toISOString(),
+        source: 'test',
+      },
+      plan: chargingPlan,
+      position: chargingPosition,
+      vehicle: DEFAULT_VEHICLES[0],
+      options: DEFAULT_TRIP_OPTIONS,
+    };
+    const unknown = {
+      stationId: null,
+      currentSocPct: 45,
+      targetSocPct: null,
+      readyToContinue: false,
+      progressPct: null,
+      estimatedRemainingMin: null,
+    };
+    for (const change of [
+      { position: { ...chargingPosition, km: 20 } },
+      { position: { ...chargingPosition, lat: chargingPosition.lat + 0.01 } },
+      { position: null },
+      { plan: { ...chargingPlan, chargingStops: [] } },
+    ]) {
+      expect(evaluateLiveChargingSession({ ...input, ...change })).toMatchObject(unknown);
+    }
+    expect(evaluateLiveChargingSession(input)).toMatchObject({
+      stationId: stop.station.id,
+      targetSocPct: 40,
+      readyToContinue: true,
+    });
   });
 });

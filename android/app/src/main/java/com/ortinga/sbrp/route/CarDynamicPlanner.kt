@@ -25,6 +25,7 @@ data class CarChargingState(
     val readyToContinue: Boolean,
 ) {
     fun remainingTimeLabel(): String = when {
+        targetSocPct == null -> "Weiterfahrt noch unklar"
         remainingMinutes == null -> "Ladezeit nicht verfügbar"
         livePowerKw == null -> "~$remainingMinutes Min (ohne Live-kW)"
         else -> "~$remainingMinutes Min"
@@ -238,14 +239,20 @@ object CarDynamicPlanner {
     }
 
     /** Remaining plug-in time; the session has already passed handshake and ramp-up. */
-    fun evaluateChargingState(route: EvRouteSummary): CarChargingState? {
+    internal fun evaluateChargingState(route: EvRouteSummary, position: CarRoutePosition.Position?): CarChargingState? {
         // Without live SoC there is no progress to show or safe departure cue.
         if (!route.isCharging || !route.socIsLive) return null
         val currentSoc = route.currentSocPct.coerceIn(0, 100)
-        val targetSoc = route.nextChargerDepartureSocPct?.takeIf { it in 0..100 }
+        val stop = position?.matchedRouteKm?.let { km ->
+            route.chargingStops.singleOrNull {
+                abs(it.km - km) <= AT_STOP_KM &&
+                    haversineKm(position.fix.lat, position.fix.lng, it.lat, it.lng) <= 0.5
+            }
+        }
+        val targetSoc = stop?.departureSocPct?.takeIf { it in 0..100 }
         val ready = targetSoc != null && currentSoc >= targetSoc
         val liveKw = route.chargingPowerKw?.takeIf { it.isFinite() && it > 0.0 }
-        val stationKw = route.nextChargerPowerKw?.takeIf { it > 0 }?.toDouble()
+        val stationKw = stop?.powerKw?.takeIf { it > 0 }?.toDouble()
         val vehicle = route.tripChargingVehicle
         val availableKw = when {
             stationKw != null && liveKw != null -> minOf(stationKw, liveKw)
@@ -264,7 +271,7 @@ object CarDynamicPlanner {
         }
 
         return CarChargingState(
-            stationName = route.nextChargerName ?: "Aktiver Ladestopp",
+            stationName = stop?.name ?: "Aktiver Ladestopp",
             currentSocPct = currentSoc,
             targetSocPct = targetSoc,
             livePowerKw = liveKw,
