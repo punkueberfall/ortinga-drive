@@ -219,6 +219,9 @@ export function TripSummary({
     }
   };
 
+  const speedOptions = outdated ? [] : (plan.speedOptions ?? []);
+  const readySpeeds = speedOptions.filter((opt) => opt.status === 'ready' && opt.reachable);
+  const fastestTime = Math.min(...readySpeeds.map((opt) => opt.totalTripTimeMin));
   const visits = itinerary(plan);
   const arrivalBand = arrivalSocBand(plan);
   const alpineDip = findAlpineDip(plan.profile);
@@ -634,7 +637,7 @@ export function TripSummary({
       )}
 
       {/* Physics-Backed Highway Speed Sweet-Spot Advisor */}
-      {!outdated && plan.speedOptions && plan.speedOptions.length >= 2 && (
+      {speedOptions.length >= 2 && (
         <section
           aria-label={t('Tempo-Vergleich', 'Speed comparison')}
           className="rounded-2xl border border-white/10 bg-field p-3 space-y-2"
@@ -650,50 +653,63 @@ export function TripSummary({
           </div>
           <div
             className={`grid gap-1.5 ${
-              plan.speedOptions.length >= 4 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'
+              speedOptions.length >= 4 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'
             }`}
           >
-            {(() => {
-              const reachableOpts = plan.speedOptions.filter((o) => o.reachable);
-              const bestTime = reachableOpts.length
-                ? Math.min(...reachableOpts.map((o) => o.totalTripTimeMin))
-                : Infinity;
-              return plan.speedOptions.map((opt) => {
-                const isCurrent =
-                  maxHighwaySpeedKmh !== undefined &&
-                  Math.abs(opt.maxHighwaySpeedKmh - maxHighwaySpeedKmh) <= 2;
-                const isFastest = opt.reachable && opt.totalTripTimeMin === bestTime;
-                return (
-                  <button
-                    key={opt.maxHighwaySpeedKmh}
-                    type="button"
-                    disabled={!onSelectSpeed || isCurrent}
-                    onClick={() => onSelectSpeed?.(opt.maxHighwaySpeedKmh)}
-                    className={`rounded-xl border p-2 text-left transition num ${
-                      isCurrent
-                        ? 'border-brand/60 bg-brand-fill/15 text-white'
-                        : 'border-white/10 bg-card text-slate-200 hover:border-sky-400/60 cursor-pointer'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="text-xs font-extrabold">{opt.maxHighwaySpeedKmh} km/h</span>
-                      {isFastest && (
-                        <span className="rounded bg-emerald-500/20 px-1 py-0.5 text-[9px] font-bold text-emerald-300">
-                          {t('Top', 'Best')}
-                        </span>
-                      )}
+            {speedOptions.map((opt) => {
+              const isCurrent =
+                maxHighwaySpeedKmh !== undefined &&
+                Math.abs(opt.maxHighwaySpeedKmh - maxHighwaySpeedKmh) <= 2;
+              const isFastest = readySpeeds.includes(opt) && opt.totalTripTimeMin === fastestTime;
+              const selectable =
+                opt.reachable && (opt.status === 'ready' || opt.status === 'reserve');
+              return (
+                <button
+                  key={opt.maxHighwaySpeedKmh}
+                  type="button"
+                  disabled={!onSelectSpeed || isCurrent || !selectable}
+                  onClick={() => onSelectSpeed?.(opt.maxHighwaySpeedKmh)}
+                  className={`rounded-xl border p-2 text-left transition num ${
+                    isCurrent
+                      ? 'border-brand/60 bg-brand-fill/15 text-white'
+                      : 'border-white/10 bg-card text-slate-200 enabled:hover:border-sky-400/60 enabled:cursor-pointer'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-xs font-extrabold">{opt.maxHighwaySpeedKmh} km/h</span>
+                    {isFastest && (
+                      <span className="rounded bg-emerald-500/20 px-1 py-0.5 text-[9px] font-bold text-emerald-300">
+                        {t('Top', 'Best')}
+                      </span>
+                    )}
+                  </div>
+                  {opt.status !== 'ready' && (
+                    <div className="mt-1 text-[11px] font-semibold text-amber-300">
+                      {opt.status === 'reserve'
+                        ? t('Unter Reserve', 'Below reserve')
+                        : opt.status === 'unreachable'
+                          ? t('Nicht erreichbar', 'Unreachable')
+                          : t('Nicht bestätigt', 'Unconfirmed')}
                     </div>
-                    <div className="mt-1 text-sm font-bold text-white">
-                      {formatDuration(opt.totalTripTimeMin)}
-                    </div>
-                    <div className="text-[10px] text-slate-400">
-                      {opt.stopCount}× ⚡ · ~{formatDecimal(opt.estimatedChargingCostEur, 2)} €
-                    </div>
-                  </button>
-                );
-              });
-            })()}
+                  )}
+                  <div className="mt-1 text-sm font-bold text-white">
+                    {formatDuration(opt.totalTripTimeMin)}
+                  </div>
+                  <div className="text-[10px] text-slate-400">
+                    {opt.stopCount}× ⚡ · ~{formatDecimal(opt.estimatedChargingCostEur, 2)} €
+                  </div>
+                </button>
+              );
+            })}
           </div>
+          {readySpeeds.length === 0 && (
+            <p className="text-xs text-amber-300">
+              {t(
+                'Kein vorgeschlagenes Tempo erfüllt alle Vorgaben.',
+                'None of these speeds meets all trip requirements.',
+              )}
+            </p>
+          )}
         </section>
       )}
 

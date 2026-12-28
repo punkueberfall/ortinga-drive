@@ -522,6 +522,8 @@ export interface WeatherSummary {
   precipitationMm: number;
 }
 
+export type RouteStatus = 'ready' | 'reserve' | 'unreachable' | 'incomplete';
+
 export interface SpeedTradeoffOption {
   maxHighwaySpeedKmh: number;
   drivingTimeMin: number;
@@ -531,6 +533,9 @@ export interface SpeedTradeoffOption {
   estimatedChargingCostEur: number;
   avgConsumptionKwh100: number;
   arrivalSocPct: number;
+  /** Energy feasibility before a selected speed is rerouted through the actual chargers. */
+  status: RouteStatus;
+  /** A reachable trip can still fall below the configured reserve. */
   reachable: boolean;
 }
 

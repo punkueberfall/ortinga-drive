@@ -5,6 +5,8 @@ import { advanceTrack } from '../shared/tracking';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { roundTripCandidates, visitDistances, itinerary, routeStatus } from '../shared/journey';
 import { optimizeChargingStops } from '../shared/optimizer';
+import { computeSpeedTradeoffs } from '../shared/speedAdvisor';
+import { syntheticChargers, syntheticSamples } from './support/syntheticRoute';
 import { DEFAULT_VEHICLES } from '../shared/vehicles';
 import { DEFAULT_TRIP_OPTIONS as opts } from '../src/lib/storage';
 import {
@@ -15,7 +17,7 @@ import {
 } from '../src/lib/exportRoute';
 import { LatestRequest, sameJourney, selectRoute } from '../src/lib/planning';
 import { buildCorridorCacheKey } from '../server/services/kvCache';
-import type { RoutePlanResponse } from '../shared/types';
+import type { RoutePlanResponse, RouteStatus } from '../shared/types';
 
 const origin = { lat: 47, lng: 15, label: 'Start' };
 const via = { lat: 47, lng: 15.1, label: 'Café, Ost' };
@@ -197,11 +199,16 @@ describe('Corridor stations', () => {
   });
 });
 
-describe('Navigation actions in rendered results', () => {
-  function render(status: 'ready' | 'reserve' | 'incomplete' | 'unreachable', outdated = false) {
+describe('Trip summary', () => {
+  function render(
+    status: RouteStatus,
+    outdated = false,
+    speedOptions?: RoutePlanResponse['speedOptions'],
+  ) {
     return renderToStaticMarkup(
       createElement(TripSummary, {
-        plan: journey(status === 'unreachable' ? 500 : 30),
+        plan: { ...journey(status === 'unreachable' ? 500 : 30), speedOptions },
+        onSelectSpeed: vi.fn(),
         status,
         outdated,
         minChargerSoc: 12,
@@ -239,5 +246,109 @@ describe('Navigation actions in rendered results', () => {
     expect(html).toContain('Fahrt starten');
     expect(html).toContain('An Auto');
     expect(html).toContain('maps/dir');
+  });
+
+  describe('Highway speed feasibility', () => {
+    const trip = {
+      samples: syntheticSamples(300, { speedKmh: 130 }),
+      vehicle: DEFAULT_VEHICLES[0],
+      options: { ...opts, startSocPct: 90, maxHighwaySpeedKmh: 130 },
+      candidates: [],
+      lockedIds: [],
+      excludedIds: [],
+      favoriteIds: [],
+    };
+    const hotel = (km: number) => [{ km, label: 'Hotel', departureSocPct: 90 }];
+
+    it('ranks only 100 km/h when a hotel at km 240 masks a reserve violation and an empty battery', () => {
+      const speeds = computeSpeedTradeoffs({ ...trip, waypointResets: hotel(240) });
+      expect(speeds.every((s) => s.arrivalSocPct >= trip.options.minDestinationSocPct)).toBe(true);
+      expect(speeds.map((s) => [s.maxHighwaySpeedKmh, s.status, s.reachable])).toEqual([
+        [100, 'ready', true],
+        [115, 'reserve', true],
+        [130, 'unreachable', false],
+      ]);
+
+      const html = render('unreachable', false, speeds);
+      const cards =
+        html.match(/<button[^>]*>.*?<\/button>/gs)?.filter((b) => b.includes('km/h')) ?? [];
+      expect(cards).toHaveLength(3);
+      expect(cards[0]).toContain('100 km/h');
+      expect(cards[0]).toContain('>Top<');
+      expect(cards[1]).toContain('Unter Reserve');
+      expect(cards[2]).toContain('Nicht erreichbar');
+      expect(cards[2]).toContain('disabled');
+      expect(html.match(/>Top</g)).toHaveLength(1);
+    });
+
+    it('accepts a feasible overnight reset on the same route', () => {
+      const speeds = computeSpeedTradeoffs({ ...trip, waypointResets: hotel(150) });
+      expect(speeds.map((s) => s.status)).toEqual(['ready', 'ready', 'ready']);
+      expect(render('ready', false, speeds)).toMatch(/130 km\/h<\/span><span[^>]*>Top</);
+    });
+
+    it('offers no winner when every speed runs out on the summit before regenerating downhill', () => {
+      const speeds = computeSpeedTradeoffs({
+        ...trip,
+        options: { ...trip.options, startSocPct: 50 },
+        samples: syntheticSamples(100, { speedKmh: 130 }).map((p) => ({
+          ...p,
+          elevationM: 300 + 2600 * Math.min(p.distanceKm / 80, (100 - p.distanceKm) / 20),
+        })),
+      });
+      expect(
+        speeds.every((s) => s.arrivalSocPct > 0 && s.status === 'unreachable' && !s.reachable),
+      ).toBe(true);
+      const html = render('unreachable', false, speeds);
+      expect(html).not.toContain('>Top<');
+      expect(html).toContain('Kein vorgeschlagenes Tempo');
+    });
+
+    it('checks the destination reserve before rounding the displayed arrival', () => {
+      const speeds = computeSpeedTradeoffs({
+        ...trip,
+        samples: syntheticSamples(172, { speedKmh: 130, stepKm: 1 }),
+        options: { ...trip.options, startSocPct: 89 },
+      });
+      // At 130 km/h the 14.5% arrival is above the 12% en-route floor but below the 15% target.
+      expect(speeds[2]).toMatchObject({
+        maxHighwaySpeedKmh: 130,
+        arrivalSocPct: 15,
+        status: 'reserve',
+      });
+    });
+
+    it('applies the charger reserve to hotel arrivals even above the destination reserve', () => {
+      const speeds = computeSpeedTradeoffs({
+        ...trip,
+        waypointResets: hotel(240),
+        options: { ...trip.options, minChargerArrivalSocPct: 20 },
+      });
+      expect(speeds.map((s) => s.status)).toEqual(['reserve', 'reserve', 'unreachable']);
+      expect(render('reserve', false, speeds)).not.toContain('>Top<');
+    });
+
+    it('checks the charger reserve even when the optimizer relaxes it to include a locked stop', () => {
+      const speeds = computeSpeedTradeoffs({
+        ...trip,
+        samples: syntheticSamples(200, { speedKmh: 130 }),
+        candidates: syntheticChargers(200, 165),
+        lockedIds: ['chg-165'],
+        options: { ...trip.options, minChargerArrivalSocPct: 30 },
+      });
+      expect(speeds.map((s) => s.status)).toEqual(['ready', 'reserve', 'reserve']);
+      expect(speeds.every((s) => s.stopCount === 1 && s.arrivalSocPct >= 15)).toBe(true);
+    });
+
+    it.each([{ lockedIds: ['missing'] }, { lockedTargets: { missing: 80 } }])(
+      'excludes missing mandatory stops %j',
+      (lock) => {
+        const speeds = computeSpeedTradeoffs({ ...trip, waypointResets: hotel(150), ...lock });
+        expect(speeds.every((s) => s.status === 'incomplete' && !s.reachable)).toBe(true);
+        const html = render('incomplete', false, speeds);
+        expect(html).not.toContain('>Top<');
+        expect(html).toContain('Nicht bestätigt');
+      },
+    );
   });
 });
