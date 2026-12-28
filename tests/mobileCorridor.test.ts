@@ -67,12 +67,14 @@ it('keeps TomTom corridor search within Cloudflare Workers subrequest budget (no
     'fetch',
     vi.fn(async (url: string) => {
       urls.push(url);
+      const parsed = new URL(url);
+      const lon = Number(parsed.searchParams.get('lon') ?? 16.0);
       return Response.json({
         results: [
           {
-            id: 'tt-1',
+            id: `tt-${lon.toFixed(1)}`,
             poi: { name: 'IONITY Liezen', brands: [{ name: 'IONITY' }] },
-            position: { lat: 47.0, lon: 16.0 },
+            position: { lat: 47.0, lon },
             chargingPark: {
               connectors: [
                 { connectorType: 'IEC62196Type2CCS', ratedPowerKW: 350, currentType: 'DC' },

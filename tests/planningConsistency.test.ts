@@ -325,6 +325,8 @@ describe('speed comparisons for ranked routes', () => {
           chargers: point.lat === 47 ? chargers : [],
           provider: 'tomtom',
           warnings: [],
+          partial: false,
+          uncoveredIntervals: [],
         }),
       });
       const plan = await planTrip(trip, {}, options);

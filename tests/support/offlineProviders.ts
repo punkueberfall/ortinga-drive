@@ -4,7 +4,13 @@ import type { ChargerStation } from '../../shared/types';
 /** Real routing, everything else offline: flat road, mild weather, the given chargers. */
 export function offlineProviders(chargers: ChargerStation[] = []): Partial<PlanningProviders> {
   return {
-    findCorridorChargers: async () => ({ provider: 'tomtom', warnings: [], chargers }),
+    findCorridorChargers: async () => ({
+      provider: 'tomtom',
+      warnings: [],
+      chargers,
+      partial: false,
+      uncoveredIntervals: [],
+    }),
     enrichRouteWithElevationAndWeather: async (points) => ({
       samples: points.map((p) => ({
         ...p,

@@ -46,9 +46,18 @@ vi.mock('../server/services/weatherElevation', () => ({
 vi.mock('../server/services/amenities', () => ({ enrichStopsWithNearbyAmenities: async () => {} }));
 vi.mock('../server/services/chargers', () => ({
   enrichStopsWithTomTomAvailability: async () => {},
+  supplementCorridorChargers: async () => ({
+    provider: 'none',
+    warnings: [],
+    chargers: [],
+    partial: false,
+    uncoveredIntervals: [],
+  }),
   findCorridorChargers: async ([point]: { lat: number }[]) => ({
     provider: 'tomtom',
     warnings: [],
+    partial: false,
+    uncoveredIntervals: [],
     chargers: ['excluded', 'chosen'].map((id, i) => ({
       id,
       name: id,

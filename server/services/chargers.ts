@@ -5,14 +5,17 @@ import type {
   ChargerStation,
   PlannedChargingStop,
 } from '../../shared/types.js';
-import { mergeOcmStations, searchOcmAlongRoute } from './ocm.js';
+import { searchOcmAlongRoute } from './ocm.js';
 import type { RawRoutePoint } from './routing.js';
 import { providerFetch } from '../lib/http.js';
 import { errorName, logEvent } from '../lib/log.js';
 import { projectOntoRoute } from './routeGeometry.js';
 import {
+  findSparseStationIntervals,
   findUncoveredIntervals,
+  mergeDistanceIntervals,
   planCorridorAnchors,
+  sliceRoutePointsForIntervals,
   type CorridorAnchor,
   type DistanceInterval,
 } from './corridorCoverage.js';
@@ -26,6 +29,33 @@ const TOMTOM_BATCH_SIZE = 2;
 const TOMTOM_BATCH_DELAY_MS = 460;
 const TOMTOM_MAX_RETRIES = 1;
 const OVERPASS_MAX_SLICES = 24;
+const SUPPLEMENT_MAX_ANCHORS = 8;
+const SUPPLEMENT_OVERPASS_MAX_SLICES = 12;
+
+export type ChargerProviderName = 'tomtom' | 'overpass' | 'ocm';
+
+export interface CorridorChargerResult {
+  chargers: ChargerStation[];
+  provider: 'tomtom' | 'overpass' | 'ocm' | 'mixed' | 'none';
+  warnings: string[];
+  partial: boolean;
+  uncoveredIntervals: DistanceInterval[];
+  providersTried?: ChargerProviderName[];
+}
+
+export interface MergeCorridorStationsOptions {
+  lockedIds?: string[];
+}
+
+export interface SupplementCorridorChargersOptions {
+  tomtomApiKey?: string;
+  ocmApiKey?: string;
+  excludeProviders?: ChargerProviderName[];
+  existingChargers?: ChargerStation[];
+  lockedIds?: string[];
+  maxAnchorsPerProvider?: number;
+  maxOverpassSlices?: number;
+}
 
 const tomtomCellCache = new Map<string, { expiresAt: number; results: TomTomSearchResult[] }>();
 
@@ -227,6 +257,10 @@ export async function enrichStopsWithTomTomAvailability(
 async function searchTomTomAlongRoute(
   routePoints: RawRoutePoint[],
   apiKey: string,
+  options?: {
+    targetIntervals?: DistanceInterval[];
+    maxAnchors?: number;
+  },
 ): Promise<{
   stations: ChargerStation[];
   debugError?: string;
@@ -245,13 +279,65 @@ async function searchTomTomAlongRoute(
     };
   }
 
+  const maxAnchors = Math.max(
+    1,
+    Math.min(TOMTOM_MAX_ANCHORS, options?.maxAnchors ?? TOMTOM_MAX_ANCHORS),
+  );
+  const slices =
+    options?.targetIntervals && options.targetIntervals.length > 0
+      ? sliceRoutePointsForIntervals(routePoints, options.targetIntervals, { padKm: 10 })
+      : [routePoints];
+  if (slices.length === 0) {
+    return {
+      stations: [],
+      partialFailure: false,
+      truncated: false,
+      coveredAnchors: [],
+      uncoveredIntervals: [],
+    };
+  }
+
   const totalKm = routePoints[routePoints.length - 1].distanceKm;
-  const quantizedRadiusM = totalKm <= 60 ? 35000 : 50000;
-  const plan = planCorridorAnchors(routePoints, {
-    radiusM: quantizedRadiusM,
-    maxAnchors: TOMTOM_MAX_ANCHORS,
-    snapStepDeg: TOMTOM_SNAP_STEP_DEG,
-  });
+  const totalSliceKm = slices.reduce(
+    (sum, s) => sum + Math.max(1, s[s.length - 1].distanceKm - s[0].distanceKm),
+    0,
+  );
+  const quantizedRadiusM = totalSliceKm <= 60 ? 35000 : 50000;
+
+  const plannedAnchors: CorridorAnchor[] = [];
+  const seenCells = new Set<string>();
+  let truncated = false;
+  let remainingBudget = maxAnchors;
+  for (let sIdx = 0; sIdx < slices.length && remainingBudget > 0; sIdx++) {
+    const slice = slices[sIdx];
+    const sliceKm = Math.max(1, slice[slice.length - 1].distanceKm - slice[0].distanceKm);
+    const slicesLeft = slices.length - sIdx;
+    const share =
+      slicesLeft === 1
+        ? remainingBudget
+        : Math.max(
+            1,
+            Math.min(
+              remainingBudget - (slicesLeft - 1),
+              Math.round((sliceKm / totalSliceKm) * maxAnchors),
+            ),
+          );
+    const plan = planCorridorAnchors(slice, {
+      radiusM: quantizedRadiusM,
+      maxAnchors: share,
+      snapStepDeg: TOMTOM_SNAP_STEP_DEG,
+    });
+    if (plan.truncated) truncated = true;
+    for (const anchor of plan.anchors) {
+      const cellId =
+        anchor.cellId ?? `${anchor.lat.toFixed(1)},${anchor.lng.toFixed(1)}:${anchor.radiusM}`;
+      if (!seenCells.has(cellId) && plannedAnchors.length < maxAnchors) {
+        seenCells.add(cellId);
+        plannedAnchors.push(anchor);
+      }
+    }
+    remainingBudget = Math.max(0, maxAnchors - plannedAnchors.length);
+  }
 
   const rawStations = new Map<string, { station: ChargerStation; availabilityId?: string }>();
   const coveredAnchors: CorridorAnchor[] = [];
@@ -314,7 +400,7 @@ async function searchTomTomAlongRoute(
 
   // 1. Resolve cached cells first
   const uncachedCells: Array<{ anchor: CorridorAnchor; memKey: string }> = [];
-  for (const anchor of plan.anchors) {
+  for (const anchor of plannedAnchors) {
     const cellId =
       anchor.cellId ?? `${anchor.lat.toFixed(1)},${anchor.lng.toFixed(1)}:${anchor.radiusM}`;
     const memKey = `${apiKey.slice(0, 6)}:${cellId}`;
@@ -375,13 +461,18 @@ async function searchTomTomAlongRoute(
     })
     .slice(0, maxStations);
 
-  const uncoveredIntervals = findUncoveredIntervals(routePoints, coveredAnchors);
+  const uncoveredIntervals = mergeDistanceIntervals(
+    slices.flatMap((slice) => findUncoveredIntervals(slice, coveredAnchors)),
+  );
 
   return {
-    stations: deduplicateChargers(entries.map((e) => e.station)),
+    stations: mergeCorridorStations(
+      [],
+      entries.map((e) => e.station),
+    ),
     debugError: rawStations.size === 0 ? lastHttpError : undefined,
     partialFailure: failedAnchors > 0,
-    truncated: plan.truncated,
+    truncated,
     coveredAnchors,
     uncoveredIntervals,
   };
@@ -395,40 +486,72 @@ const OVERPASS_ENDPOINTS = [
 
 /**
  * Free, zero-API-key fallback: races multiple OpenStreetMap Overpass mirrors in parallel
- * using fast bounding-box slices along the route corridor.
+ * using fast bounding-box slices covering only the requested route slices.
  */
-async function searchOverpassAlongRoute(routePoints: RawRoutePoint[]) {
-  if (routePoints.length < 2) return { stations: [], unavailable: false };
+async function searchOverpassForRouteSlices(
+  fullRoutePoints: RawRoutePoint[],
+  slices: RawRoutePoint[][],
+  maxSlices = OVERPASS_MAX_SLICES,
+): Promise<{ stations: ChargerStation[]; unavailable: boolean }> {
+  if (fullRoutePoints.length < 2 || slices.length === 0) {
+    return { stations: [], unavailable: false };
+  }
 
-  const totalKm = routePoints[routePoints.length - 1].distanceKm;
-  const sliceCount = Math.max(1, Math.min(OVERPASS_MAX_SLICES, Math.ceil(totalKm / 45)));
-  const sliceLen = Math.ceil(routePoints.length / sliceCount);
+  const boundedMaxSlices = Math.max(1, Math.min(OVERPASS_MAX_SLICES, maxSlices));
+  const totalSliceKm = slices.reduce(
+    (sum, s) => sum + Math.max(1, s[s.length - 1].distanceKm - s[0].distanceKm),
+    0,
+  );
   const padDeg = 0.065;
 
   const bboxClauses: string[] = [];
-  for (let s = 0; s < sliceCount; s++) {
-    const part = routePoints.slice(
-      Math.max(0, s * sliceLen - 1),
-      Math.min(routePoints.length, (s + 1) * sliceLen + 1),
-    );
-    if (part.length === 0) continue;
-    let minLat = Infinity;
-    let maxLat = -Infinity;
-    let minLng = Infinity;
-    let maxLng = -Infinity;
-    for (const p of part) {
-      if (p.lat < minLat) minLat = p.lat;
-      if (p.lat > maxLat) maxLat = p.lat;
-      if (p.lng < minLng) minLng = p.lng;
-      if (p.lng > maxLng) maxLng = p.lng;
+  let remainingSlices = boundedMaxSlices;
+  for (let i = 0; i < slices.length && remainingSlices > 0; i++) {
+    const slice = slices[i];
+    if (slice.length < 2) continue;
+    const sliceKm = Math.max(1, slice[slice.length - 1].distanceKm - slice[0].distanceKm);
+    const slicesLeft = slices.length - i;
+    const desiredCount = Math.max(1, Math.ceil(sliceKm / 45));
+    const maxForThisSlice =
+      slicesLeft === 1
+        ? remainingSlices
+        : Math.max(
+            1,
+            Math.min(
+              remainingSlices - (slicesLeft - 1),
+              Math.round((sliceKm / totalSliceKm) * boundedMaxSlices),
+            ),
+          );
+    const sliceCount = Math.max(1, Math.min(desiredCount, maxForThisSlice));
+    const sliceLen = Math.ceil(slice.length / sliceCount);
+
+    for (let s = 0; s < sliceCount; s++) {
+      const part = slice.slice(
+        Math.max(0, s * sliceLen - 1),
+        Math.min(slice.length, (s + 1) * sliceLen + 1),
+      );
+      if (part.length === 0) continue;
+      let minLat = Infinity;
+      let maxLat = -Infinity;
+      let minLng = Infinity;
+      let maxLng = -Infinity;
+      for (const p of part) {
+        if (p.lat < minLat) minLat = p.lat;
+        if (p.lat > maxLat) maxLat = p.lat;
+        if (p.lng < minLng) minLng = p.lng;
+        if (p.lng > maxLng) maxLng = p.lng;
+      }
+      // Account for shorter degrees of longitude at higher latitudes.
+      const padLng =
+        padDeg /
+        Math.max(0.1, Math.cos((Math.max(Math.abs(minLat), Math.abs(maxLat)) * Math.PI) / 180));
+      const bbox = `${(minLat - padDeg).toFixed(3)},${(minLng - padLng).toFixed(3)},${(maxLat + padDeg).toFixed(3)},${(maxLng + padLng).toFixed(3)}`;
+      bboxClauses.push(`nw["amenity"="charging_station"]["socket:type2_combo"](${bbox});`);
     }
-    // Account for shorter degrees of longitude at higher latitudes.
-    const padLng =
-      padDeg /
-      Math.max(0.1, Math.cos((Math.max(Math.abs(minLat), Math.abs(maxLat)) * Math.PI) / 180));
-    const bbox = `${(minLat - padDeg).toFixed(3)},${(minLng - padLng).toFixed(3)},${(maxLat + padDeg).toFixed(3)},${(maxLng + padLng).toFixed(3)}`;
-    bboxClauses.push(`nw["amenity"="charging_station"]["socket:type2_combo"](${bbox});`);
+    remainingSlices = Math.max(0, boundedMaxSlices - bboxClauses.length);
   }
+
+  if (bboxClauses.length === 0) return { stations: [], unavailable: false };
 
   const query = `[out:json][timeout:9];
 (
@@ -495,7 +618,7 @@ out body center;`;
 
     if (parsedKw < 40) continue;
 
-    const proj = projectOntoRoute(lat, lon, routePoints);
+    const proj = projectOntoRoute(lat, lon, fullRoutePoints);
     if (proj.distanceFromRouteKm > 6.5) continue;
 
     const stallRaw = Number(tags['socket:type2_combo']) || Number(tags.capacity) || undefined;
@@ -522,80 +645,318 @@ out body center;`;
     });
   }
 
-  return { stations: deduplicateChargers(stations), unavailable: !receivedCompleteResponse };
+  return { stations: mergeCorridorStations([], stations), unavailable: !receivedCompleteResponse };
+}
+
+async function searchOverpassAlongRoute(routePoints: RawRoutePoint[]) {
+  return searchOverpassForRouteSlices(routePoints, [routePoints], OVERPASS_MAX_SLICES);
+}
+
+function cloneStation(s: ChargerStation): ChargerStation {
+  return {
+    ...s,
+    connectorTypes: [...(s.connectorTypes ?? [])],
+  };
+}
+
+function mergeStationPair(primary: ChargerStation, secondary: ChargerStation): ChargerStation {
+  const connectorTypes = Array.from(
+    new Set([...(primary.connectorTypes ?? []), ...(secondary.connectorTypes ?? [])]),
+  );
+  const stallCount =
+    primary.stallCount !== undefined && secondary.stallCount !== undefined
+      ? Math.max(primary.stallCount, secondary.stallCount)
+      : (primary.stallCount ?? secondary.stallCount);
+
+  return {
+    ...primary,
+    name: primary.name || secondary.name,
+    operator: primary.operator || secondary.operator,
+    networkId: primary.networkId ?? secondary.networkId,
+    address: primary.address ?? secondary.address,
+    maxPowerKw: Math.max(primary.maxPowerKw, secondary.maxPowerKw),
+    connectorTypes,
+    stallCount,
+    distanceFromRouteKm: Number.isFinite(primary.distanceFromRouteKm)
+      ? primary.distanceFromRouteKm
+      : secondary.distanceFromRouteKm,
+    routeKm: Number.isFinite(primary.routeKm) ? primary.routeKm : secondary.routeKm,
+    availabilityId: primary.availabilityId ?? secondary.availabilityId,
+    availability: primary.availability ?? secondary.availability,
+    pullThrough: primary.pullThrough || secondary.pullThrough ? true : undefined,
+    congestionRisk: primary.congestionRisk ?? secondary.congestionRisk,
+    adHocPrice: primary.adHocPrice ?? secondary.adHocPrice,
+    amenitiesText: primary.amenitiesText ?? secondary.amenitiesText,
+  };
+}
+
+function stationsMatch(a: ChargerStation, b: ChargerStation): boolean {
+  if (a.id === b.id) return true;
+  return (
+    haversineDistanceM(a, b) < 250 && (a.networkId === b.networkId || !a.networkId || !b.networkId)
+  );
 }
 
 /**
- * Deduplicates nearby charging stations within ~250m, keeping the richer entry
- * (preferring TomTom availability or higher reported kW).
+ * Losslessly merges `incoming` stations into `base`, deduplicating identical IDs or nearby
+ * (< 250 m) stations on compatible networks without losing connectors, power, stall counts,
+ * availability metadata, amenities, pull-through flags, or locked station identity.
  */
-function deduplicateChargers(stations: ChargerStation[]): ChargerStation[] {
-  const sorted = [...stations].sort((a, b) => {
-    const aScore = (a.availability ? 1000 : 0) + a.maxPowerKw;
-    const bScore = (b.availability ? 1000 : 0) + b.maxPowerKw;
-    return bScore - aScore;
-  });
-
+export function mergeCorridorStations(
+  base: ChargerStation[],
+  incoming: ChargerStation[],
+  options?: MergeCorridorStationsOptions,
+): ChargerStation[] {
+  const lockedSet = new Set(options?.lockedIds ?? []);
   const kept: ChargerStation[] = [];
-  for (const s of sorted) {
-    const match = kept.find(
-      (k) =>
-        haversineDistanceM(k, s) < 250 &&
-        (k.networkId === s.networkId || !k.networkId || !s.networkId),
-    );
-    if (!match) {
-      kept.push(s);
-    } else if (s.pullThrough && !match.pullThrough) {
-      match.pullThrough = true;
+
+  const insert = (candidate: ChargerStation) => {
+    const matchIdx = kept.findIndex((existing) => stationsMatch(existing, candidate));
+    if (matchIdx === -1) {
+      kept.push(cloneStation(candidate));
+      return;
     }
-  }
+
+    const existing = kept[matchIdx];
+    // Never collapse two distinct locked stations into one.
+    if (existing.id !== candidate.id && lockedSet.has(existing.id) && lockedSet.has(candidate.id)) {
+      kept.push(cloneStation(candidate));
+      return;
+    }
+
+    if (lockedSet.has(candidate.id) && !lockedSet.has(existing.id)) {
+      kept[matchIdx] = mergeStationPair(cloneStation(candidate), existing);
+    } else {
+      kept[matchIdx] = mergeStationPair(existing, candidate);
+    }
+  };
+
+  for (const s of base) insert(s);
+  for (const s of incoming) insert(s);
 
   return kept.sort((a, b) => a.routeKm - b.routeKm);
 }
 
+function deriveProviderLabel(
+  chargers: ChargerStation[],
+  contributingProviders: Set<ChargerProviderName>,
+): CorridorChargerResult['provider'] {
+  if (chargers.length === 0) return 'none';
+  if (contributingProviders.size > 1) return 'mixed';
+  const only = contributingProviders.values().next().value;
+  if (only) return only;
+  const sources = new Set(chargers.map((c) => c.source));
+  if (sources.size > 1) return 'mixed';
+  const src = sources.values().next().value;
+  if (src === 'tomtom') return 'tomtom';
+  if (src === 'overpass') return 'overpass';
+  if (src === 'openchargemap') return 'ocm';
+  return 'none';
+}
+
 const INCOMPLETE_CHARGER_DATA_WARNING =
   'Die Ladesuche konnte keine vollständigen Daten abrufen. Bitte erneut versuchen.';
+
+/**
+ * Targeted cross-provider supplementary query for specific `[startKm, endKm]` route intervals.
+ * Respects configured credentials (`tomtomApiKey`, `ocmApiKey`), bounded request/slice limits,
+ * and `excludeProviders`, and losslessly merges results into `existingChargers`.
+ */
+export async function supplementCorridorChargers(
+  routePoints: RawRoutePoint[],
+  intervals: DistanceInterval[],
+  options: SupplementCorridorChargersOptions = {},
+): Promise<CorridorChargerResult> {
+  const existing = options.existingChargers ?? [];
+  const normalizedIntervals = mergeDistanceIntervals(intervals);
+  if (routePoints.length < 2 || normalizedIntervals.length === 0) {
+    const chargers = mergeCorridorStations([], existing, { lockedIds: options.lockedIds });
+    return {
+      chargers,
+      provider: deriveProviderLabel(chargers, new Set()),
+      warnings: [],
+      partial: false,
+      uncoveredIntervals: [],
+      providersTried: [],
+    };
+  }
+
+  const slices = sliceRoutePointsForIntervals(routePoints, normalizedIntervals, { padKm: 12 });
+  if (slices.length === 0) {
+    const chargers = mergeCorridorStations([], existing, { lockedIds: options.lockedIds });
+    return {
+      chargers,
+      provider: deriveProviderLabel(chargers, new Set()),
+      warnings: [],
+      partial: false,
+      uncoveredIntervals: [],
+      providersTried: [],
+    };
+  }
+
+  const excluded = new Set<ChargerProviderName>(options.excludeProviders ?? []);
+  const canTomTom = Boolean(options.tomtomApiKey) && !excluded.has('tomtom');
+  const canOverpass = !excluded.has('overpass');
+  const canOcm = Boolean(options.ocmApiKey) && !excluded.has('ocm');
+
+  const providersTried: ChargerProviderName[] = [];
+  if (canTomTom) providersTried.push('tomtom');
+  if (canOverpass) providersTried.push('overpass');
+  if (canOcm) providersTried.push('ocm');
+
+  if (providersTried.length === 0) {
+    const chargers = mergeCorridorStations([], existing, { lockedIds: options.lockedIds });
+    return {
+      chargers,
+      provider: deriveProviderLabel(chargers, new Set()),
+      warnings: [INCOMPLETE_CHARGER_DATA_WARNING],
+      partial: true,
+      uncoveredIntervals: normalizedIntervals,
+      providersTried: [],
+    };
+  }
+
+  const maxAnchors = options.maxAnchorsPerProvider ?? SUPPLEMENT_MAX_ANCHORS;
+  const maxOverpassSlices = options.maxOverpassSlices ?? SUPPLEMENT_OVERPASS_MAX_SLICES;
+
+  const [tomtom, osm, ocm] = await Promise.all([
+    canTomTom
+      ? searchTomTomAlongRoute(routePoints, options.tomtomApiKey!, {
+          targetIntervals: normalizedIntervals,
+          maxAnchors,
+        })
+      : Promise.resolve(undefined),
+    canOverpass
+      ? searchOverpassForRouteSlices(routePoints, slices, maxOverpassSlices)
+      : Promise.resolve(undefined),
+    canOcm
+      ? searchOcmAlongRoute(routePoints, options.ocmApiKey, {
+          targetIntervals: normalizedIntervals,
+          maxAnchors,
+        })
+      : Promise.resolve(undefined),
+  ]);
+
+  let merged = mergeCorridorStations([], existing, { lockedIds: options.lockedIds });
+  const contributing = new Set<ChargerProviderName>();
+  for (const s of existing) {
+    contributing.add(s.source === 'openchargemap' ? 'ocm' : s.source);
+  }
+  if (tomtom?.stations.length) {
+    merged = mergeCorridorStations(merged, tomtom.stations, { lockedIds: options.lockedIds });
+    contributing.add('tomtom');
+  }
+  if (osm?.stations.length) {
+    merged = mergeCorridorStations(merged, osm.stations, { lockedIds: options.lockedIds });
+    contributing.add('overpass');
+  }
+  if (ocm?.stations.length) {
+    merged = mergeCorridorStations(merged, ocm.stations, { lockedIds: options.lockedIds });
+    contributing.add('ocm');
+  }
+
+  const coveredAnchors: CorridorAnchor[] = [
+    ...(tomtom?.coveredAnchors ?? []),
+    ...(ocm?.coveredAnchors ?? []),
+  ];
+  const remainingUncovered =
+    osm && !osm.unavailable
+      ? []
+      : mergeDistanceIntervals(
+          slices.flatMap((slice) => findUncoveredIntervals(slice, coveredAnchors)),
+        );
+
+  const partial = remainingUncovered.length > 0;
+  const warnings = partial ? [INCOMPLETE_CHARGER_DATA_WARNING] : [];
+
+  return {
+    chargers: merged,
+    provider: deriveProviderLabel(merged, contributing),
+    warnings,
+    partial,
+    uncoveredIntervals: remainingUncovered,
+    providersTried,
+  };
+}
 
 export async function findCorridorChargers(
   routePoints: RawRoutePoint[],
   _minPowerKw: number,
   tomtomApiKey?: string,
   ocmApiKey?: string,
-): Promise<{
-  chargers: ChargerStation[];
-  provider: 'tomtom' | 'overpass' | 'ocm' | 'mixed' | 'none';
-  warnings: string[];
-  uncoveredIntervals?: DistanceInterval[];
-}> {
+): Promise<CorridorChargerResult> {
   const warnings: string[] = [];
+  const providersTried: ChargerProviderName[] = [];
 
   const ocmPromise = ocmApiKey
     ? searchOcmAlongRoute(routePoints, ocmApiKey)
     : Promise.resolve({
         stations: [] as ChargerStation[],
         warning: undefined,
+        partialFailure: false,
         uncoveredIntervals: [] as DistanceInterval[],
         coveredAnchors: [] as CorridorAnchor[],
       });
 
   const tomtom = tomtomApiKey ? await searchTomTomAlongRoute(routePoints, tomtomApiKey) : undefined;
+  if (tomtomApiKey) providersTried.push('tomtom');
+
   if (tomtom?.stations.length && !tomtom.partialFailure) {
     const ocm = await ocmPromise;
-    const uncoveredIntervals = findUncoveredIntervals(routePoints, [
+    if (ocmApiKey) providersTried.push('ocm');
+
+    const contributing = new Set<ChargerProviderName>(['tomtom']);
+    if (ocm.stations.length) contributing.add('ocm');
+
+    const initialChargers = mergeCorridorStations(tomtom.stations, ocm.stations);
+    const geometricUncovered = findUncoveredIntervals(routePoints, [
       ...tomtom.coveredAnchors,
       ...ocm.coveredAnchors,
     ]);
-    if (uncoveredIntervals.length > 0) {
+    const sparseIntervals = findSparseStationIntervals(routePoints, initialChargers);
+    const supplementTargets = mergeDistanceIntervals([...geometricUncovered, ...sparseIntervals]);
+
+    if (supplementTargets.length === 0) {
+      return {
+        chargers: initialChargers,
+        provider: deriveProviderLabel(initialChargers, contributing),
+        warnings,
+        partial: false,
+        uncoveredIntervals: [],
+        providersTried,
+      };
+    }
+
+    // Even after TomTom HTTP 200, supplement missing/sparse corridor sections via Overpass.
+    const supplement = await supplementCorridorChargers(routePoints, supplementTargets, {
+      existingChargers: initialChargers,
+      excludeProviders: ocmApiKey ? ['tomtom', 'ocm'] : ['tomtom'],
+    });
+    providersTried.push(...(supplement.providersTried ?? []));
+    if (supplement.chargers.some((c) => c.source === 'overpass')) {
+      contributing.add('overpass');
+    }
+
+    const uncoveredIntervals = supplement.partial ? supplementTargets : [];
+    const partial = supplement.partial || uncoveredIntervals.length > 0;
+    if (partial) {
       warnings.push(INCOMPLETE_CHARGER_DATA_WARNING);
     }
+
     return {
-      chargers: mergeOcmStations(tomtom.stations, ocm.stations),
-      provider: ocm.stations.length ? 'mixed' : 'tomtom',
+      chargers: supplement.chargers,
+      provider: deriveProviderLabel(supplement.chargers, contributing),
       warnings,
+      partial,
       uncoveredIntervals,
+      providersTried,
     };
   }
+
   const [osm, ocm] = await Promise.all([searchOverpassAlongRoute(routePoints), ocmPromise]);
+  providersTried.push('overpass');
+  if (ocmApiKey) providersTried.push('ocm');
+
   const uncoveredIntervals = !osm.unavailable
     ? []
     : findUncoveredIntervals(routePoints, [
@@ -605,44 +966,64 @@ export async function findCorridorChargers(
 
   if (tomtom?.stations.length) {
     // Some TomTom anchors hit 429/error: fill any corridor gaps seamlessly with OSM + OCM!
-    const merged = deduplicateChargers(
-      mergeOcmStations([...tomtom.stations, ...osm.stations], ocm.stations),
-    );
-    if (uncoveredIntervals.length > 0) {
+    const contributing = new Set<ChargerProviderName>(['tomtom']);
+    if (osm.stations.length) contributing.add('overpass');
+    if (ocm.stations.length) contributing.add('ocm');
+
+    let merged = mergeCorridorStations(tomtom.stations, osm.stations);
+    merged = mergeCorridorStations(merged, ocm.stations);
+
+    const partial = osm.unavailable && (uncoveredIntervals.length > 0 || tomtom.partialFailure);
+    if (partial || uncoveredIntervals.length > 0) {
       warnings.push(INCOMPLETE_CHARGER_DATA_WARNING);
     }
     return {
       chargers: merged,
-      provider: osm.stations.length || ocm.stations.length ? 'mixed' : 'tomtom',
+      provider: deriveProviderLabel(merged, contributing),
       warnings,
+      partial,
       uncoveredIntervals,
+      providersTried,
     };
   }
-  const chargers = mergeOcmStations(osm.stations, ocm.stations);
+
+  const contributing = new Set<ChargerProviderName>();
+  if (osm.stations.length) contributing.add('overpass');
+  if (ocm.stations.length) contributing.add('ocm');
+
+  const chargers = mergeCorridorStations(osm.stations, ocm.stations);
   if (chargers.length) {
     if (tomtom)
       warnings.push('TomTom lieferte keine Stationen. Andere Ladedaten wurden verwendet.');
-    if (uncoveredIntervals.length > 0) {
+    const partial = osm.unavailable || uncoveredIntervals.length > 0;
+    if (partial) {
       warnings.push(INCOMPLETE_CHARGER_DATA_WARNING);
     }
     return {
       chargers,
-      provider:
-        ocm.stations.length && osm.stations.length
-          ? 'mixed'
-          : ocm.stations.length
-            ? 'ocm'
-            : 'overpass',
+      provider: deriveProviderLabel(chargers, contributing),
       warnings,
+      partial,
       uncoveredIntervals,
+      providersTried,
     };
   }
+
+  const partial =
+    osm.unavailable || Boolean(tomtom?.partialFailure) || uncoveredIntervals.length > 0;
   warnings.push(
     osm.unavailable
       ? INCOMPLETE_CHARGER_DATA_WARNING
       : 'Entlang der Strecke wurden keine passenden CCS-Schnelllader gefunden.',
   );
-  return { chargers: [], provider: 'none', warnings, uncoveredIntervals };
+  return {
+    chargers: [],
+    provider: 'none',
+    warnings,
+    partial,
+    uncoveredIntervals,
+    providersTried,
+  };
 }
 
 /**

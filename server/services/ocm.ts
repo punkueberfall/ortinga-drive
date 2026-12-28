@@ -6,7 +6,9 @@ import { providerFetch } from '../lib/http.js';
 import { projectOntoRoute } from './routeGeometry.js';
 import {
   findUncoveredIntervals,
+  mergeDistanceIntervals,
   planCorridorAnchors,
+  sliceRoutePointsForIntervals,
   type CorridorAnchor,
   type DistanceInterval,
 } from './corridorCoverage.js';
@@ -40,6 +42,11 @@ interface OcmPoi {
   }>;
 }
 
+export interface OcmSearchOptions {
+  targetIntervals?: DistanceInterval[];
+  maxAnchors?: number;
+}
+
 /**
  * Fetches high-power DC chargers along a European corridor from Open Charge Map (OCM v3).
  * Complements TomTom/Overpass across IT, HR, SI, DE, CH, FR with stall counts & comments.
@@ -47,30 +54,80 @@ interface OcmPoi {
 export async function searchOcmAlongRoute(
   routePoints: RawRoutePoint[],
   ocmApiKey?: string,
+  options?: OcmSearchOptions,
 ): Promise<{
   stations: ChargerStation[];
   warning?: string;
+  partialFailure: boolean;
   uncoveredIntervals: DistanceInterval[];
   coveredAnchors: CorridorAnchor[];
 }> {
   if (!ocmApiKey || routePoints.length < 2) {
-    return { stations: [], uncoveredIntervals: [], coveredAnchors: [] };
+    return {
+      stations: [],
+      partialFailure: false,
+      uncoveredIntervals: [],
+      coveredAnchors: [],
+    };
   }
 
-  const totalKm = routePoints[routePoints.length - 1].distanceKm;
-  const radiusM = totalKm <= 80 ? 40_000 : 70_000;
+  const maxAnchors = Math.max(1, Math.min(OCM_MAX_ANCHORS, options?.maxAnchors ?? OCM_MAX_ANCHORS));
+  const slices =
+    options?.targetIntervals && options.targetIntervals.length > 0
+      ? sliceRoutePointsForIntervals(routePoints, options.targetIntervals, { padKm: 10 })
+      : [routePoints];
+  if (slices.length === 0) {
+    return {
+      stations: [],
+      partialFailure: false,
+      uncoveredIntervals: [],
+      coveredAnchors: [],
+    };
+  }
+
+  const totalSliceKm = slices.reduce(
+    (sum, s) => sum + Math.max(1, s[s.length - 1].distanceKm - s[0].distanceKm),
+    0,
+  );
+  const radiusM = totalSliceKm <= 80 ? 40_000 : 70_000;
   const distanceKm = Math.round(radiusM / 1000);
-  const plan = planCorridorAnchors(routePoints, {
-    radiusM,
-    maxAnchors: OCM_MAX_ANCHORS,
-  });
+
+  const anchors: CorridorAnchor[] = [];
+  const seenCells = new Set<string>();
+  let remainingBudget = maxAnchors;
+  for (let sIdx = 0; sIdx < slices.length && remainingBudget > 0; sIdx++) {
+    const slice = slices[sIdx];
+    const sliceKm = Math.max(1, slice[slice.length - 1].distanceKm - slice[0].distanceKm);
+    const slicesLeft = slices.length - sIdx;
+    const share =
+      slicesLeft === 1
+        ? remainingBudget
+        : Math.max(
+            1,
+            Math.min(
+              remainingBudget - (slicesLeft - 1),
+              Math.round((sliceKm / totalSliceKm) * maxAnchors),
+            ),
+          );
+    const plan = planCorridorAnchors(slice, { radiusM, maxAnchors: share });
+    for (const anchor of plan.anchors) {
+      const key =
+        anchor.cellId ?? `${anchor.lat.toFixed(4)},${anchor.lng.toFixed(4)}:${anchor.radiusM}`;
+      if (!seenCells.has(key) && anchors.length < maxAnchors) {
+        seenCells.add(key);
+        anchors.push(anchor);
+      }
+    }
+    remainingBudget = Math.max(0, maxAnchors - anchors.length);
+  }
 
   const found = new Map<number, ChargerStation>();
   const coveredAnchors: CorridorAnchor[] = [];
   let warning: string | undefined;
+  let failedAnchors = 0;
 
-  for (let i = 0; i < plan.anchors.length; i += OCM_CONCURRENCY) {
-    const batch = plan.anchors.slice(i, i + OCM_CONCURRENCY);
+  for (let i = 0; i < anchors.length; i += OCM_CONCURRENCY) {
+    const batch = anchors.slice(i, i + OCM_CONCURRENCY);
     await Promise.all(
       batch.map(async (anchor) => {
         try {
@@ -99,6 +156,7 @@ export async function searchOcmAlongRoute(
             },
           );
           if (!res.ok) {
+            failedAnchors += 1;
             warning = `Open Charge Map HTTP ${res.status}`;
             return;
           }
@@ -156,28 +214,41 @@ export async function searchOcmAlongRoute(
             });
           }
         } catch {
-          // Non-fatal
+          failedAnchors += 1;
         }
       }),
     );
   }
 
-  const uncoveredIntervals = findUncoveredIntervals(routePoints, coveredAnchors);
+  const uncoveredIntervals = mergeDistanceIntervals(
+    slices.flatMap((slice) => findUncoveredIntervals(slice, coveredAnchors)),
+  );
 
-  return { stations: Array.from(found.values()), warning, uncoveredIntervals, coveredAnchors };
+  return {
+    stations: Array.from(found.values()),
+    warning,
+    partialFailure: failedAnchors > 0,
+    uncoveredIntervals,
+    coveredAnchors,
+  };
 }
 
 /**
  * Merges OCM stations into an existing list of corridor chargers:
- * enriches nearby (<250m) TomTom/Overpass stations with OCM stall counts & comments,
+ * enriches nearby (<250m) TomTom/Overpass stations with OCM stall counts, connectors & comments,
  * and adds stations missing from TomTom/Overpass.
  */
 export function mergeOcmStations(base: ChargerStation[], ocm: ChargerStation[]): ChargerStation[] {
   if (ocm.length === 0) return base;
-  const merged = base.map((s) => ({ ...s }));
+  const merged = base.map((s) => ({ ...s, connectorTypes: [...s.connectorTypes] }));
 
   for (const o of ocm) {
-    const match = merged.find((b) => haversineDistanceM(b, o) < 250);
+    const match = merged.find(
+      (b) =>
+        b.id === o.id ||
+        (haversineDistanceM(b, o) < 250 &&
+          (b.networkId === o.networkId || !b.networkId || !o.networkId)),
+    );
     if (match) {
       if (o.stallCount && (!match.stallCount || o.stallCount > match.stallCount)) {
         match.stallCount = o.stallCount;
@@ -185,11 +256,23 @@ export function mergeOcmStations(base: ChargerStation[], ocm: ChargerStation[]):
       if (o.maxPowerKw > match.maxPowerKw) {
         match.maxPowerKw = o.maxPowerKw;
       }
+      if (o.connectorTypes.length > 0) {
+        match.connectorTypes = Array.from(new Set([...match.connectorTypes, ...o.connectorTypes]));
+      }
       if (o.amenitiesText && !match.amenitiesText) {
         match.amenitiesText = o.amenitiesText;
       }
+      if (o.address && !match.address) {
+        match.address = o.address;
+      }
+      if (o.networkId && !match.networkId) {
+        match.networkId = o.networkId;
+      }
+      if (o.pullThrough && !match.pullThrough) {
+        match.pullThrough = true;
+      }
     } else {
-      merged.push(o);
+      merged.push({ ...o, connectorTypes: [...o.connectorTypes] });
     }
   }
 

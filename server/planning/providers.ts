@@ -1,6 +1,10 @@
 import type { LatLng, RoutePlanRequest } from '../../shared/types.js';
 import { enrichStopsWithNearbyAmenities } from '../services/amenities.js';
-import { enrichStopsWithTomTomAvailability, findCorridorChargers } from '../services/chargers.js';
+import {
+  enrichStopsWithTomTomAvailability,
+  findCorridorChargers,
+  supplementCorridorChargers,
+} from '../services/chargers.js';
 import { enrichChargersWithEControl } from '../services/econtrol.js';
 import { enrichStopsWithOcpdbAvailability } from '../services/ocpdb.js';
 import { calculateRawRoute, calculateRouteAlternatives } from '../services/routing.js';
@@ -14,6 +18,7 @@ export function defaultProviders() {
     calculateRawRoute,
     calculateRouteAlternatives,
     findCorridorChargers,
+    supplementCorridorChargers,
     enrichStopsWithTomTomAvailability,
     enrichStopsWithOcpdbAvailability,
     enrichChargersWithEControl,
@@ -22,7 +27,10 @@ export function defaultProviders() {
   };
 }
 type Defaults = ReturnType<typeof defaultProviders>;
-export type PlanningProviders = Omit<Defaults, 'cache'> & { cache?: Defaults['cache'] };
+export type PlanningProviders = Omit<Defaults, 'cache' | 'supplementCorridorChargers'> & {
+  cache?: Defaults['cache'];
+  supplementCorridorChargers?: Defaults['supplementCorridorChargers'];
+};
 export function providerConfig(req: RoutePlanRequest, env: AppEnv) {
   const tomtomApiKey = (req.tomtomApiKey || env.TOMTOM_API_KEY || '').trim() || undefined;
   const econtrolApiKey = (req.econtrolApiKey || env.ECONTROL_API_KEY || '').trim() || undefined;
