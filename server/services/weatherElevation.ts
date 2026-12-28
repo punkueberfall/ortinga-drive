@@ -8,18 +8,37 @@ import type { RouteSample } from '../../shared/optimizer.js';
 import type { TripOptions, WeatherSummary } from '../../shared/types.js';
 import type { RawRoutePoint } from './routing.js';
 import { forecastAnchorIndices } from './forecastTiming.js';
-import { providerFetch } from '../lib/http.js';
+import { ProviderError, providerFetch } from '../lib/http.js';
 import { errorName, logEvent } from '../lib/log.js';
 
-const FETCH_TIMEOUT_MS = 10000;
+const ELEVATION_TIMEOUT_MS = 6_000;
+const WEATHER_TIMEOUT_MS = 8_000;
+const ELEVATION_CONCURRENCY = 2;
 
-function fetchWithTimeout(url: string, init?: RequestInit): Promise<Response> {
-  return providerFetch(url, { ...init, provider: 'open-meteo', timeoutMs: FETCH_TIMEOUT_MS });
+const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
+/** Open-Meteo hourly grid spacing is 1 h; gaps beyond 3 h mean the timestamp is outside coverage. */
+const MAX_FORECAST_MATCH_DIFF_MS = 3 * HOUR_MS;
+
+/** Documented Open-Meteo /v1/elevation coordinate cap is 100 per request; stay safely under it. */
+export const MAX_ELEVATION_BATCH_COORDS = 90;
+/** Cap long-route elevation queries at 3 batches (270 anchors) and interpolate intermediate points. */
+export const MAX_ELEVATION_QUERY_POINTS = 270;
+/** Keep GET URLs comfortably below proxy and Worker query-string limits. */
+export const MAX_OPEN_METEO_URL_LENGTH = 3_800;
+/** Documented Open-Meteo /v1/forecast horizon cap is 16 days. */
+export const OPEN_METEO_DEFAULT_FORECAST_DAYS = 7;
+export const OPEN_METEO_MAX_FORECAST_DAYS = 16;
+export const MAX_WEATHER_ANCHORS_PER_BATCH = 7;
+
+function fetchOpenMeteo(url: string, timeoutMs: number, init?: RequestInit): Promise<Response> {
+  return providerFetch(url, { ...init, provider: 'open-meteo', timeoutMs });
 }
 
-/**
- * Fetches real terrain elevations (m) from Open-Meteo Elevation API (100% free, no key).
- */
+function providerErrorKind(err: unknown): string {
+  return err instanceof ProviderError ? err.kind : 'unexpected';
+}
+
 /** Value used when no elevation at all is available: a flat profile, i.e. no grade. */
 const FLAT_FALLBACK_ELEVATION_M = 300;
 
@@ -59,32 +78,181 @@ export function fillElevationGaps(
   return { elevations, missing };
 }
 
-async function fetchElevations(points: RawRoutePoint[]): Promise<Array<number | null>> {
-  if (points.length === 0) return [];
-  const elevations: Array<number | null> = [];
-  const batchSize = 85;
+export function selectElevationSampleIndices(
+  pointCount: number,
+  maxPoints = MAX_ELEVATION_QUERY_POINTS,
+): number[] {
+  if (pointCount <= 0) return [];
+  const budget = Math.max(2, maxPoints);
+  if (pointCount <= budget) {
+    return Array.from({ length: pointCount }, (_, i) => i);
+  }
+  return Array.from({ length: budget }, (_, i) =>
+    Math.round((i / (budget - 1)) * (pointCount - 1)),
+  );
+}
 
-  for (let i = 0; i < points.length; i += batchSize) {
-    const chunk = points.slice(i, i + batchSize);
-    const lats = chunk.map((p) => p.lat.toFixed(5)).join(',');
-    const lngs = chunk.map((p) => p.lng.toFixed(5)).join(',');
-    const url = `https://api.open-meteo.com/v1/elevation?latitude=${lats}&longitude=${lngs}`;
-    try {
-      const res = await fetchWithTimeout(url);
-      if (!res.ok) throw new Error(`Elevation HTTP ${res.status}`);
-      const data = (await res.json()) as { elevation?: number[] };
-      if (data.elevation && data.elevation.length === chunk.length) {
-        elevations.push(...data.elevation.map((e) => (Number.isFinite(e) ? e : null)));
-      } else {
-        elevations.push(...chunk.map(() => null));
-      }
-    } catch (err) {
-      logEvent('warn', 'elevation_batch_failed', { error: errorName(err), points: chunk.length });
-      elevations.push(...chunk.map(() => null));
+export interface ElevationBatch {
+  indices: number[];
+  url: string;
+}
+
+function formatElevationUrl(lats: string[], lngs: string[]): string {
+  return `https://api.open-meteo.com/v1/elevation?latitude=${lats.join(',')}&longitude=${lngs.join(',')}`;
+}
+
+export function buildElevationBatches(
+  points: Array<Pick<RawRoutePoint, 'lat' | 'lng'>>,
+  sampleIndices: number[],
+): ElevationBatch[] {
+  const batches: ElevationBatch[] = [];
+  let currentIndices: number[] = [];
+  let currentLats: string[] = [];
+  let currentLngs: string[] = [];
+
+  for (const idx of sampleIndices) {
+    const pt = points[idx];
+    const latStr = pt.lat.toFixed(5);
+    const lngStr = pt.lng.toFixed(5);
+    const nextLats = [...currentLats, latStr];
+    const nextLngs = [...currentLngs, lngStr];
+    const candidateUrl = formatElevationUrl(nextLats, nextLngs);
+
+    if (
+      currentIndices.length > 0 &&
+      (currentIndices.length >= MAX_ELEVATION_BATCH_COORDS ||
+        candidateUrl.length > MAX_OPEN_METEO_URL_LENGTH)
+    ) {
+      batches.push({
+        indices: currentIndices,
+        url: formatElevationUrl(currentLats, currentLngs),
+      });
+      currentIndices = [idx];
+      currentLats = [latStr];
+      currentLngs = [lngStr];
+    } else {
+      currentIndices.push(idx);
+      currentLats = nextLats;
+      currentLngs = nextLngs;
     }
   }
 
-  return elevations;
+  if (currentIndices.length > 0) {
+    batches.push({
+      indices: currentIndices,
+      url: formatElevationUrl(currentLats, currentLngs),
+    });
+  }
+
+  return batches;
+}
+
+interface ElevationFetchResult {
+  rawElevations: Array<number | null>;
+  queriedPoints: number;
+  missingQueriedPoints: number;
+  batchCount: number;
+  failedBatches: number;
+  downsampled: boolean;
+}
+
+/**
+ * Fetches real terrain elevations (m) from Open-Meteo Elevation API within documented
+ * coordinate (<= 100/request) and URL limits. Long routes (> 270 samples) query evenly
+ * spaced elevation anchors with bounded concurrency and interpolate intermediate points.
+ */
+async function fetchElevations(points: RawRoutePoint[]): Promise<ElevationFetchResult> {
+  if (points.length === 0) {
+    return {
+      rawElevations: [],
+      queriedPoints: 0,
+      missingQueriedPoints: 0,
+      batchCount: 0,
+      failedBatches: 0,
+      downsampled: false,
+    };
+  }
+
+  const sampleIndices = selectElevationSampleIndices(points.length);
+  const batches = buildElevationBatches(points, sampleIndices);
+  const rawElevations = new Array<number | null>(points.length).fill(null);
+  let validQueriedPoints = 0;
+  let failedBatches = 0;
+  let nextBatch = 0;
+
+  const runWorker = async () => {
+    while (nextBatch < batches.length) {
+      const batchIndex = nextBatch++;
+      const batch = batches[batchIndex];
+      try {
+        const res = await fetchOpenMeteo(batch.url, ELEVATION_TIMEOUT_MS);
+        if (!res.ok) {
+          failedBatches++;
+          logEvent('warn', 'elevation_batch_failed', {
+            batchIndex,
+            batchCount: batches.length,
+            points: batch.indices.length,
+            totalPoints: points.length,
+            urlLength: batch.url.length,
+            status: res.status,
+            errorKind: 'http_status',
+          });
+          continue;
+        }
+        const data = (await res.json()) as { elevation?: unknown; error?: boolean };
+        if (
+          !data?.error &&
+          Array.isArray(data?.elevation) &&
+          data.elevation.length === batch.indices.length
+        ) {
+          let batchMissing = 0;
+          for (let k = 0; k < batch.indices.length; k++) {
+            const val = data.elevation[k];
+            if (typeof val === 'number' && Number.isFinite(val)) {
+              rawElevations[batch.indices[k]] = val;
+              validQueriedPoints++;
+            } else {
+              batchMissing++;
+            }
+          }
+          if (batchMissing === batch.indices.length) failedBatches++;
+        } else {
+          failedBatches++;
+          logEvent('warn', 'elevation_batch_failed', {
+            batchIndex,
+            batchCount: batches.length,
+            points: batch.indices.length,
+            totalPoints: points.length,
+            urlLength: batch.url.length,
+            errorKind: 'invalid_payload',
+          });
+        }
+      } catch (err) {
+        failedBatches++;
+        logEvent('warn', 'elevation_batch_failed', {
+          batchIndex,
+          batchCount: batches.length,
+          points: batch.indices.length,
+          totalPoints: points.length,
+          urlLength: batch.url.length,
+          errorKind: providerErrorKind(err),
+          error: errorName(err),
+        });
+      }
+    }
+  };
+
+  const workerCount = Math.min(ELEVATION_CONCURRENCY, batches.length);
+  await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+
+  return {
+    rawElevations,
+    queriedPoints: sampleIndices.length,
+    missingQueriedPoints: sampleIndices.length - validQueriedPoints,
+    batchCount: batches.length,
+    failedBatches,
+    downsampled: sampleIndices.length < points.length,
+  };
 }
 
 interface WeatherAnchor {
@@ -96,36 +264,190 @@ interface WeatherAnchor {
 }
 
 interface HourlyForecastPayload {
+  error?: boolean;
   hourly?: {
     time?: string[];
-    temperature_2m?: number[];
-    wind_speed_10m?: number[];
-    wind_direction_10m?: number[];
-    precipitation?: number[];
+    temperature_2m?: Array<number | null>;
+    wind_speed_10m?: Array<number | null>;
+    wind_direction_10m?: Array<number | null>;
+    precipitation?: Array<number | null>;
   };
   current?: {
-    temperature_2m?: number;
-    wind_speed_10m?: number;
-    wind_direction_10m?: number;
-    precipitation?: number;
+    temperature_2m?: number | null;
+    wind_speed_10m?: number | null;
+    wind_direction_10m?: number | null;
+    precipitation?: number | null;
   };
 }
 
-function findClosestHourIndex(times: string[], targetEpochMs: number): number {
-  if (times.length === 0) return 0;
-  let bestIdx = 0;
-  let bestDiff = Infinity;
-  for (let i = 0; i < times.length; i++) {
-    // Open-Meteo UTC timestamps look like "2026-12-20T18:00"
-    const tMs = Date.parse(times[i].endsWith('Z') ? times[i] : `${times[i]}Z`);
-    if (!Number.isFinite(tMs)) continue;
-    const diff = Math.abs(tMs - targetEpochMs);
-    if (diff < bestDiff) {
-      bestDiff = diff;
-      bestIdx = i;
+function parseOpenMeteoUtcMs(value: string): number {
+  return Date.parse(value.endsWith('Z') ? value : `${value}Z`);
+}
+
+function computeForecastDays(arrivalsMs: number[], nowMs = Date.now()): number {
+  if (arrivalsMs.length === 0) return OPEN_METEO_DEFAULT_FORECAST_DAYS;
+  let minMs = Infinity;
+  let maxMs = -Infinity;
+  for (const t of arrivalsMs) {
+    if (Number.isFinite(t)) {
+      if (t < minMs) minMs = t;
+      if (t > maxMs) maxMs = t;
     }
   }
-  return bestIdx;
+  if (!Number.isFinite(maxMs)) return OPEN_METEO_DEFAULT_FORECAST_DAYS;
+  const utcTodayStartMs = Math.floor(nowMs / DAY_MS) * DAY_MS;
+  const tripSpanDays = Math.ceil(Math.max(0, maxMs - minMs) / DAY_MS) + 2;
+  const daysFromToday = Math.ceil((maxMs - utcTodayStartMs) / DAY_MS) + 1;
+  const neededDays = daysFromToday > 0 ? Math.max(daysFromToday, tripSpanDays) : tripSpanDays;
+  return Math.min(
+    OPEN_METEO_MAX_FORECAST_DAYS,
+    Math.max(OPEN_METEO_DEFAULT_FORECAST_DAYS, neededDays),
+  );
+}
+
+function buildWeatherAnchorChunks<T extends { pt: Pick<RawRoutePoint, 'lat' | 'lng'> }>(
+  anchors: T[],
+  forecastDays: number,
+): Array<{ items: T[]; url: string }> {
+  if (anchors.length === 0) return [];
+  const targetChunkCount = Math.ceil(anchors.length / MAX_WEATHER_ANCHORS_PER_BATCH);
+  const targetChunkSize = Math.ceil(anchors.length / targetChunkCount);
+
+  const makeUrl = (lats: string[], lngs: string[]) =>
+    `https://api.open-meteo.com/v1/forecast?latitude=${lats.join(',')}&longitude=${lngs.join(',')}&hourly=temperature_2m,wind_speed_10m,wind_direction_10m,precipitation&current=temperature_2m,wind_speed_10m,wind_direction_10m,precipitation&wind_speed_unit=kmh&forecast_days=${forecastDays}&timezone=UTC`;
+
+  const chunks: Array<{ items: T[]; url: string }> = [];
+  let items: T[] = [];
+  let lats: string[] = [];
+  let lngs: string[] = [];
+
+  for (const item of anchors) {
+    const latStr = item.pt.lat.toFixed(4);
+    const lngStr = item.pt.lng.toFixed(4);
+    const nextLats = [...lats, latStr];
+    const nextLngs = [...lngs, lngStr];
+    const candidateUrl = makeUrl(nextLats, nextLngs);
+
+    if (
+      items.length > 0 &&
+      (items.length >= targetChunkSize || candidateUrl.length > MAX_OPEN_METEO_URL_LENGTH)
+    ) {
+      chunks.push({ items, url: makeUrl(lats, lngs) });
+      items = [item];
+      lats = [latStr];
+      lngs = [lngStr];
+    } else {
+      items.push(item);
+      lats = nextLats;
+      lngs = nextLngs;
+    }
+  }
+
+  if (items.length > 0) {
+    chunks.push({ items, url: makeUrl(lats, lngs) });
+  }
+  return chunks;
+}
+
+type AnchorExtraction =
+  { kind: 'ok'; anchor: WeatherAnchor } | { kind: 'out_of_horizon' } | { kind: 'missing_data' };
+
+function extractWeatherAnchor(
+  entry: HourlyForecastPayload | undefined,
+  meta: { pt: RawRoutePoint; arrivalMs: number },
+  nowMs: number,
+): AnchorExtraction {
+  if (!entry || entry.error) return { kind: 'missing_data' };
+  const hourly = entry.hourly;
+
+  if (Array.isArray(hourly?.time) && hourly.time.length > 0) {
+    const nearby: Array<{ idx: number; diffMs: number }> = [];
+    let minDiffMs = Infinity;
+    let parsedCount = 0;
+    let lastValidTempMs: number | null = null;
+
+    for (let i = 0; i < hourly.time.length; i++) {
+      const tMs = parseOpenMeteoUtcMs(hourly.time[i]);
+      if (!Number.isFinite(tMs)) continue;
+      parsedCount++;
+      const tempVal = hourly.temperature_2m?.[i];
+      if (typeof tempVal === 'number' && Number.isFinite(tempVal)) {
+        if (lastValidTempMs === null || tMs > lastValidTempMs) lastValidTempMs = tMs;
+      }
+      const diffMs = Math.abs(tMs - meta.arrivalMs);
+      if (diffMs < minDiffMs) minDiffMs = diffMs;
+      if (diffMs <= MAX_FORECAST_MATCH_DIFF_MS) {
+        nearby.push({ idx: i, diffMs });
+      }
+    }
+
+    if (parsedCount === 0) return { kind: 'missing_data' };
+    if (minDiffMs > MAX_FORECAST_MATCH_DIFF_MS) return { kind: 'out_of_horizon' };
+
+    nearby.sort((a, b) => a.diffMs - b.diffMs);
+    for (const { idx } of nearby) {
+      const tempC = hourly.temperature_2m?.[idx];
+      const windSpeedKmh = hourly.wind_speed_10m?.[idx];
+      const windDirRaw = hourly.wind_direction_10m?.[idx];
+      if (
+        typeof tempC === 'number' &&
+        Number.isFinite(tempC) &&
+        typeof windSpeedKmh === 'number' &&
+        Number.isFinite(windSpeedKmh) &&
+        ((typeof windDirRaw === 'number' && Number.isFinite(windDirRaw)) || windSpeedKmh === 0)
+      ) {
+        const windFromDeg =
+          typeof windDirRaw === 'number' && Number.isFinite(windDirRaw) ? windDirRaw : 0;
+        const precipRaw = hourly.precipitation?.[idx];
+        const precipitationMm =
+          typeof precipRaw === 'number' && Number.isFinite(precipRaw) ? precipRaw : 0;
+        return {
+          kind: 'ok',
+          anchor: {
+            distanceKm: meta.pt.distanceKm,
+            tempC,
+            windSpeedKmh,
+            windFromDeg,
+            precipitationMm,
+          },
+        };
+      }
+    }
+
+    if (lastValidTempMs !== null && meta.arrivalMs > lastValidTempMs + HOUR_MS) {
+      return { kind: 'out_of_horizon' };
+    }
+    return { kind: 'missing_data' };
+  }
+
+  const c = entry.current;
+  if (
+    c &&
+    Math.abs(meta.arrivalMs - nowMs) <= MAX_FORECAST_MATCH_DIFF_MS &&
+    typeof c.temperature_2m === 'number' &&
+    Number.isFinite(c.temperature_2m) &&
+    typeof c.wind_speed_10m === 'number' &&
+    Number.isFinite(c.wind_speed_10m)
+  ) {
+    const windFromDeg =
+      typeof c.wind_direction_10m === 'number' && Number.isFinite(c.wind_direction_10m)
+        ? c.wind_direction_10m
+        : 0;
+    const precipitationMm =
+      typeof c.precipitation === 'number' && Number.isFinite(c.precipitation) ? c.precipitation : 0;
+    return {
+      kind: 'ok',
+      anchor: {
+        distanceKm: meta.pt.distanceKm,
+        tempC: c.temperature_2m,
+        windSpeedKmh: c.wind_speed_10m,
+        windFromDeg,
+        precipitationMm,
+      },
+    };
+  }
+
+  return { kind: 'missing_data' };
 }
 
 export type { TripPause } from '../../shared/tripTimeline.js';
@@ -138,58 +460,143 @@ export function arrivalTimesMs(
   return buildTripTimeline(points, departureTimeMs, pauses).pointArrivalTimesMs;
 }
 
+interface WeatherFetchResult {
+  anchors: WeatherAnchor[];
+  totalAnchors: number;
+  outOfHorizonAnchors: number;
+  missingDataAnchors: number;
+  chunkCount: number;
+  failedChunks: number;
+  forecastDays: number;
+}
+
 /**
- * Fetches hourly weather (temp, wind speed, wind direction, precipitation) along 2..7 anchors
- * on the route via Open-Meteo Forecast API (100% free, no key) and picks the exact forecast hour
- * corresponding to the estimated arrival time (driving, charging and overnight stops) there.
+ * Fetches hourly weather (temp, wind speed, wind direction, precipitation) along 2..12 anchors
+ * on the route via Open-Meteo Forecast API within the documented 16-day forecast horizon,
+ * chunked to keep payload and URL sizes bounded while preserving usable partial results.
  */
 async function fetchWeatherAnchors(
   points: RawRoutePoint[],
   arrivals: number[],
-): Promise<WeatherAnchor[] | null> {
-  if (points.length === 0) return null;
+): Promise<WeatherFetchResult> {
+  if (points.length === 0) {
+    return {
+      anchors: [],
+      totalAnchors: 0,
+      outOfHorizonAnchors: 0,
+      missingDataAnchors: 0,
+      chunkCount: 0,
+      failedChunks: 0,
+      forecastDays: OPEN_METEO_DEFAULT_FORECAST_DAYS,
+    };
+  }
 
+  const nowMs = Date.now();
   const anchorMeta = forecastAnchorIndices(points.length).map((idx) => ({
     pt: points[idx],
-    arrivalMs: arrivals[idx],
+    arrivalMs: arrivals[idx] ?? arrivals[arrivals.length - 1] ?? nowMs,
   }));
+  const forecastDays = computeForecastDays(
+    anchorMeta.map((a) => a.arrivalMs),
+    nowMs,
+  );
+  const chunks = buildWeatherAnchorChunks(anchorMeta, forecastDays);
 
-  const lats = anchorMeta.map((a) => a.pt.lat.toFixed(4)).join(',');
-  const lngs = anchorMeta.map((a) => a.pt.lng.toFixed(4)).join(',');
-  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lngs}&hourly=temperature_2m,wind_speed_10m,wind_direction_10m,precipitation&current=temperature_2m,wind_speed_10m,wind_direction_10m,precipitation&wind_speed_unit=kmh&forecast_days=7&timezone=UTC`;
+  let outOfHorizonAnchors = 0;
+  let missingDataAnchors = 0;
+  let failedChunks = 0;
 
-  try {
-    const res = await fetchWithTimeout(url);
-    if (!res.ok) return null;
-    const raw = (await res.json()) as HourlyForecastPayload | HourlyForecastPayload[];
-    const arr = Array.isArray(raw) ? raw : [raw];
+  const chunkResults = await Promise.all(
+    chunks.map(async (chunk, chunkIndex): Promise<WeatherAnchor[]> => {
+      try {
+        const res = await fetchOpenMeteo(chunk.url, WEATHER_TIMEOUT_MS);
+        if (!res.ok) {
+          failedChunks++;
+          missingDataAnchors += chunk.items.length;
+          logEvent('warn', 'weather_forecast_failed', {
+            chunkIndex,
+            chunkCount: chunks.length,
+            anchorCount: chunk.items.length,
+            totalAnchors: anchorMeta.length,
+            forecastDays,
+            urlLength: chunk.url.length,
+            status: res.status,
+            errorKind: 'http_status',
+          });
+          return [];
+        }
 
-    return anchorMeta.map((meta, i) => {
-      const entry = arr[i] ?? arr[0];
-      const hourly = entry?.hourly;
-      if (hourly?.time && hourly.time.length > 0) {
-        const idx = findClosestHourIndex(hourly.time, meta.arrivalMs);
-        return {
-          distanceKm: meta.pt.distanceKm,
-          tempC: hourly.temperature_2m?.[idx] ?? entry?.current?.temperature_2m ?? 15,
-          windSpeedKmh: hourly.wind_speed_10m?.[idx] ?? entry?.current?.wind_speed_10m ?? 0,
-          windFromDeg: hourly.wind_direction_10m?.[idx] ?? entry?.current?.wind_direction_10m ?? 0,
-          precipitationMm: hourly.precipitation?.[idx] ?? entry?.current?.precipitation ?? 0,
-        };
+        const raw = (await res.json()) as HourlyForecastPayload | HourlyForecastPayload[];
+        if (!Array.isArray(raw) && raw?.error) {
+          failedChunks++;
+          missingDataAnchors += chunk.items.length;
+          logEvent('warn', 'weather_forecast_failed', {
+            chunkIndex,
+            chunkCount: chunks.length,
+            anchorCount: chunk.items.length,
+            totalAnchors: anchorMeta.length,
+            forecastDays,
+            urlLength: chunk.url.length,
+            errorKind: 'provider_error_payload',
+          });
+          return [];
+        }
+
+        const entries = Array.isArray(raw) ? raw : chunk.items.length === 1 ? [raw] : [];
+        if (entries.length === 0) {
+          failedChunks++;
+          missingDataAnchors += chunk.items.length;
+          logEvent('warn', 'weather_forecast_failed', {
+            chunkIndex,
+            chunkCount: chunks.length,
+            anchorCount: chunk.items.length,
+            totalAnchors: anchorMeta.length,
+            forecastDays,
+            urlLength: chunk.url.length,
+            errorKind: 'invalid_payload',
+          });
+          return [];
+        }
+
+        const valid: WeatherAnchor[] = [];
+        for (let i = 0; i < chunk.items.length; i++) {
+          const outcome = extractWeatherAnchor(entries[i], chunk.items[i], nowMs);
+          if (outcome.kind === 'ok') {
+            valid.push(outcome.anchor);
+          } else if (outcome.kind === 'out_of_horizon') {
+            outOfHorizonAnchors++;
+          } else {
+            missingDataAnchors++;
+          }
+        }
+        return valid;
+      } catch (err) {
+        failedChunks++;
+        missingDataAnchors += chunk.items.length;
+        logEvent('warn', 'weather_forecast_failed', {
+          chunkIndex,
+          chunkCount: chunks.length,
+          anchorCount: chunk.items.length,
+          totalAnchors: anchorMeta.length,
+          forecastDays,
+          urlLength: chunk.url.length,
+          errorKind: providerErrorKind(err),
+          error: errorName(err),
+        });
+        return [];
       }
-      const c = entry?.current ?? {};
-      return {
-        distanceKm: meta.pt.distanceKm,
-        tempC: typeof c.temperature_2m === 'number' ? c.temperature_2m : 15,
-        windSpeedKmh: typeof c.wind_speed_10m === 'number' ? c.wind_speed_10m : 0,
-        windFromDeg: typeof c.wind_direction_10m === 'number' ? c.wind_direction_10m : 0,
-        precipitationMm: typeof c.precipitation === 'number' ? c.precipitation : 0,
-      };
-    });
-  } catch (err) {
-    logEvent('warn', 'weather_forecast_failed', { error: errorName(err) });
-    return null;
-  }
+    }),
+  );
+
+  return {
+    anchors: chunkResults.flat(),
+    totalAnchors: anchorMeta.length,
+    outOfHorizonAnchors,
+    missingDataAnchors,
+    chunkCount: chunks.length,
+    failedChunks,
+    forecastDays,
+  };
 }
 
 function interpolateAnchor(anchors: WeatherAnchor[], distanceKm: number): WeatherAnchor {
@@ -231,15 +638,15 @@ export async function enrichRouteWithElevationAndWeather(
   const warnings: string[] = [];
 
   const departureMs = timing?.departureTimeMs ?? tripDepartureTimeMs(options.departureTimeIso);
-
   const weatherMode = options.weatherMode ?? (options.useLiveWeather ? 'realtime' : 'manual');
+  const routeDistanceKm = Math.round(points.at(-1)?.distanceKm ?? 0);
 
   // Austrian / Central European monthly seasonal averages (°C, light wind)
   const SEASONAL_TEMP_BY_MONTH = [0, 2, 7, 12, 16, 20, 22, 22, 17, 11, 5, 1];
   const refMonth = new Date(departureMs).getMonth();
   const seasonalTempC = SEASONAL_TEMP_BY_MONTH[refMonth] ?? 12;
 
-  const [rawElevations, weatherAnchors] = await Promise.all([
+  const [elevResult, wxResult] = await Promise.all([
     fetchElevations(points),
     weatherMode === 'realtime'
       ? fetchWeatherAnchors(
@@ -249,26 +656,89 @@ export async function enrichRouteWithElevationAndWeather(
       : Promise.resolve(null),
   ]);
 
-  const { elevations, missing: missingElevations } = fillElevationGaps(points, rawElevations);
+  const { elevations } = fillElevationGaps(points, elevResult.rawElevations);
   let degraded = false;
-  if (missingElevations === points.length && points.length > 0) {
+  if (elevResult.missingQueriedPoints === elevResult.queriedPoints && points.length > 0) {
     degraded = true;
     warnings.push(
       'Höhenprofil nicht verfügbar — Verbrauch ohne Steigungen berechnet. Bitte später neu planen.',
     );
-  } else if (missingElevations > 0) {
+    logEvent('warn', 'elevation_degraded', {
+      totalPoints: points.length,
+      queriedPoints: elevResult.queriedPoints,
+      missingQueriedPoints: elevResult.missingQueriedPoints,
+      batchCount: elevResult.batchCount,
+      failedBatches: elevResult.failedBatches,
+      downsampled: elevResult.downsampled,
+      routeDistanceKm,
+    });
+  } else if (elevResult.missingQueriedPoints > 0) {
     degraded = true;
     warnings.push(
-      `Höhendaten für ${missingElevations} von ${points.length} Punkten fehlten und wurden interpoliert.`,
+      `Höhendaten für ${elevResult.missingQueriedPoints} von ${elevResult.queriedPoints} Punkten fehlten und wurden interpoliert.`,
     );
+    logEvent('warn', 'elevation_degraded', {
+      totalPoints: points.length,
+      queriedPoints: elevResult.queriedPoints,
+      missingQueriedPoints: elevResult.missingQueriedPoints,
+      batchCount: elevResult.batchCount,
+      failedBatches: elevResult.failedBatches,
+      downsampled: elevResult.downsampled,
+      routeDistanceKm,
+    });
   }
 
-  const useLive = weatherMode === 'realtime' && weatherAnchors && weatherAnchors.length > 0;
-  if (weatherMode === 'realtime' && !useLive) {
-    degraded = true;
-    warnings.push(
-      'Open-Meteo Live-Wetter war kurzzeitig nicht erreichbar — manuelle Wetterwerte wurden genutzt.',
-    );
+  const validAnchors = wxResult?.anchors ?? [];
+  const useLive = weatherMode === 'realtime' && validAnchors.length > 0;
+  if (weatherMode === 'realtime' && points.length > 0 && wxResult) {
+    if (validAnchors.length === 0) {
+      degraded = true;
+      if (
+        wxResult.outOfHorizonAnchors === wxResult.totalAnchors &&
+        wxResult.totalAnchors > 0 &&
+        wxResult.failedChunks === 0
+      ) {
+        warnings.push(
+          'Zeitpunkt liegt außerhalb des 16-Tage-Prognosezeitraums — manuelle Wetterwerte wurden genutzt.',
+        );
+      } else {
+        warnings.push(
+          'Open-Meteo Live-Wetter war kurzzeitig nicht erreichbar — manuelle Wetterwerte wurden genutzt.',
+        );
+      }
+      logEvent('warn', 'weather_forecast_degraded', {
+        totalAnchors: wxResult.totalAnchors,
+        validAnchors: 0,
+        outOfHorizonAnchors: wxResult.outOfHorizonAnchors,
+        missingDataAnchors: wxResult.missingDataAnchors,
+        chunkCount: wxResult.chunkCount,
+        failedChunks: wxResult.failedChunks,
+        forecastDays: wxResult.forecastDays,
+        routeDistanceKm,
+      });
+    } else if (validAnchors.length < wxResult.totalAnchors) {
+      degraded = true;
+      if (wxResult.missingDataAnchors > 0) {
+        warnings.push(
+          `Live-Wetter war nur für ${validAnchors.length} von ${wxResult.totalAnchors} Stützpunkten verfügbar — fehlende Abschnitte wurden interpoliert.`,
+        );
+      }
+      if (wxResult.outOfHorizonAnchors > 0) {
+        warnings.push(
+          'Live-Wetter reicht maximal 16 Tage voraus — für spätere Etappen wurden die letzten verfügbaren Prognosewerte genutzt.',
+        );
+      }
+      logEvent('warn', 'weather_forecast_degraded', {
+        totalAnchors: wxResult.totalAnchors,
+        validAnchors: validAnchors.length,
+        outOfHorizonAnchors: wxResult.outOfHorizonAnchors,
+        missingDataAnchors: wxResult.missingDataAnchors,
+        chunkCount: wxResult.chunkCount,
+        failedChunks: wxResult.failedChunks,
+        forecastDays: wxResult.forecastDays,
+        routeDistanceKm,
+      });
+    }
   }
 
   return {
@@ -276,7 +746,7 @@ export async function enrichRouteWithElevationAndWeather(
       points.map((point, i) => ({ ...point, elevationM: elevations[i] ?? 300 })),
       options,
       weatherMode === 'seasonal' ? seasonalTempC : undefined,
-      useLive ? weatherAnchors : undefined,
+      useLive ? validAnchors : undefined,
     ),
     warnings,
     degraded,
