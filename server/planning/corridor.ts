@@ -4,6 +4,7 @@ import { buildTripTimeline, type TripPause } from '../../shared/tripTimeline.js'
 import { type RawRoutePoint } from '../services/routing.js';
 import { enrichRouteWithElevationAndWeather } from '../services/weatherElevation.js';
 import { forecastAnchorHours } from '../services/forecastTiming.js';
+import { logEvent } from '../lib/log.js';
 import type { PlanningContext } from './providers.js';
 import type { RawRouteResult } from '../services/routing.js';
 export async function loadCorridor(
@@ -20,12 +21,21 @@ export async function loadCorridor(
     econtrolReferer,
     departureTimeMs,
   } = context;
-  const weatherKeyExtra = `${req.options.weatherMode}:${req.options.departureTimeIso?.slice(0, 16) ?? 'now'}:${req.options.manualTempC}:${req.options.manualHeadwindMode}:${req.options.manualWindKmh}`;
+  const weatherMode =
+    req.options.weatherMode ?? (req.options.useLiveWeather ? 'realtime' : 'manual');
+  const weatherKeyExtra = `${weatherMode}:${req.options.departureTimeIso?.slice(0, 16) ?? 'now'}:${req.options.manualTempC}:${req.options.manualHeadwindMode}:${req.options.manualWindKmh}`;
   const chargerCacheKey = buildCorridorCacheKey(
     'chg',
     rawRoute.sampledPoints,
     `${req.options.minChargerPowerKw}:${tomtomApiKey ? 'tt' : 'osm'}:${ocmApiKey ? 'ocm' : 'no'}:${econtrolApiKey ? 'ec' : 'no'}`,
   );
+
+  const isDegradedWeatherResult = (
+    result: Awaited<ReturnType<typeof enrichRouteWithElevationAndWeather>>,
+  ): boolean =>
+    result.degraded ??
+    (result.warnings.length > 0 ||
+      (weatherMode === 'realtime' && result.weather.source !== 'open-meteo'));
 
   const loadWeather = async (
     points: RawRoutePoint[],
@@ -38,15 +48,27 @@ export async function loadCorridor(
       await providers.cache?.get<Awaited<ReturnType<typeof enrichRouteWithElevationAndWeather>>>(
         cacheKey,
       );
-    if (cached) return cached;
+    if (cached && !isDegradedWeatherResult(cached)) return cached;
     const fresh = await providers.enrichRouteWithElevationAndWeather(points, req.options, pauses, {
       departureTimeMs,
       pointArrivalTimesMs,
     });
-    // Degraded results (interpolated elevation, manual weather fallback) would otherwise
-    // pin the fallback for 15 minutes even after the provider recovered.
+    // Degraded results (interpolated elevation, manual or partial weather fallback) would
+    // otherwise pin the fallback for 15 minutes even after the provider recovered.
     // Route caches live for minutes and stay in memory: KV writes are too scarce for them.
-    if (!fresh.degraded) await providers.cache?.put(cacheKey, fresh, 900);
+    if (isDegradedWeatherResult(fresh)) {
+      if (fresh.degraded) {
+        logEvent('warn', 'corridor_weather_cache_bypassed', {
+          points: points.length,
+          routeDistanceKm: Math.round(points.at(-1)?.distanceKm ?? 0),
+          weatherMode,
+          weatherSource: fresh.weather.source,
+          warningCount: fresh.warnings.length,
+        });
+      }
+    } else {
+      await providers.cache?.put(cacheKey, fresh, 900);
+    }
     return fresh;
   };
 

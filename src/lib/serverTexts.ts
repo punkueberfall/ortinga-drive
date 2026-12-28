@@ -71,6 +71,12 @@ export const SERVER_TEXTS: Record<string, string> = {
     'Live weather could not be matched to the itinerary. Manual weather settings were used.',
   'Open-Meteo Live-Wetter war kurzzeitig nicht erreichbar — manuelle Wetterwerte wurden genutzt.':
     'Open-Meteo live weather was unavailable for a moment, manual weather values were used.',
+  'Live-Wetter war nur für {} von {} Stützpunkten verfügbar — fehlende Abschnitte wurden interpoliert.':
+    'Live weather was only available for {} of {} route points, missing sections were interpolated.',
+  'Live-Wetter reicht maximal 16 Tage voraus — für spätere Etappen wurden die letzten verfügbaren Prognosewerte genutzt.':
+    'Live weather covers at most 16 days ahead, later legs use the last available forecast values.',
+  'Zeitpunkt liegt außerhalb des 16-Tage-Prognosezeitraums — manuelle Wetterwerte wurden genutzt.':
+    'Trip time is outside the 16-day forecast horizon, manual weather values were used.',
   'E-Control API war kurzzeitig nicht erreichbar — Ladekarten-Tarife wurden zur Preisberechnung genutzt.':
     'The E-Control API was unavailable for a moment, charging card tariffs were used for prices.',
 
