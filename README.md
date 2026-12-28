@@ -59,6 +59,8 @@ Want to see how all features fit together on a real trip with a road bike on the
 
 ## Quick Start & Self-Hosting
 
+[Identify your build, back up and restore FileKV](docs/release-and-recovery.md) · [Roadmap and open work](docs/ROADMAP.md)
+
 ### Option A — Local Development
 
 ```bash

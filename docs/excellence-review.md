@@ -1,5 +1,7 @@
 # Ortinga Drive — Critical Engineering Excellence Review
 
+> Historical review. See [current build evidence and open limitations](release-and-recovery.md).
+
 > **Initial Audit Baseline:** `main` @ `1778bb3` (v1.6) · **Date:** 2026-12-26 · **Initial Tests:** 48 files / 302 tests (`62.82 %` statements)
 > **Remediation Completed (`v1.7`):** Sprints A, B & C merged into `main` via PR [#60](https://github.com/punkueberfall/ortinga-drive/pull/60) (`ef7b534`), PR [#61](https://github.com/punkueberfall/ortinga-drive/pull/61) (`fd710b7`), and PR [#62](https://github.com/punkueberfall/ortinga-drive/pull/62) (`0ab5ec0`) · **Post-Fix Baseline:** **51 test files / 321 tests passing** (`63.86 %` statements, `57.11 %` branches, `65.54 %` lines) · `npm audit --omit=dev` = `0 vulnerabilities`.
 >

@@ -1,5 +1,7 @@
 # Ortinga Drive — UI/UX Design Review
 
+> Historical review. See [current build evidence and open limitations](release-and-recovery.md).
+
 > **Audit Date:** 2026-12-26 · **Reference Standards:** Vercel Web Interface Guidelines, Apple Human Interface Guidelines (Maps & Sheets), Material Design 3, Linear / Refactoring UI
 
 ---
