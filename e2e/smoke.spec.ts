@@ -395,6 +395,35 @@ test.describe('Ortinga Drive E2E Smoke Suite', () => {
     await expect(page.getByText(/Graz → München/).first()).toBeVisible();
   });
 
+  test('saved routes keep target overrides through sync and reopening (#141)', async ({ page }) => {
+    let stored: SyncedUserProfile | null = null;
+    const plans: Array<{ lockedChargerTargets?: Record<string, number> }> = [];
+    await page.route('**/api/profile', (route) => {
+      if (route.request().method() === 'PUT')
+        stored = mergeProfiles(route.request().postDataJSON(), stored);
+      return route.fulfill({
+        json: { ok: true, kvEnabled: true, persistedToKv: true, savedAt: '', profile: stored },
+      });
+    });
+    await page.route('**/api/route/plan', (route) => {
+      plans.push(route.request().postDataJSON());
+      return route.fulfill({ json: GRAZ_MUNICH_PLAN_FIXTURE });
+    });
+    await page.goto('/');
+    const button = (name: string | RegExp) => page.getByRole('button', { name });
+    await button(/Graz → München/).click();
+    await button('Auf 90 %').click();
+    await expect.poll(() => plans.length).toBe(2);
+    await button('Route als Favorit speichern').click();
+    await expect
+      .poll(() => stored?.savedPlans?.[0]?.lockedChargerTargets)
+      .toEqual({ 'chg-ionity-radstadt': 90 });
+    await button('Zur Startseite').click();
+    await button(/Gespeicherte Routen/).click();
+    await button(/^Graz → München/).click();
+    await expect.poll(() => plans[2]?.lockedChargerTargets).toEqual({ 'chg-ionity-radstadt': 90 });
+  });
+
   test('6. A change on one device keeps what another device added (#70)', async ({ browser }) => {
     let stored: SyncedUserProfile | null = null;
     const openDevice = async () => {

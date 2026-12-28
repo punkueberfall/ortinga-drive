@@ -47,6 +47,7 @@ export function useTripActions({
     setStationNotes,
     setProfileDeletions,
     lockedChargerIds,
+    lockedChargerTargets,
     excludedChargerIds,
     setExcludedChargerIds,
   } = useFields(
@@ -63,6 +64,7 @@ export function useTripActions({
     'setStationNotes',
     'setProfileDeletions',
     'lockedChargerIds',
+    'lockedChargerTargets',
     'excludedChargerIds',
     'setExcludedChargerIds',
   );
@@ -125,6 +127,7 @@ export function useTripActions({
         options,
         vehicleId: activeVehicle.id,
         locked: lockedChargerIds,
+        lockedChargerTargets: { ...lockedChargerTargets },
         excluded: excludedChargerIds,
         savedAt: new Date().toISOString(),
       };

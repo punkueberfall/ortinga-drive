@@ -128,6 +128,23 @@ export function buildEffectivePlanRequest(input: PlanRequestInput): {
   return { payload, fingerprint };
 }
 
+export function savedStopConstraints(
+  plan: Pick<SavedRoutePlan, 'locked' | 'excluded' | 'lockedChargerTargets'>,
+  notes: StationNote[],
+) {
+  const excluded = new Set([
+    ...(plan.excluded ?? []),
+    ...notes.filter(isAvoidedStation).map((n) => n.stationId),
+  ]);
+  const locked = (plan.locked ?? []).filter((id) => !excluded.has(id));
+  const lockedTargets = Object.fromEntries(
+    Object.entries(plan.lockedChargerTargets ?? {}).filter(
+      ([id, pct]) => locked.includes(id) && Number.isFinite(pct) && pct >= 20 && pct <= 100,
+    ),
+  );
+  return { locked, lockedTargets };
+}
+
 export function sameJourney(a: SavedRoutePlan, b: RoutePlanResponse) {
   const left = [a.origin, ...(a.waypoints ?? []), a.destination];
   const right = [b.origin, ...(b.waypoints ?? []), b.destination];

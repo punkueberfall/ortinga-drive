@@ -26,6 +26,7 @@ describe('Hono API Endpoints', () => {
       }),
     });
     expect(pushRes.status).toBe(200);
+    expect(await pushRes.json()).toMatchObject({ persistence: 'memory', persistedToKv: false });
 
     const latestRes = await app.request('/api/telemetry/latest');
     expect(latestRes.status).toBe(200);
