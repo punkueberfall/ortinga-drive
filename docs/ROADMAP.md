@@ -100,13 +100,15 @@
 
 ## Upcoming Roadmap
 
+- **Reliability review** — [12 findings with regression criteria](excellence-review.md) cover charging advice, route and forecast consistency, profile edits, Android GPS and telemetry.
+
 - **Field validation** — collect consented, anonymized observations for [#117](https://github.com/punkueberfall/ortinga-drive/issues/117).
 - **Additional Bike-Rack & Roof-Box Vehicle Variants:** Expand rear bike-rack studio renders beyond VW ID.3 as community requests come in.
 
 ---
 
 ## Related Documentation
-- [Critical Engineering Excellence Review (v1.6 Audit)](https://github.com/punkueberfall/ortinga-drive/blob/main/docs/excellence-review.md)
+- [Engineering review and open findings (2026-12-28)](https://github.com/punkueberfall/ortinga-drive/blob/main/docs/excellence-review.md)
 - [Architecture Review & Roadmap (Repo Doc)](https://github.com/punkueberfall/ortinga-drive/blob/main/docs/architecture-review-and-roadmap.md)
 - [UI/UX Design Review (Repo Doc)](https://github.com/punkueberfall/ortinga-drive/blob/main/docs/ui-design-review.md)
 - [Open Issues](https://github.com/punkueberfall/ortinga-drive/issues?q=is%3Aissue+is%3Aopen)
