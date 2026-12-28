@@ -26,32 +26,18 @@ for (const night of [true, false]) {
           },
         }),
       };
-      await page.addInitScript(
-        (fixture) =>
-          localStorage.setItem(
-            'sbrp_trip_session_v1',
-            JSON.stringify({
-              plan: fixture,
-              plannedInputs: '',
-              adjustment: 0,
-              origin: fixture.origin,
-              destination: fixture.destination,
-              waypoints: fixture.waypoints,
-              cardView: 'result',
-              savedAt: Date.now(),
-            }),
-          ),
-        plan,
-      );
       await page.route('**/api/profile', (r) =>
         r.fulfill({ json: { ok: true, profile: null, kvEnabled: false } }),
       );
       await page.route('**/api/route/plan', (r) => r.fulfill({ json: plan }));
-      await page.goto('/');
+      // Use the real planner fingerprint. Restoring an empty one schedules a replan
+      // that resets the sheet to level 1 while the user is collapsing it.
+      await page.goto('/?o=0,0,Start&d=0,4,Finish&soc=90' + (night ? '&via=0,2,Hotel' : ''));
       const label = night ? '16 Std 50 Min' : '4 Std 50 Min';
       await expect(page.getByText(label, { exact: true }).first()).toBeVisible();
       const handle = page.getByRole('button', { name: /Ansicht ändern/ });
       await handle.press('Enter');
+      await expect(page.locator('.planner-scroll').locator('..')).toHaveClass(/88dvh/);
       await handle.press('Enter');
       await expect(handle).toHaveAttribute('aria-expanded', 'false');
       await expect(handle).toContainText(label);
