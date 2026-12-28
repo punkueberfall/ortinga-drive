@@ -61,6 +61,8 @@ export const SERVER_TEXTS: Record<string, string> = {
     'The OSRM routing service does not support: {}. The route was calculated without it.',
   'TomTom-Routing fehlgeschlagen ({}) — Fallback auf OSRM aktiv.':
     'TomTom routing failed ({}), OSRM is used instead.',
+  'TomTom lieferte keine Route.': 'TomTom returned no route.',
+  'OSRM konnte keine Route berechnen.': 'OSRM could not calculate a route.',
   'Hinweis: „Grenzen vermeiden“ wird nur mit aktivem TomTom-Key exakt unterstützt (OSRM ignoriert Grenzfilter).':
     'Note: “avoid borders” only works with a TomTom key (OSRM ignores it).',
   'Höhenprofil nicht verfügbar — Verbrauch ohne Steigungen berechnet. Bitte später neu planen.':

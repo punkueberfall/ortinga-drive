@@ -40,6 +40,11 @@ import {
   formatDuration,
 } from '../lib/exportRoute';
 import { formatDecimal, localeTag, useI18n } from '../lib/i18n';
+import {
+  describeReachability,
+  evaluateSpeedComparison,
+  isProvisionalPlan,
+} from '../lib/reachabilityMessage';
 import { serverText } from '../lib/serverTexts';
 import { formatTripTime } from '../lib/tripSchedule';
 import { MIN_OVERNIGHT_HOURS, OVERNIGHT_DEPARTURE_HOUR } from '../../shared/tripTimeline';
@@ -122,7 +127,7 @@ export function TripSummary({
   onSaveStationNote,
   onApplyCalibration,
 }: TripSummaryProps) {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
   const [activeTab, setActiveTab] = useState<'timeline' | 'physics'>('timeline');
   const [shareCopied, setShareCopied] = useState(false);
   const [sendingToCar, setSendingToCar] = useState(false);
@@ -175,9 +180,23 @@ export function TripSummary({
     }
   };
 
-  const speedOptions = outdated ? [] : (plan.speedOptions ?? []);
-  const readySpeeds = speedOptions.filter((opt) => opt.status === 'ready' && opt.reachable);
-  const fastestTime = Math.min(...readySpeeds.map((opt) => opt.totalTripTimeMin));
+  const [accepted, setAccepted] = useState<RoutePlanResponse | null>(null);
+  const canStart = !outdated && (status === 'ready' || (status === 'reserve' && accepted === plan));
+  const provisional = !outdated && isProvisionalPlan(plan, status);
+  const reachability = outdated
+    ? null
+    : describeReachability(plan, status, { lang, reserveAccepted: accepted === plan });
+  const speedComparison = evaluateSpeedComparison(
+    outdated ? [] : (plan.speedOptions ?? []),
+    plan,
+    lang,
+  );
+  const collapseRouteWarnings = Boolean(
+    reachability &&
+    reachability.kind !== 'reserve' &&
+    reachability.kind !== 'incomplete_route' &&
+    reachability.kind !== 'legacy_unreachable',
+  );
   const visits = itinerary(plan);
   const arrivalBand = arrivalSocBand(plan);
   const alpineDip = findAlpineDip(plan.profile);
@@ -191,10 +210,6 @@ export function TripSummary({
     costBreakdown.homeCostEur > 0.1 ||
     costBreakdown.estimatedTollsEur > 0;
   const finalLegKm = Math.max(0, summary.totalDistanceKm - (visits.at(-1)?.km ?? 0));
-  const [accepted, setAccepted] = useState<RoutePlanResponse | null>(null);
-  const missingChargers =
-    status === 'unreachable' && plan.chargerProvider === 'none' && plan.chargingStops.length === 0;
-  const canStart = !outdated && (status === 'ready' || (status === 'reserve' && accepted === plan));
   const schedule = plan.schedule;
   const departure = new Date(schedule?.departureTimeIso ?? (departureTimeIso || plan.computedAt));
   const eta = schedule
@@ -212,47 +227,13 @@ export function TripSummary({
             {t('Bisheriger Plan • noch nicht aktualisiert', 'Previous plan • not yet updated')}
           </p>
         ) : (
-          status !== 'ready' && (
-            <div role="alert" className={status === 'reserve' ? 'text-amber-200' : 'text-rose-200'}>
-              <h2 className="font-bold text-lg">
-                {missingChargers
-                  ? t('Ladestopp erforderlich', 'Charging stop required')
-                  : status === 'reserve'
-                    ? t('Reserve unterschritten', 'Below reserve target')
-                    : status === 'unreachable'
-                      ? t('Ziel nicht erreichbar', 'Destination unreachable')
-                      : t('Route unvollständig', 'Route incomplete')}
-              </h2>
-              <p className="text-sm">
-                {missingChargers
-                  ? t(
-                      'Die Reichweite reicht nicht bis zum Ziel. Für diese Strecke liegen keine passenden Ladestationen vor.',
-                      'Range is not sufficient to reach the destination. No matching chargers were found along this route.',
-                    )
-                  : status === 'unreachable'
-                    ? t(
-                        'Der Akku reicht für mindestens eine Etappe nicht aus. Prüfe Startladung, Tempo oder Ladefilter.',
-                        'Battery is not sufficient for at least one leg. Check start SoC, speed, or charger filters.',
-                      )
-                    : status === 'reserve'
-                      ? t(
-                          'Der berechnete Ladestand fällt unter deine Vorgabe.',
-                          'Projected arrival SoC falls below your configured minimum.',
-                        )
-                      : t(
-                          'Strecke, Zufahrt oder ein festgelegter Ladestopp konnte nicht bestätigt werden.',
-                          'Route, approach, or a pinned charging stop could not be confirmed.',
-                        )}
-              </p>
-              {missingChargers && (
-                <button
-                  type="button"
-                  className="mt-3 min-h-11 w-full rounded-xl bg-brand-fill px-3 py-2 font-bold text-on-brand-fill"
-                  onClick={onRetry}
-                >
-                  {t('Ladestationen erneut suchen', 'Search chargers again')}
-                </button>
-              )}
+          reachability && (
+            <div
+              role="alert"
+              className={reachability.tone === 'amber' ? 'text-amber-200' : 'text-rose-200'}
+            >
+              <h2 className="font-bold text-lg">{reachability.title}</h2>
+              <p className="text-sm">{reachability.guidance}</p>
             </div>
           )
         )}
@@ -266,6 +247,17 @@ export function TripSummary({
               <span className="num text-sm font-semibold text-slate-300">
                 {summary.totalDistanceKm.toFixed(0)} km
               </span>
+              {provisional && (
+                <span
+                  className="rounded-md border border-amber-400/40 bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-bold text-amber-200"
+                  title={t(
+                    'Vorläufige Schätzung ohne bestätigte vollständige Ladestopps',
+                    'Provisional estimate without confirmed complete charging stops',
+                  )}
+                >
+                  {t('Vorläufig', 'Provisional')}
+                </span>
+              )}
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-300 num">
               {(plan.chargingStops.length > 0 || overnightTimeMin > 0) && (
@@ -308,12 +300,16 @@ export function TripSummary({
             )}`}
           >
             <span className="text-[10px] font-semibold uppercase tracking-wider opacity-80 max-[359px]:max-w-16 max-[359px]:text-right">
-              {canStart ? `${t('Ankunft', 'Arrival')} ${arrivalLabel}` : t('Ziel', 'Arrival')}
+              {canStart
+                ? `${t('Ankunft', 'Arrival')} ${arrivalLabel}`
+                : provisional
+                  ? `${t('Ziel', 'Arrival')} · ${t('Vorläufig', 'Provisional')}`
+                  : t('Ziel', 'Arrival')}
             </span>
             <span className="text-base font-extrabold leading-tight">
               {summary.arrivalSocPct < 0 ? '—' : Math.round(summary.arrivalSocPct) + ' %'}
             </span>
-            {arrivalBand && summary.arrivalSocPct >= 0 && (
+            {!provisional && arrivalBand && summary.arrivalSocPct >= 0 && (
               <span
                 className="text-[10px] font-semibold opacity-80"
                 title={t(
@@ -409,7 +405,7 @@ export function TripSummary({
 
         {/* Warnings (only if present) */}
         {plan.warnings.length > 0 && (
-          <details open={!missingChargers} className="space-y-1.5">
+          <details open={!collapseRouteWarnings} className="space-y-1.5">
             <summary className="cursor-pointer text-sm text-amber-200">
               {t('Hinweise zur Route', 'Route notes')} ({plan.warnings.length})
             </summary>
@@ -425,7 +421,7 @@ export function TripSummary({
           </details>
         )}
 
-        {!outdated && status !== 'ready' && (
+        {reachability && (
           <div className="space-y-2">
             {status === 'reserve' && (
               <label className="flex items-center gap-3 py-2 text-sm text-amber-200">
@@ -441,18 +437,22 @@ export function TripSummary({
             <div className="flex gap-2 text-sm font-bold">
               <button
                 type="button"
-                className="flex-1 rounded-xl p-3 bg-white text-slate-950"
-                onClick={onAdjust}
+                className={
+                  reachability.primaryAction === 'retry'
+                    ? 'flex-1 rounded-xl bg-brand-fill p-3 text-on-brand-fill cursor-pointer'
+                    : 'flex-1 rounded-xl bg-white p-3 text-slate-950 cursor-pointer'
+                }
+                onClick={reachability.primaryAction === 'retry' ? onRetry : onAdjust}
               >
-                {t('Ladefilter ändern', 'Change charger filters')}
+                {reachability.primaryActionLabel}
               </button>
-              {!missingChargers && (
+              {reachability.secondaryAction && reachability.secondaryActionLabel && (
                 <button
                   type="button"
-                  className="flex-1 rounded-xl bg-slate-800 p-3"
-                  onClick={onRetry}
+                  className="flex-1 rounded-xl bg-slate-800 p-3 text-slate-100 cursor-pointer"
+                  onClick={reachability.secondaryAction === 'retry' ? onRetry : onAdjust}
                 >
-                  {t('Neu berechnen', 'Recalculate')}
+                  {reachability.secondaryActionLabel}
                 </button>
               )}
             </div>
@@ -610,7 +610,7 @@ export function TripSummary({
       )}
 
       {/* Physics-Backed Highway Speed Sweet-Spot Advisor */}
-      {speedOptions.length >= 2 && (
+      {speedComparison.items.length >= 2 && (
         <section
           aria-label={t('Tempo-Vergleich', 'Speed comparison')}
           className="rounded-2xl border border-white/10 bg-field p-3 space-y-2"
@@ -626,16 +626,20 @@ export function TripSummary({
           </div>
           <div
             className={`grid gap-1.5 ${
-              speedOptions.length >= 4 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'
+              speedComparison.items.length >= 4 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'
             }`}
           >
-            {speedOptions.map((opt) => {
+            {speedComparison.items.map((item) => {
+              const {
+                option: opt,
+                selectable,
+                isFastest,
+                provisional: optProvisional,
+                statusLabel,
+              } = item;
               const isCurrent =
                 maxHighwaySpeedKmh !== undefined &&
                 Math.abs(opt.maxHighwaySpeedKmh - maxHighwaySpeedKmh) <= 2;
-              const isFastest = readySpeeds.includes(opt) && opt.totalTripTimeMin === fastestTime;
-              const selectable =
-                opt.reachable && (opt.status === 'ready' || opt.status === 'reserve');
               return (
                 <button
                   key={opt.maxHighwaySpeedKmh}
@@ -656,32 +660,28 @@ export function TripSummary({
                       </span>
                     )}
                   </div>
-                  {opt.status !== 'ready' && (
+                  {statusLabel && (
                     <div className="mt-1 text-[11px] font-semibold text-amber-300">
-                      {opt.status === 'reserve'
-                        ? t('Unter Reserve', 'Below reserve')
-                        : opt.status === 'unreachable'
-                          ? t('Nicht erreichbar', 'Unreachable')
-                          : t('Nicht bestätigt', 'Unconfirmed')}
+                      {statusLabel}
                     </div>
                   )}
-                  <div className="mt-1 text-sm font-bold text-white">
+                  <div
+                    className={`mt-1 text-sm font-bold ${
+                      optProvisional ? 'text-slate-400' : 'text-white'
+                    }`}
+                  >
                     {formatDuration(opt.totalTripTimeMin)}
                   </div>
                   <div className="text-[10px] text-slate-400">
                     {opt.stopCount}× ⚡ · ~{formatDecimal(opt.estimatedChargingCostEur, 2)} €
+                    {optProvisional ? ` · ${t('Vorläufig', 'Provisional')}` : ''}
                   </div>
                 </button>
               );
             })}
           </div>
-          {readySpeeds.length === 0 && (
-            <p className="text-xs text-amber-300">
-              {t(
-                'Kein vorgeschlagenes Tempo erfüllt alle Vorgaben.',
-                'None of these speeds meets all trip requirements.',
-              )}
-            </p>
+          {speedComparison.footerMessage && (
+            <p className="text-xs text-amber-300">{speedComparison.footerMessage}</p>
           )}
         </section>
       )}
