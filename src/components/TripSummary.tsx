@@ -26,16 +26,10 @@ import {
   Play,
   Route as RouteIcon,
   Share2,
-  Sparkles,
   Zap,
 } from 'lucide-react';
 import { useState } from 'react';
-import type {
-  CalibrationEntry,
-  ChargerStation,
-  RoutePlanResponse,
-  StationNote,
-} from '../../shared/types';
+import type { CalibrationEntry, RoutePlanResponse, StationNote } from '../../shared/types';
 import type { CarHandoffResult } from '../lib/apiClient';
 import {
   buildAppleMapsUrl,
@@ -44,11 +38,12 @@ import {
   downloadGpxFile,
   formatDuration,
 } from '../lib/exportRoute';
-import { apiFetch, readJson } from '../lib/apiClient';
-import { formatDecimal, localeTag, localized, useI18n } from '../lib/i18n';
+import { formatDecimal, localeTag, useI18n } from '../lib/i18n';
 import { serverText } from '../lib/serverTexts';
 import { ChargingStopCard } from './trip/ChargingStopCard';
 import { DestinationChargersSection } from './trip/DestinationChargersSection';
+import { useDestinationChargers } from './trip/useDestinationChargers';
+import { TripAdvisories } from './trip/TripAdvisories';
 import { PhysicsWeatherTab } from './trip/PhysicsWeatherTab';
 
 interface TripSummaryProps {
@@ -131,11 +126,7 @@ export function TripSummary({
   const [carHandoff, setCarHandoff] = useState<CarHandoffResult | null>(null);
   const [editingNoteStationId, setEditingNoteStationId] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
-  const [expandedTollId, setExpandedTollId] = useState<string | null>(null);
   const [showCostBreakdown, setShowCostBreakdown] = useState(false);
-  const [destChargers, setDestChargers] = useState<ChargerStation[] | null>(null);
-  const [loadingDestChargers, setLoadingDestChargers] = useState(false);
-  const [destChargersError, setDestChargersError] = useState<string | null>(null);
   // The summary stays mounted across re-plans (tab and note editing survive); results that
   // belong to the previous plan are reset when a new plan arrives.
   const [shownPlan, setShownPlan] = useState(plan);
@@ -143,14 +134,13 @@ export function TripSummary({
     setShownPlan(plan);
     setCarHandoff(null);
     setShareCopied(false);
-    const d0 = shownPlan.destination;
-    const d1 = plan.destination;
-    if (d0.lat !== d1.lat || d0.lng !== d1.lng) {
-      setDestChargers(null);
-      setDestChargersError(null);
-    }
   }
   const { summary, weather } = plan;
+  const destinationChargers = useDestinationChargers({
+    destination: plan.roundTrip ? plan.origin : plan.destination,
+    tomtomKey,
+    econtrolKey,
+  });
 
   const findNote = (stationId: string) =>
     stationNotes.find((n) => n.stationId === stationId) ?? null;
@@ -164,43 +154,6 @@ export function TripSummary({
       setCarHandoff(result);
     } finally {
       setSendingToCar(false);
-    }
-  };
-
-  const handleLoadDestChargers = async () => {
-    if (destChargers !== null) {
-      setDestChargers(null);
-      return;
-    }
-    setLoadingDestChargers(true);
-    try {
-      const res = await apiFetch('/api/chargers/nearby', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          lat: (plan.roundTrip ? plan.origin : plan.destination).lat,
-          lng: (plan.roundTrip ? plan.origin : plan.destination).lng,
-          radiusM: 1600,
-          tomtomApiKey: tomtomKey || undefined,
-          econtrolApiKey: econtrolKey || undefined,
-        }),
-      });
-      const data = await readJson<{ chargers?: ChargerStation[] }>(res);
-      setDestChargersError(null);
-      setDestChargers(data.chargers ?? []);
-    } catch (e) {
-      // An error must not read as "no chargers nearby".
-      setDestChargersError(
-        e instanceof Error
-          ? e.message
-          : localized(
-              'Ladestationen konnten nicht geladen werden.',
-              'Could not load charging stations.',
-            ),
-      );
-      setDestChargers(null);
-    } finally {
-      setLoadingDestChargers(false);
     }
   };
 
@@ -713,64 +666,10 @@ export function TripSummary({
         </section>
       )}
 
-      {/* AT/EU Toll, Section Toll & IG-L Advisories (tap-expandable for mobile touch) */}
-      {plan.tollAdvisories && plan.tollAdvisories.length > 0 && (
-        <div className="space-y-1.5">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {plan.tollAdvisories.map((toll) => {
-              const expanded = expandedTollId === toll.id;
-              return (
-                <button
-                  key={toll.id}
-                  type="button"
-                  aria-expanded={expanded}
-                  onClick={() => setExpandedTollId(expanded ? null : toll.id)}
-                  title={serverText(toll.detail)}
-                  className={`inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
-                    toll.kind === 'igl'
-                      ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
-                      : toll.kind === 'section-toll'
-                        ? 'border-amber-500/35 bg-amber-500/10 text-amber-200'
-                        : 'border-slate-700 bg-card text-slate-300'
-                  } ${expanded ? 'ring-2 ring-brand/50' : ''}`}
-                >
-                  <span>{toll.country}</span>
-                  <span>•</span>
-                  <span>{serverText(toll.label)}</span>
-                </button>
-              );
-            })}
-          </div>
-          {expandedTollId &&
-            (() => {
-              const activeToll = plan.tollAdvisories.find((x) => x.id === expandedTollId);
-              if (!activeToll) return null;
-              return (
-                <div className="rounded-xl border border-white/10 bg-card px-3 py-2 text-xs text-slate-200">
-                  <span className="font-bold text-white">
-                    {activeToll.country} · {serverText(activeToll.label)}:
-                  </span>{' '}
-                  {serverText(activeToll.detail)}
-                </div>
-              );
-            })()}
-        </div>
-      )}
-
-      {/* Holiday Subscription Break-Even Advice ("Lohnt sich ein 1-Monats-Abo?") */}
-      {plan.subscriptionAdvice && plan.subscriptionAdvice.length > 0 && (
-        <div className="flex items-start gap-2 rounded-2xl border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-200">
-          <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
-          <div>
-            <div className="font-bold text-emerald-100">
-              {t('Urlaubs-Abo-Tipp', 'Holiday subscription tip')}
-            </div>
-            <div className="text-[11px] text-emerald-200/90">
-              {serverText(plan.subscriptionAdvice[0].summary)}
-            </div>
-          </div>
-        </div>
-      )}
+      <TripAdvisories
+        tollAdvisories={plan.tollAdvisories}
+        subscriptionAdvice={plan.subscriptionAdvice}
+      />
 
       {/* Post-trip calibration sits above the timeline ONLY right after finishing a drive */}
       {canStart && onApplyCalibration && reviewTrip && (
@@ -926,12 +825,7 @@ export function TripSummary({
               </span>
             </div>
 
-            <DestinationChargersSection
-              chargers={destChargers}
-              loading={loadingDestChargers}
-              error={destChargersError}
-              onToggleLoad={handleLoadDestChargers}
-            />
+            <DestinationChargersSection {...destinationChargers} />
           </div>
         </div>
       )}

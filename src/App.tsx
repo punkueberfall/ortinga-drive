@@ -1,3 +1,4 @@
+import { lazy, Suspense, useLayoutEffect, useRef } from 'react';
 import { PlacesPanel } from './components/PlacesPanel';
 import { ChevronDown, ChevronRight, ChevronUp, Loader2, Zap } from 'lucide-react';
 import { isSessionExpiredMessage, LOGIN_PATH } from './lib/apiClient';
@@ -13,8 +14,10 @@ import { Dialogs } from './panels/Dialogs';
 import { HomePanel } from './panels/HomePanel';
 import { DestinationsPanel } from './panels/DestinationsPanel';
 import { SavedPanel } from './panels/SavedPanel';
-import { lazy, Suspense } from 'react';
 import { DrivePanel } from './panels/DrivePanel';
+import { useHasSidePanel } from './lib/sidePanel';
+import { useTripProgress } from './lib/useTripProgress';
+import { CompactDriveProgress } from './components/CompactDriveProgress';
 const ResultPanel = lazy(() =>
   import('./panels/ResultPanel').then((m) => ({ default: m.ResultPanel })),
 );
@@ -52,6 +55,7 @@ export default function App() {
     panelOpen,
     setPanelOpen,
     liveSocReading,
+    setLiveGpsPos,
   } = useFields(
     'homePlace',
     'workPlace',
@@ -66,7 +70,29 @@ export default function App() {
     'panelOpen',
     'setPanelOpen',
     'liveSocReading',
+    'setLiveGpsPos',
   );
+  const driveProgress = useTripProgress(
+    cardView === 'drive' ? plan : null,
+    liveSocReading,
+    setLiveGpsPos,
+  );
+  const hasSidePanel = useHasSidePanel();
+  const desktopPlannerHidden = hasSidePanel && !panelOpen;
+  const openerRef = useRef<HTMLButtonElement>(null);
+  const plannerRef = useRef<HTMLElement>(null);
+  const sheetHandleRef = useRef<HTMLButtonElement>(null);
+  const focusPlannerOnOpen = useRef(false);
+  useLayoutEffect(() => {
+    if (desktopPlannerHidden) {
+      openerRef.current?.focus();
+    } else if (hasSidePanel && focusPlannerOnOpen.current) {
+      plannerRef.current?.focus();
+    } else if (!hasSidePanel && document.activeElement === openerRef.current) {
+      sheetHandleRef.current?.focus();
+    }
+    focusPlannerOnOpen.current = false;
+  }, [desktopPlannerHidden, hasSidePanel]);
   return (
     <div
       className="planner relative h-full w-full overflow-hidden bg-app text-slate-100"
@@ -83,7 +109,13 @@ export default function App() {
       {!panelOpen && (
         <button
           type="button"
-          onClick={() => setPanelOpen(true)}
+          ref={openerRef}
+          aria-controls="planner-panel"
+          aria-expanded={false}
+          onClick={() => {
+            focusPlannerOnOpen.current = true;
+            setPanelOpen(true);
+          }}
           className="hidden lg:flex fixed left-4 top-4 z-30 h-12 items-center gap-2.5 rounded-full border border-white/10 bg-surface/95 px-4 text-sm font-bold text-white shadow-2xl backdrop-blur-xl hover:bg-field transition cursor-pointer"
         >
           <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-fill text-on-brand-fill">
@@ -96,6 +128,11 @@ export default function App() {
 
       {/* FLOATING PLANNER CARD (Desktop left) + BOTTOM SHEET (Mobile) */}
       <aside
+        id="planner-panel"
+        ref={plannerRef}
+        tabIndex={-1}
+        inert={desktopPlannerHidden}
+        aria-hidden={desktopPlannerHidden || undefined}
         style={sheet.style}
         className={`fixed z-20 flex flex-col overflow-hidden border border-white/10 bg-surface/96 shadow-2xl backdrop-blur-2xl transition-all duration-300
           inset-x-0 bottom-0 pb-[env(safe-area-inset-bottom)] lg:pb-0 rounded-t-[28px] lg:rounded-[28px] lg:inset-auto lg:left-[max(1rem,env(safe-area-inset-left))] lg:top-4 lg:max-h-[calc(100vh-32px)] lg:w-[412px]
@@ -115,6 +152,7 @@ export default function App() {
         {/* Mobile Sheet Handle */}
         <button
           type="button"
+          ref={sheetHandleRef}
           {...sheet.handle}
           className="flex touch-none shrink-0 lg:hidden w-full flex-col items-center px-4 pt-2.5 pb-2 text-left"
         >
@@ -127,20 +165,8 @@ export default function App() {
                   'Replan failed. Previous route active.',
                 )}
               </span>
-            ) : plan && cardView === 'drive' && !mobileSheetExpanded ? (
-              <div className="flex items-center gap-2 text-xs num">
-                <span className="inline-flex items-center gap-1 rounded-full bg-brand-fill px-2 py-0.5 font-extrabold text-on-brand-fill">
-                  {Math.round(liveSocReading?.socPct ?? plan.summary.startSocPct)}%
-                </span>
-                <span className="text-sm font-extrabold text-white">
-                  {formatDuration(plan.summary.totalTripTimeMin)}
-                </span>
-                <span className="truncate text-slate-300">
-                  {plan.chargingStops[0]
-                    ? `⚡ ${Math.round(plan.chargingStops[0].distanceFromStartKm)} km`
-                    : `${t('Ziel', 'Dest')} ${Math.round(plan.summary.arrivalSocPct)}%`}
-                </span>
-              </div>
+            ) : driveProgress && !mobileSheetExpanded ? (
+              <CompactDriveProgress progress={driveProgress} />
             ) : plan && cardView === 'result' && !mobileSheetExpanded ? (
               <div className="flex items-center gap-2 text-xs num">
                 <span className="text-sm font-extrabold text-white">
@@ -244,7 +270,7 @@ export default function App() {
               <ResultPanel planner={planner} />
             </Suspense>
           )}
-          {cardView === 'drive' && <DrivePanel planner={planner} />}
+          {driveProgress && <DrivePanel planner={planner} progress={driveProgress} />}
           {cardView === 'places' && (
             <PlacesPanel
               home={homePlace}
