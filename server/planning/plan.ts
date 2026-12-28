@@ -59,16 +59,30 @@ export async function planTrip(
     departureTimeMs,
   };
   const results = [await evaluateRoute(rawRoutes[0], context)];
-  for (const altRoute of rawRoutes.slice(1, 2)) {
-    const result = await evaluateRoute(altRoute, context).catch(() => null);
-    if (result) results.push(result);
+  // Skip evaluating alternative corridors on long routes (> 900 km) so total upstream
+  // fetches stay safely under the Cloudflare Workers Free-Tier 50-subrequest limit.
+  const maxAltCorridorKm = 900;
+  if (rawRoutes[0].totalDistanceKm <= maxAltCorridorKm) {
+    for (const altRoute of rawRoutes.slice(1, 2)) {
+      const result = await evaluateRoute(altRoute, context).catch(() => null);
+      if (result) results.push(result);
+    }
   }
 
   const allLockedIds = Array.from(
     new Set([...(req.lockedChargerIds ?? []), ...Object.keys(req.lockedChargerTargets ?? {})]),
   );
   const status = (r: RoutePlanResponse) => routeStatus(r, req.options, allLockedIds);
-  const rank = (r: RoutePlanResponse) => ({ ready: 0, reserve: 1 })[status(r) as string] ?? 2;
+  const rank = (r: RoutePlanResponse) => {
+    const st = status(r);
+    if (st === 'ready') {
+      const provisionalReady =
+        Boolean(r.diagnostics?.incompleteChargerData) && !r.summary.reachableWithoutCharging;
+      return provisionalReady ? 1 : 0;
+    }
+    if (st === 'reserve') return 2;
+    return 3;
+  };
   const goal = req.options.routeOptimizationGoal;
   // Stable sort: ties, and the whole scenic goal, keep the provider's order.
   const [winner, ...others] = results.sort(({ response: a }, { response: b }) => {
@@ -90,7 +104,7 @@ export async function planTrip(
 
   const alternatives: RouteAlternativeOption[] = [];
   for (const { response: candidate } of others) {
-    if (rank(candidate) === 2) continue;
+    if (rank(candidate) >= 3) continue;
     const number = alternatives.length + 1;
     alternatives.push({
       ...candidate,

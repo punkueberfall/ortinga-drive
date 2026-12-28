@@ -450,16 +450,51 @@ async function searchTomTomAlongRoute(
     );
   }
 
-  // Deduplicate & keep top highway stations; live availability is fetched after optimization
-  // only for the actually planned charging stops (saves 13-45 subrequests per trip!).
+  // Deduplicate & retain top stations stratified across routeKm buckets so dense high-power
+  // hubs in one country cannot evict valid chargers in sparser regions on long corridors.
   const maxStations = Math.min(240, Math.max(110, Math.ceil(totalKm / 12)));
-  const entries = Array.from(rawStations.values())
-    .sort((a, b) => {
-      const aScore = a.station.maxPowerKw - a.station.distanceFromRouteKm * 20;
-      const bScore = b.station.maxPowerKw - b.station.distanceFromRouteKm * 20;
-      return bScore - aScore;
-    })
-    .slice(0, maxStations);
+  const scoreEntry = (e: { station: ChargerStation }) =>
+    e.station.maxPowerKw - e.station.distanceFromRouteKm * 20;
+  const allEntries = Array.from(rawStations.values());
+  let entries = allEntries;
+  if (allEntries.length > maxStations) {
+    const bucketSpanKm = Math.max(80, Math.ceil(totalKm / 24));
+    const bucketCount = Math.max(1, Math.ceil(Math.max(1, totalKm) / bucketSpanKm));
+    const buckets: Array<Array<{ station: ChargerStation; availabilityId?: string }>> = Array.from(
+      { length: bucketCount },
+      () => [],
+    );
+    for (const entry of allEntries) {
+      const bIdx = Math.min(
+        bucketCount - 1,
+        Math.max(0, Math.floor(entry.station.routeKm / bucketSpanKm)),
+      );
+      buckets[bIdx].push(entry);
+    }
+    for (const bucket of buckets) {
+      bucket.sort((a, b) => scoreEntry(b) - scoreEntry(a));
+    }
+    const perBucketQuota = Math.max(4, Math.floor(maxStations / bucketCount));
+    const selectedIds = new Set<string>();
+    const stratified: Array<{ station: ChargerStation; availabilityId?: string }> = [];
+    for (const bucket of buckets) {
+      for (const entry of bucket.slice(0, perBucketQuota)) {
+        if (stratified.length >= maxStations) break;
+        selectedIds.add(entry.station.id);
+        stratified.push(entry);
+      }
+    }
+    if (stratified.length < maxStations) {
+      const remaining = allEntries
+        .filter((e) => !selectedIds.has(e.station.id))
+        .sort((a, b) => scoreEntry(b) - scoreEntry(a));
+      for (const entry of remaining) {
+        if (stratified.length >= maxStations) break;
+        stratified.push(entry);
+      }
+    }
+    entries = stratified;
+  }
 
   const uncoveredIntervals = mergeDistanceIntervals(
     slices.flatMap((slice) => findUncoveredIntervals(slice, coveredAnchors)),
@@ -570,34 +605,41 @@ out body center;`;
 
   let elements: OsmElement[] = [];
   let receivedCompleteResponse = false;
+  let lastError: unknown;
 
-  try {
-    elements = await Promise.any(
-      OVERPASS_ENDPOINTS.map(async (endpoint) => {
-        const res = await fetchWithTimeout(endpoint, {
-          method: 'POST',
-          retries: 0,
-          headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
-            'User-Agent': 'OrtingaDrive/1.0',
-          },
-          body: `data=${encodeURIComponent(query)}`,
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = (await res.json()) as { elements?: OsmElement[]; remark?: string };
-        // Overpass can return a timeout with HTTP 200 and partial elements.
-        if (data.remark || !Array.isArray(data.elements))
-          throw new Error('Incomplete Overpass response');
-        receivedCompleteResponse = true;
-        if (!data.elements.length) {
-          throw new Error('Empty');
-        }
-        return data.elements;
-      }),
-    );
-  } catch (err) {
-    if (!receivedCompleteResponse)
-      logEvent('warn', 'overpass_chargers_failed', { error: errorName(err) });
+  // Query Overpass mirrors sequentially with failover instead of firing all 3 mirrors
+  // simultaneously — uses 1 fetch subrequest when healthy instead of 3 (Cloudflare 50-cap).
+  for (const endpoint of OVERPASS_ENDPOINTS) {
+    try {
+      const res = await fetchWithTimeout(endpoint, {
+        method: 'POST',
+        retries: 0,
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'User-Agent': 'OrtingaDrive/1.0',
+        },
+        body: `data=${encodeURIComponent(query)}`,
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = (await res.json()) as { elements?: OsmElement[]; remark?: string };
+      // Overpass can return a timeout with HTTP 200 and partial elements.
+      if (data.remark || !Array.isArray(data.elements)) {
+        throw new Error('Incomplete Overpass response');
+      }
+      receivedCompleteResponse = true;
+      if (data.elements.length > 0) {
+        elements = data.elements;
+        break;
+      }
+      // Valid empty response from primary mirror: no need to burn extra subrequests on replicas.
+      elements = [];
+      break;
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  if (!receivedCompleteResponse) {
+    logEvent('warn', 'overpass_chargers_failed', { error: errorName(lastError) });
     elements = [];
   }
 
@@ -711,19 +753,25 @@ export function mergeCorridorStations(
   const kept: ChargerStation[] = [];
 
   const insert = (candidate: ChargerStation) => {
-    const matchIdx = kept.findIndex((existing) => stationsMatch(existing, candidate));
+    // Always check exact ID first so two distinct locked stations within 250 m never collide
+    // and duplicate when an incoming supplement re-emits the second locked station.
+    const exactIdx = kept.findIndex((existing) => existing.id === candidate.id);
+    if (exactIdx !== -1) {
+      kept[exactIdx] = mergeStationPair(kept[exactIdx], candidate);
+      return;
+    }
+
+    const matchIdx = kept.findIndex(
+      (existing) =>
+        !(lockedSet.has(existing.id) && lockedSet.has(candidate.id)) &&
+        stationsMatch(existing, candidate),
+    );
     if (matchIdx === -1) {
       kept.push(cloneStation(candidate));
       return;
     }
 
     const existing = kept[matchIdx];
-    // Never collapse two distinct locked stations into one.
-    if (existing.id !== candidate.id && lockedSet.has(existing.id) && lockedSet.has(candidate.id)) {
-      kept.push(cloneStation(candidate));
-      return;
-    }
-
     if (lockedSet.has(candidate.id) && !lockedSet.has(existing.id)) {
       kept[matchIdx] = mergeStationPair(cloneStation(candidate), existing);
     } else {
@@ -888,31 +936,13 @@ export async function findCorridorChargers(
   const warnings: string[] = [];
   const providersTried: ChargerProviderName[] = [];
 
-  const ocmPromise = ocmApiKey
-    ? searchOcmAlongRoute(routePoints, ocmApiKey)
-    : Promise.resolve({
-        stations: [] as ChargerStation[],
-        warning: undefined,
-        partialFailure: false,
-        uncoveredIntervals: [] as DistanceInterval[],
-        coveredAnchors: [] as CorridorAnchor[],
-      });
-
   const tomtom = tomtomApiKey ? await searchTomTomAlongRoute(routePoints, tomtomApiKey) : undefined;
   if (tomtomApiKey) providersTried.push('tomtom');
 
   if (tomtom?.stations.length && !tomtom.partialFailure) {
-    const ocm = await ocmPromise;
-    if (ocmApiKey) providersTried.push('ocm');
-
     const contributing = new Set<ChargerProviderName>(['tomtom']);
-    if (ocm.stations.length) contributing.add('ocm');
-
-    const initialChargers = mergeCorridorStations(tomtom.stations, ocm.stations);
-    const geometricUncovered = findUncoveredIntervals(routePoints, [
-      ...tomtom.coveredAnchors,
-      ...ocm.coveredAnchors,
-    ]);
+    const initialChargers = tomtom.stations;
+    const geometricUncovered = findUncoveredIntervals(routePoints, tomtom.coveredAnchors);
     const sparseIntervals = findSparseStationIntervals(routePoints, initialChargers);
     const supplementTargets = mergeDistanceIntervals([...geometricUncovered, ...sparseIntervals]);
 
@@ -927,33 +957,70 @@ export async function findCorridorChargers(
       };
     }
 
-    // Even after TomTom HTTP 200, supplement missing/sparse corridor sections via Overpass.
+    // Even after TomTom HTTP 200, supplement missing/sparse corridor sections via Overpass
+    // (and targeted OCM anchors only if Overpass is unavailable, preserving the Workers 50-subrequest budget).
     const supplement = await supplementCorridorChargers(routePoints, supplementTargets, {
       existingChargers: initialChargers,
-      excludeProviders: ocmApiKey ? ['tomtom', 'ocm'] : ['tomtom'],
+      excludeProviders: ['tomtom', 'ocm'],
     });
     providersTried.push(...(supplement.providersTried ?? []));
     if (supplement.chargers.some((c) => c.source === 'overpass')) {
       contributing.add('overpass');
     }
 
-    const uncoveredIntervals = supplement.partial ? supplementTargets : [];
-    const partial = supplement.partial || uncoveredIntervals.length > 0;
+    let finalChargers = supplement.chargers;
+    let remainingUncovered = supplement.partial ? supplementTargets : [];
+    let partial = supplement.partial || remainingUncovered.length > 0;
+
+    if (partial && ocmApiKey) {
+      const ocmSupplement = await supplementCorridorChargers(routePoints, supplementTargets, {
+        ocmApiKey,
+        existingChargers: finalChargers,
+        excludeProviders: ['tomtom', 'overpass'],
+        maxAnchorsPerProvider: 6,
+      });
+      providersTried.push(...(ocmSupplement.providersTried ?? []));
+      finalChargers = ocmSupplement.chargers;
+      if (finalChargers.some((c) => c.source === 'openchargemap')) {
+        contributing.add('ocm');
+      }
+      remainingUncovered = ocmSupplement.uncoveredIntervals;
+      partial = ocmSupplement.partial || remainingUncovered.length > 0;
+    }
+
     if (partial) {
       warnings.push(INCOMPLETE_CHARGER_DATA_WARNING);
     }
 
     return {
-      chargers: supplement.chargers,
-      provider: deriveProviderLabel(supplement.chargers, contributing),
+      chargers: finalChargers,
+      provider: deriveProviderLabel(finalChargers, contributing),
       warnings,
       partial,
-      uncoveredIntervals,
+      uncoveredIntervals: remainingUncovered,
       providersTried,
     };
   }
 
-  const [osm, ocm] = await Promise.all([searchOverpassAlongRoute(routePoints), ocmPromise]);
+  const ocmTargets =
+    tomtom?.stations.length && tomtom.uncoveredIntervals.length > 0
+      ? tomtom.uncoveredIntervals
+      : undefined;
+  const [osm, ocm] = await Promise.all([
+    searchOverpassAlongRoute(routePoints),
+    ocmApiKey
+      ? searchOcmAlongRoute(routePoints, ocmApiKey, {
+          targetIntervals: ocmTargets,
+          maxAnchors: tomtom?.stations.length ? 6 : undefined,
+        })
+      : Promise.resolve({
+          stations: [] as ChargerStation[],
+          warning: undefined,
+          partialFailure: false,
+          uncoveredIntervals: [] as DistanceInterval[],
+          coveredAnchors: [] as CorridorAnchor[],
+        }),
+  ]);
   providersTried.push('overpass');
   if (ocmApiKey) providersTried.push('ocm');
 

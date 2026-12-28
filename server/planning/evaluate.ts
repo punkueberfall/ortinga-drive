@@ -60,6 +60,8 @@ const MAX_SUPPLEMENT_RETRIES = 2;
 const SUPPLEMENT_GAP_PAD_KM = 15;
 const SUPPLEMENT_MAX_ANCHORS_PER_PROVIDER = 6;
 const SUPPLEMENT_MAX_OVERPASS_SLICES = 8;
+const INCOMPLETE_CHARGER_DATA_WARNING =
+  'Die Ladesuche konnte keine vollständigen Daten abrufen. Bitte erneut versuchen.';
 
 function intervalsOverlap(a: DistanceInterval, b: DistanceInterval, toleranceKm = 1): boolean {
   return a.startKm <= b.endKm + toleranceKm && b.startKm <= a.endKm + toleranceKm;
@@ -258,8 +260,13 @@ export async function evaluateRoute(rawRoute: RawRouteResult, context: PlanningC
       ]);
       if (supplement.partial || uncoveredIntervals.length > 0) {
         incompleteChargerData = true;
-      } else if ((chargerRes.uncoveredIntervals?.length ?? 0) > 0) {
-        incompleteChargerData = uncoveredIntervals.length > 0;
+      } else {
+        incompleteChargerData = false;
+        for (let i = chargerWarnings.length - 1; i >= 0; i--) {
+          if (chargerWarnings[i] === INCOMPLETE_CHARGER_DATA_WARNING) {
+            chargerWarnings.splice(i, 1);
+          }
+        }
       }
 
       if (!hasNewOrUpgraded) break;
@@ -472,7 +479,12 @@ export async function evaluateRoute(rawRoute: RawRouteResult, context: PlanningC
   if (finalEnergyStatus !== 'ready') {
     const gap = opt.unresolvedGap ?? base.opt.unresolvedGap;
     const filteredOutCount = gap?.filteredOutCount ?? 0;
-    const reason: ReachabilityFailureReason = incompleteChargerData
+    const gapAffectedByIncompleteData =
+      incompleteChargerData &&
+      (!gap ||
+        uncoveredIntervals.length === 0 ||
+        uncoveredIntervals.some((iv) => intervalsOverlap(iv, gap)));
+    const reason: ReachabilityFailureReason = gapAffectedByIncompleteData
       ? 'incomplete_charger_data'
       : currentChargers.length === 0
         ? 'no_chargers_found'
