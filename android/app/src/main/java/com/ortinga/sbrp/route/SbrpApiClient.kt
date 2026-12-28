@@ -1,9 +1,11 @@
 package com.ortinga.sbrp.route
 
 import com.ortinga.sbrp.model.AppPreferences
+import com.ortinga.sbrp.model.ChargingCurvePoint
 import com.ortinga.sbrp.model.ChargingStop
 import com.ortinga.sbrp.model.EvRouteSummary
 import com.ortinga.sbrp.model.PathPoint
+import com.ortinga.sbrp.model.TripChargingVehicle
 import com.ortinga.sbrp.model.Waypoint
 import com.ortinga.sbrp.net.Http
 import kotlinx.coroutines.Dispatchers
@@ -104,7 +106,7 @@ class SbrpApiClient(private val prefs: AppPreferences) {
 
     /**
      * Triggers dynamic server-side replanning directly from Android Auto using live GPS +
-     * WiCAN SoC/battery temperature and the user's synced KV profile (`POST /api/active-route/replan`).
+     * WiCAN SoC/battery temperature and the stored trip settings (`POST /api/active-route/replan`).
      */
     internal suspend fun replanActiveRoute(
         lat: Double,
@@ -115,6 +117,7 @@ class SbrpApiClient(private val prefs: AppPreferences) {
         destinationLng: Double? = null,
         destinationLabel: String? = null,
         drivenKm: Double? = null,
+        sentAt: String? = null,
     ): ReplanResult = withContext(Dispatchers.IO) {
         val base = validatedBackendUrl() ?: return@withContext ReplanResult.Failed
         requestReplan {
@@ -129,6 +132,7 @@ class SbrpApiClient(private val prefs: AppPreferences) {
                 }
                 if (!destinationLabel.isNullOrBlank()) put("destinationLabel", destinationLabel)
                 if (drivenKm != null) put("drivenKm", drivenKm)
+                if (!sentAt.isNullOrBlank()) put("sentAt", sentAt)
             }
             val req = Request.Builder()
                 .url("$base/api/active-route/replan")
@@ -175,6 +179,9 @@ class SbrpApiClient(private val prefs: AppPreferences) {
 internal sealed interface ReplanResult {
     data class Ready(val route: EvRouteSummary) : ReplanResult
     data object BelowReserve : ReplanResult
+    data object VehicleUnavailable : ReplanResult
+    data object RouteUnavailable : ReplanResult
+    data object RouteChanged : ReplanResult
     data object Failed : ReplanResult
 }
 
@@ -182,7 +189,12 @@ internal sealed interface ReplanResult {
 internal fun requestReplan(fetch: () -> Response): ReplanResult = runCatching {
     fetch().use { res ->
         val json = JSONObject(res.body?.string() ?: return@use ReplanResult.Failed)
-        if (json.optString("status") == "reserve") return@use ReplanResult.BelowReserve
+        when (json.optString("status")) {
+            "reserve" -> return@use ReplanResult.BelowReserve
+            "vehicle_unavailable" -> return@use ReplanResult.VehicleUnavailable
+            "route_unavailable" -> return@use ReplanResult.RouteUnavailable
+            "route_changed" -> return@use ReplanResult.RouteChanged
+        }
         if (!res.isSuccessful || json.opt("ok") != true || json.optString("status") != "ready" ||
             (json.optBoolean("kvEnabled") && !json.optBoolean("persistedToKv"))
         ) return@use ReplanResult.Failed
@@ -247,7 +259,25 @@ internal fun parseActiveRouteJson(r: JSONObject): EvRouteSummary? {
         },
         path = parsePath(r.optJSONArray("path")),
         sentAt = r.optString("sentAt"),
+        tripChargingVehicle = parseTripChargingVehicle(r.optJSONObject("planningContext")?.optJSONObject("vehicle")),
     )
+}
+
+private fun parseTripChargingVehicle(vehicle: JSONObject?): TripChargingVehicle? {
+    if (vehicle == null) return null
+    val capacity = vehicle.optDouble("batteryUsableKwh").takeIf { it > 0.0 && it <= 250.0 } ?: return null
+    val peakKw = vehicle.optDouble("maxDcPowerKw").takeIf { it > 0.0 && it <= 1000.0 } ?: return null
+    val chemistry = vehicle.optString("chemistry").takeIf { it in setOf("LFP", "NMC") } ?: return null
+    val curve = vehicle.optJSONArray("chargingCurve") ?: return null
+    if (curve.length() !in 2..50) return null
+    val points = (0 until curve.length()).map { i ->
+        val point = curve.optJSONObject(i) ?: return null
+        val soc = point.optDouble("soc")
+        val kw = point.optDouble("powerKw")
+        if (soc !in 0.0..100.0 || kw !in 0.5..1000.0) return null
+        ChargingCurvePoint(soc, kw)
+    }
+    return TripChargingVehicle(vehicle.optString("name"), capacity, peakKw, chemistry == "LFP", points)
 }
 
 private fun JSONObject.optObjects(name: String): List<JSONObject> {

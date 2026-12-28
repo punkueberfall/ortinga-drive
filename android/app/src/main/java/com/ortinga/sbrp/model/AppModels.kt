@@ -72,6 +72,16 @@ data class Waypoint(val label: String, val lat: Double, val lng: Double, val km:
 
 data class PathPoint(val lat: Double, val lng: Double, val km: Double)
 
+data class ChargingCurvePoint(val soc: Double, val powerKw: Double)
+
+data class TripChargingVehicle(
+    val name: String,
+    val batteryUsableKwh: Double,
+    val maxDcPowerKw: Double,
+    val isLfp: Boolean,
+    val chargingCurve: List<ChargingCurvePoint>,
+)
+
 data class EvRouteSummary(
     val originLabel: String,
     val destinationLabel: String,
@@ -96,6 +106,8 @@ data class EvRouteSummary(
     val expectedSocProfile: List<Pair<Double, Int>> = emptyList(),
     val isCharging: Boolean = false,
     val chargingPowerKw: Double? = null,
+    val batteryTempC: Double? = null,
+    val tripChargingVehicle: TripChargingVehicle? = null,
     /** False while [currentSocPct] is only the planned value. */
     val socIsLive: Boolean = false,
     // Empty for routes stored by older planner versions.

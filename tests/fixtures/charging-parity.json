@@ -1,0 +1,137 @@
+{
+  "startSocPct": 10,
+  "endSocPct": 80,
+  "stationKw": 150,
+  "cases": [
+    {
+      "vehicle": {
+        "id": "vw-id3-neo-life-50-lfp",
+        "name": "VW ID.3 Neo Life (50 kWh)",
+        "batteryUsableKwh": 50,
+        "maxDcPowerKw": 100,
+        "chemistry": "LFP",
+        "chargingCurve": [
+          {
+            "soc": 0,
+            "powerKw": 88
+          },
+          {
+            "soc": 5,
+            "powerKw": 95
+          },
+          {
+            "soc": 10,
+            "powerKw": 100
+          },
+          {
+            "soc": 20,
+            "powerKw": 100
+          },
+          {
+            "soc": 35,
+            "powerKw": 99
+          },
+          {
+            "soc": 50,
+            "powerKw": 93
+          },
+          {
+            "soc": 65,
+            "powerKw": 82
+          },
+          {
+            "soc": 75,
+            "powerKw": 69
+          },
+          {
+            "soc": 80,
+            "powerKw": 57
+          },
+          {
+            "soc": 85,
+            "powerKw": 43
+          },
+          {
+            "soc": 90,
+            "powerKw": 30
+          },
+          {
+            "soc": 95,
+            "powerKw": 19
+          },
+          {
+            "soc": 100,
+            "powerKw": 10
+          }
+        ]
+      },
+      "sessions": [
+        {
+          "batteryTempC": 20,
+          "energyKwh": 35,
+          "remainingMinutes": 23.732778
+        },
+        {
+          "batteryTempC": -5,
+          "energyKwh": 35,
+          "remainingMinutes": 34.495317
+        }
+      ]
+    },
+    {
+      "vehicle": {
+        "id": "hyundai-ioniq5-84-nmc",
+        "name": "Hyundai IONIQ 5 (84 kWh • 800V)",
+        "batteryUsableKwh": 80,
+        "maxDcPowerKw": 260,
+        "chemistry": "NMC",
+        "chargingCurve": [
+          {
+            "soc": 0,
+            "powerKw": 210
+          },
+          {
+            "soc": 10,
+            "powerKw": 255
+          },
+          {
+            "soc": 35,
+            "powerKw": 260
+          },
+          {
+            "soc": 55,
+            "powerKw": 235
+          },
+          {
+            "soc": 70,
+            "powerKw": 185
+          },
+          {
+            "soc": 80,
+            "powerKw": 135
+          },
+          {
+            "soc": 90,
+            "powerKw": 45
+          },
+          {
+            "soc": 100,
+            "powerKw": 15
+          }
+        ]
+      },
+      "sessions": [
+        {
+          "batteryTempC": 20,
+          "energyKwh": 56,
+          "remainingMinutes": 22.451435
+        },
+        {
+          "batteryTempC": -5,
+          "energyKwh": 56,
+          "remainingMinutes": 22.807884
+        }
+      ]
+    }
+  ]
+}

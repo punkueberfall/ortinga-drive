@@ -140,7 +140,7 @@ describe('File-backed KV with a damaged store', () => {
 });
 
 describe('Callers of a KV whose reads fail', () => {
-  it('still replans, but does not overwrite the active route it could not read', async () => {
+  it('preserves an unreadable route and reports why it cannot be replanned', async () => {
     const put = vi.fn(async () => {});
     const app = createApiApp(
       () => ({
@@ -151,26 +151,7 @@ describe('Callers of a KV whose reads fail', () => {
           put,
         },
       }),
-      {
-        ...offlineProviders(),
-        calculateRouteAlternatives: async () => [
-          {
-            provider: 'osrm',
-            geometry: [
-              [15, 47],
-              [15.5, 47],
-            ],
-            sampledPoints: [
-              { lat: 47, lng: 15, distanceKm: 0, speedKmh: 90 },
-              { lat: 47, lng: 15.5, distanceKm: 38, speedKmh: 90 },
-            ],
-            totalDistanceKm: 38,
-            travelTimeMin: 25,
-            trafficDelayMin: 0,
-            warnings: [],
-          },
-        ],
-      },
+      offlineProviders(),
     );
     const res = await app.request('/api/active-route/replan', {
       method: 'POST',
@@ -183,8 +164,12 @@ describe('Callers of a KV whose reads fail', () => {
         destinationLng: 15.5,
       }),
     });
-    expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ ok: true, persistedToKv: false });
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({
+      ok: false,
+      status: 'route_unavailable',
+      persistedToKv: false,
+    });
     expect(put).not.toHaveBeenCalled();
     expect((await app.request('/api/active-route')).status).toBe(200);
   });

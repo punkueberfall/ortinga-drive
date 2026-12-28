@@ -1,14 +1,18 @@
 package com.ortinga.sbrp.route
 
+import com.ortinga.sbrp.model.ChargingCurvePoint
 import com.ortinga.sbrp.model.ChargingStop
 import com.ortinga.sbrp.model.EvRouteSummary
 import com.ortinga.sbrp.model.PathPoint
+import com.ortinga.sbrp.model.TripChargingVehicle
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class CarDynamicPlannerTest {
 
@@ -277,13 +281,17 @@ class CarDynamicPlannerTest {
                 socIsLive = true,
                 currentSocPct = 42,
                 chargingPowerKw = 75.0,
+                tripChargingVehicle = TripChargingVehicle(
+                    "Test EV", 50.0, 100.0, true,
+                    listOf(ChargingCurvePoint(0.0, 100.0), ChargingCurvePoint(100.0, 40.0)),
+                ),
             ),
         )
         assertNotNull(charging)
         assertEquals("IONITY Pinggau", charging!!.stationName)
         assertEquals(76, charging.targetSocPct)
         assertFalse(charging.readyToContinue)
-        assertTrue(charging.remainingMinutes in 10..30)
+        assertTrue(charging.remainingMinutes!! in 10..30)
 
         val done = CarDynamicPlanner.evaluateChargingState(
             baseRoute.copy(
@@ -296,5 +304,70 @@ class CarDynamicPlannerTest {
         assertNotNull(done)
         assertTrue(done!!.readyToContinue)
         assertEquals(0, done.remainingMinutes)
+    }
+
+    @Test
+    fun legacyOrIncompleteDataShowsNoCountdownWithoutASubstituteVehicle() {
+        val charging = baseRoute.copy(isCharging = true, socIsLive = true, currentSocPct = 42)
+        val legacy = CarDynamicPlanner.evaluateChargingState(charging)!!
+        assertFalse(legacy.readyToContinue)
+        assertNull(legacy.remainingMinutes)
+        assertEquals("Ladezeit nicht verfügbar", legacy.remainingTimeLabel())
+
+        val missingTarget = CarDynamicPlanner.evaluateChargingState(
+            charging.copy(currentSocPct = 80, nextChargerDepartureSocPct = null),
+        )!!
+        assertFalse(missingTarget.readyToContinue)
+        assertNull(missingTarget.targetSocPct)
+    }
+
+    @Test
+    fun chargingCountdownMatchesSharedWebVectorsWithStationPower() {
+        val fixture = listOf("../../tests/fixtures/charging-parity.json", "../tests/fixtures/charging-parity.json")
+            .map(::File)
+            .first { it.exists() }
+        val vectors = JSONObject(fixture.readText())
+        val start = vectors.getInt("startSocPct")
+        val end = vectors.getInt("endSocPct")
+        val stationKw = vectors.getInt("stationKw")
+        val cases = vectors.getJSONArray("cases")
+        val warmMinutes = mutableListOf<Int>()
+        for (i in 0 until cases.length()) {
+            val entry = cases.getJSONObject(i)
+            val vehicle = parseActiveRouteJson(JSONObject()
+                .put("originLabel", "Graz")
+                .put("destinationLabel", "Wien")
+                .put("totalDistanceKm", 200)
+                .put("planningContext", JSONObject().put("vehicle", entry.getJSONObject("vehicle"))))
+                ?.tripChargingVehicle!!
+            val sessions = entry.getJSONArray("sessions")
+            for (j in 0 until sessions.length()) {
+                val session = sessions.getJSONObject(j)
+                val temp = session.getDouble("batteryTempC")
+                val expected = session.getDouble("remainingMinutes")
+                val minutes = CarDynamicPlanner.remainingChargeMinutes(
+                    vehicle, start.toDouble(), end.toDouble(), stationKw.toDouble(), temp,
+                )
+                assertEquals(vehicle.name, expected, minutes, 0.000001)
+                assertEquals(
+                    session.getDouble("energyKwh"),
+                    (end - start) / 100.0 * vehicle.batteryUsableKwh,
+                    0.000001,
+                )
+                val estimate = CarDynamicPlanner.evaluateChargingState(baseRoute.copy(
+                    isCharging = true,
+                    socIsLive = true,
+                    currentSocPct = start,
+                    nextChargerDepartureSocPct = end,
+                    nextChargerPowerKw = stationKw,
+                    tripChargingVehicle = vehicle,
+                    batteryTempC = temp,
+                ))!!
+                assertEquals(Math.round(expected).toInt(), estimate.remainingMinutes)
+                assertTrue(estimate.remainingTimeLabel().contains("ohne Live-kW"))
+                if (temp == 20.0) warmMinutes.add(estimate.remainingMinutes!!)
+            }
+        }
+        assertEquals(2, warmMinutes.distinct().size)
     }
 }

@@ -1,4 +1,5 @@
 import { routeStatus } from '../../shared/journey.js';
+import { activeRoutePlanningContext } from '../../shared/activeRoute.js';
 import type {
   LatLng,
   RouteAlternativeOption,
@@ -72,12 +73,19 @@ export async function planTrip(
   });
   // Provider fallback notes are attached to its first route only and apply to the whole plan.
   response.warnings = [...new Set([...rawRoutes[0].warnings, ...response.warnings])];
+  const planningContext = activeRoutePlanningContext(req);
+  response.planningContext = planningContext;
 
   const alternatives: RouteAlternativeOption[] = [];
   for (const candidate of others) {
     if (rank(candidate) === 2) continue;
     const number = alternatives.length + 1;
-    alternatives.push({ ...candidate, id: 'alt-' + number, label: 'Alternative ' + number });
+    alternatives.push({
+      ...candidate,
+      planningContext,
+      id: 'alt-' + number,
+      label: 'Alternative ' + number,
+    });
   }
   if (alternatives.length) response.alternatives = alternatives;
 

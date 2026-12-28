@@ -19,6 +19,7 @@ class ActiveRouteParserTest {
     fun parsesOldRouteWithoutNewFields() {
         val route = parseActiveRouteJson(JSONObject(oldFormat))!!
         assertEquals(90.0, route.nextChargerDistanceKm!!, 0.0)
+        assertEquals(null, route.tripChargingVehicle)
         assertTrue(route.chargingStops.isEmpty() && route.waypoints.isEmpty() && route.path.isEmpty())
     }
 
@@ -82,6 +83,13 @@ class ActiveRouteParserTest {
     fun reserveIsAWarningEvenOnAnOlderSuccessfulResponse() {
         assertEquals(ReplanResult.BelowReserve, replan("reserve"))
         assertEquals(ReplanResult.BelowReserve, replan("reserve", ok = false, httpCode = 422))
+    }
+
+    @Test
+    fun explainsAnUnavailableTripVehicleWithoutReplacingTheRoute() {
+        assertEquals(ReplanResult.VehicleUnavailable, replan("vehicle_unavailable", ok = false, httpCode = 409))
+        assertEquals(ReplanResult.RouteUnavailable, replan("route_unavailable", ok = false, httpCode = 503))
+        assertEquals(ReplanResult.RouteChanged, replan("route_changed", ok = false, httpCode = 409))
     }
 
     @Test

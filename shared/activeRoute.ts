@@ -1,8 +1,129 @@
 import { itinerary } from './journey.js';
 import { roadPoints } from './tracking.js';
-import type { ActiveCarRoute, RoutePlanResponse, TripOptions } from './types.js';
+import type {
+  ActiveCarRoute,
+  ActiveRoutePlanningContext,
+  RoutePlanResponse,
+  TripOptions,
+} from './types.js';
 
 const PATH_POINTS = 200;
+
+function pick<T, K extends keyof T>(source: T, keys: readonly K[]): Pick<T, K> {
+  return Object.fromEntries(keys.map((key) => [key, source[key]])) as Pick<T, K>;
+}
+
+/** Snapshot the effective plan request without provider credentials or vehicle artwork. */
+export function activeRoutePlanningContext({
+  vehicle,
+  options,
+  excludedChargerIds,
+  favoriteChargerIds,
+}: ActiveRoutePlanningContext): ActiveRoutePlanningContext {
+  return {
+    vehicle: {
+      ...pick(vehicle, [
+        'id',
+        'name',
+        'chemistry',
+        'batteryUsableKwh',
+        'maxDcPowerKw',
+        'maxAcPowerKw',
+        'motorPowerKw',
+        'curbWeightKg',
+        'cd',
+        'frontalAreaM2',
+        'rollingResistance',
+        'drivetrainEfficiency',
+        'regenEfficiency',
+        'hasHeatPump',
+        'hasBatteryPreconditioning',
+        'wheelSizeInch',
+        'bikeRackDragIncreasePct',
+        'bikeRackWeightKg',
+        'consumptionAdjustmentPct',
+        'referenceConsumption110Kwh100',
+      ]),
+      subtitle: '',
+      colorHex: '',
+      colorName: '',
+      chargingCurve: vehicle.chargingCurve?.map((point) => pick(point, ['soc', 'powerKw'])),
+      ...(vehicle.learnedFactors && {
+        learnedFactors: pick(vehicle.learnedFactors, ['aero', 'rolling', 'hvac']),
+      }),
+      ...(vehicle.consumptionAdjustmentByBandPct && {
+        consumptionAdjustmentByBandPct: pick(vehicle.consumptionAdjustmentByBandPct, [
+          'cold',
+          'mild',
+          'warm',
+        ]),
+      }),
+    },
+    options: {
+      ...pick(options, [
+        'startSocPct',
+        'minChargerArrivalSocPct',
+        'minDestinationSocPct',
+        'maxChargeTargetSocPct',
+        'chargeStopStrategy',
+        'routeOptimizationGoal',
+        'chargeAtDestination',
+        'useLiveTraffic',
+        'allowSpeedAdjustment',
+        'minChargerStalls',
+        'weatherMode',
+        'maxHighwaySpeedKmh',
+        'speedAdjustmentPct',
+        'bikeRackMounted',
+        'cargoMode',
+        'extraWeightKg',
+        'useLiveWeather',
+        'roundTrip',
+        'manualTempC',
+        'manualWindKmh',
+        'manualHeadwindMode',
+        'minChargerPowerKw',
+        'networkPreferences',
+        'preferWalletNetworksOnly',
+        'networkPricesEurPerKwh',
+        'defaultFallbackPriceEurPerKwh',
+        'preferSingleFastStops',
+        'batteryPreconditioning',
+        'homeElectricityPriceEurPerKwh',
+      ]),
+      avoid: pick(options.avoid ?? {}, ['tolls', 'highways', 'ferriesAndCarTrains', 'borders']),
+      amenities: pick(options.amenities ?? {}, [
+        'restroom',
+        'trailerFriendly',
+        'dogFriendly',
+        'familyFriendly',
+      ]),
+      ...(options.tireProfile && {
+        tireProfile: pick(options.tireProfile, ['season', 'efficiencyClass', 'wheelSizeDelta']),
+      }),
+      ...(options.mealBreak && {
+        mealBreak: pick(options.mealBreak, ['enabled', 'afterHours', 'durationMin']),
+      }),
+      chargingCards: options.chargingCards?.map((card) =>
+        pick(card, [
+          'id',
+          'name',
+          'enabled',
+          'color',
+          'partnerNetworkIds',
+          'billingMode',
+          'ownRateEur',
+          'roamingRateEur',
+          'sessionFeeEur',
+          'idleFeeAfterMin',
+          'idleFeePerMinEur',
+        ]),
+      ),
+    },
+    excludedChargerIds,
+    favoriteChargerIds,
+  };
+}
 
 /** Every n-th item so that at most `max` remain; the last one is always kept. */
 function thin<T>(items: T[], max: number): T[] {
@@ -50,7 +171,9 @@ export function buildActiveCarRoute(
         : null,
   }));
   const firstStop = chargingStops[0] ?? null;
+  const reserves = plan.planningContext?.options ?? options;
   return {
+    ...(plan.planningContext && { planningContext: plan.planningContext }),
     originLabel: plan.origin.label.split(',')[0].trim(),
     destinationLabel: target.label.split(',')[0].trim(),
     destinationLat: Number(target.lat.toFixed(6)),
@@ -59,8 +182,8 @@ export function buildActiveCarRoute(
     etaMinutes: Math.round(plan.summary.totalTripTimeMin),
     startSocPct: Math.round(plan.summary.startSocPct),
     arrivalSocPct: Math.round(plan.summary.arrivalSocPct),
-    minChargerArrivalSocPct: options?.minChargerArrivalSocPct ?? 12,
-    minDestinationSocPct: options?.minDestinationSocPct ?? 15,
+    minChargerArrivalSocPct: reserves?.minChargerArrivalSocPct ?? 12,
+    minDestinationSocPct: reserves?.minDestinationSocPct ?? 15,
     nextChargerName: firstStop?.name ?? null,
     nextChargerPowerKw: firstStop?.powerKw ?? null,
     nextChargerDistanceKm: firstStop?.km ?? null,
