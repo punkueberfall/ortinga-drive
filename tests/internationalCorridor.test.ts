@@ -115,13 +115,15 @@ describe('Issue #157: international > 3,000 km EV corridor planning in offline C
     expect(plan.summary.arrivalSocPct).toBeGreaterThanOrEqual(req.options.minDestinationSocPct);
     expect(plan.profile.every((p) => p.socPct >= 0)).toBe(true);
 
-    // Bounded provider subrequests across 2,700 km (<= 3 elevation & <= 2 forecast per timeline pass)
+    // Bounded provider subrequests across 2,700 km: stays safely under Cloudflare Workers' 50-subrequest cap
     expect(mockFetch.counts.tomtomNearby).toBeLessThanOrEqual(18);
     expect(mockFetch.counts.tomtomAvailability).toBeLessThanOrEqual(4);
-    expect(mockFetch.counts.ocm).toBeLessThanOrEqual(14);
+    expect(mockFetch.counts.ocm).toBe(0);
     expect(mockFetch.counts.overpassLogicalQueries).toBeLessThanOrEqual(2);
-    expect(mockFetch.counts.openMeteoElevation).toBeLessThanOrEqual(18);
+    expect(mockFetch.counts.overpassHttp).toBe(mockFetch.counts.overpassLogicalQueries);
+    expect(mockFetch.counts.openMeteoElevation).toBeLessThanOrEqual(6);
     expect(mockFetch.counts.openMeteoForecast).toBeLessThanOrEqual(12);
+    expect(mockFetch.counts.total).toBeLessThanOrEqual(42);
   }, 20_000);
 
   it('plans a feasible cross-border > 3,000 km (3,250 km DE-AT-IT-FR-ES) multi-stop chain through real provider adapters', async () => {
@@ -174,13 +176,15 @@ describe('Issue #157: international > 3,000 km EV corridor planning in offline C
     expect(plan.summary.arrivalSocPct).toBeGreaterThanOrEqual(req.options.minDestinationSocPct);
     expect(plan.profile.every((p) => p.socPct >= 0)).toBe(true);
 
-    // Bounded provider requests on > 3,000 km route (<= 3 elevation & <= 2 forecast per timeline pass)
+    // Bounded provider requests on > 3,000 km route: stays safely under Cloudflare Workers' 50-subrequest cap
     expect(mockFetch.counts.tomtomNearby).toBeLessThanOrEqual(18);
     expect(mockFetch.counts.tomtomAvailability).toBeLessThanOrEqual(4);
-    expect(mockFetch.counts.ocm).toBeLessThanOrEqual(14);
+    expect(mockFetch.counts.ocm).toBe(0);
     expect(mockFetch.counts.overpassLogicalQueries).toBeLessThanOrEqual(2);
-    expect(mockFetch.counts.openMeteoElevation).toBeLessThanOrEqual(18);
+    expect(mockFetch.counts.overpassHttp).toBe(mockFetch.counts.overpassLogicalQueries);
+    expect(mockFetch.counts.openMeteoElevation).toBeLessThanOrEqual(6);
     expect(mockFetch.counts.openMeteoForecast).toBeLessThanOrEqual(12);
+    expect(mockFetch.counts.total).toBeLessThanOrEqual(42);
   }, 20_000);
 
   it('repairs a sparse HTTP 200 primary response and uncovered long-route sections via cross-provider fallback and targeted section retry (#153 + #154)', async () => {

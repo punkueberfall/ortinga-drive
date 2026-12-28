@@ -38,6 +38,10 @@ export async function loadCorridor(
     (result.warnings.length > 0 ||
       (weatherMode === 'realtime' && result.weather.source !== 'open-meteo'));
 
+  // Terrain elevation is static per route geometry; reuse clean elevation arrays across
+  // `#134` forecast replays so replays only fetch `/v1/forecast` (saving 3+ subrequests each).
+  const elevationByGeometry = new Map<string, number[]>();
+
   const loadWeather = async (
     points: RawRoutePoint[],
     pauses: TripPause[],
@@ -45,15 +49,35 @@ export async function loadCorridor(
   ) => {
     const hours = forecastAnchorHours(pointArrivalTimesMs);
     const cacheKey = buildCorridorCacheKey('wx', points, `${weatherKeyExtra}:${hours}`);
+    const elevKey = buildCorridorCacheKey('elev', points, `${points.length}`);
     const cached =
       await providers.cache?.get<Awaited<ReturnType<typeof enrichRouteWithElevationAndWeather>>>(
         cacheKey,
       );
-    if (cached && !isDegradedWeatherResult(cached)) return cached;
+    if (cached && !isDegradedWeatherResult(cached)) {
+      if (!elevationByGeometry.has(elevKey) && cached.samples.length === points.length) {
+        elevationByGeometry.set(
+          elevKey,
+          cached.samples.map((s) => s.elevationM),
+        );
+      }
+      return cached;
+    }
+    const precomputedElevations = elevationByGeometry.get(elevKey);
     const fresh = await providers.enrichRouteWithElevationAndWeather(points, req.options, pauses, {
       departureTimeMs,
       pointArrivalTimesMs,
+      ...(precomputedElevations ? { precomputedElevations } : {}),
     });
+    const elevFailed =
+      Boolean(fresh.elevationDegraded) ||
+      fresh.warnings.some((w) => w.includes('Höhenprofil') || w.includes('Höhendaten'));
+    if (!elevFailed && fresh.samples.length === points.length) {
+      elevationByGeometry.set(
+        elevKey,
+        fresh.samples.map((s) => s.elevationM),
+      );
+    }
     // Degraded results (interpolated elevation, manual or partial weather fallback) would
     // otherwise pin the fallback for 15 minutes even after the provider recovered.
     // Route caches live for minutes and stay in memory: KV writes are too scarce for them.

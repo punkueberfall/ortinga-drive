@@ -627,13 +627,19 @@ export async function enrichRouteWithElevationAndWeather(
   points: RawRoutePoint[],
   options: TripOptions,
   pauses: TripPause[] = [],
-  timing?: { departureTimeMs: number; pointArrivalTimesMs: number[] },
+  timing?: {
+    departureTimeMs: number;
+    pointArrivalTimesMs: number[];
+    precomputedElevations?: number[];
+  },
 ): Promise<{
   samples: RouteSample[];
   weather: WeatherSummary;
   warnings: string[];
   /** Fallback data was used; such results must not be cached. */
   degraded?: boolean;
+  /** True when elevation data itself was missing or interpolated due to batch failures. */
+  elevationDegraded?: boolean;
 }> {
   const warnings: string[] = [];
 
@@ -646,8 +652,22 @@ export async function enrichRouteWithElevationAndWeather(
   const refMonth = new Date(departureMs).getMonth();
   const seasonalTempC = SEASONAL_TEMP_BY_MONTH[refMonth] ?? 12;
 
+  const hasPrecomputedElevations =
+    Array.isArray(timing?.precomputedElevations) &&
+    timing.precomputedElevations.length === points.length &&
+    timing.precomputedElevations.every((e) => Number.isFinite(e));
+
   const [elevResult, wxResult] = await Promise.all([
-    fetchElevations(points),
+    hasPrecomputedElevations
+      ? Promise.resolve<ElevationFetchResult>({
+          rawElevations: timing!.precomputedElevations!,
+          queriedPoints: points.length,
+          missingQueriedPoints: 0,
+          batchCount: 0,
+          failedBatches: 0,
+          downsampled: false,
+        })
+      : fetchElevations(points),
     weatherMode === 'realtime'
       ? fetchWeatherAnchors(
           points,
@@ -658,8 +678,10 @@ export async function enrichRouteWithElevationAndWeather(
 
   const { elevations } = fillElevationGaps(points, elevResult.rawElevations);
   let degraded = false;
+  let elevationDegraded = false;
   if (elevResult.missingQueriedPoints === elevResult.queriedPoints && points.length > 0) {
     degraded = true;
+    elevationDegraded = true;
     warnings.push(
       'Höhenprofil nicht verfügbar — Verbrauch ohne Steigungen berechnet. Bitte später neu planen.',
     );
@@ -674,6 +696,7 @@ export async function enrichRouteWithElevationAndWeather(
     });
   } else if (elevResult.missingQueriedPoints > 0) {
     degraded = true;
+    elevationDegraded = true;
     warnings.push(
       `Höhendaten für ${elevResult.missingQueriedPoints} von ${elevResult.queriedPoints} Punkten fehlten und wurden interpoliert.`,
     );
@@ -750,6 +773,7 @@ export async function enrichRouteWithElevationAndWeather(
     ),
     warnings,
     degraded,
+    ...(elevationDegraded ? { elevationDegraded: true } : {}),
   };
 }
 
