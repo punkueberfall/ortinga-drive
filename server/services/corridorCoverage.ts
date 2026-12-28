@@ -43,10 +43,130 @@ export interface CorridorAnchorPlan {
 
 const DEFAULT_COVERAGE_FACTOR = 0.99;
 const DEFAULT_MIN_GAP_KM = 2;
+const DEFAULT_SLICE_PAD_KM = 12;
+const DEFAULT_SPARSE_INTERNAL_GAP_KM = 160;
+const DEFAULT_SPARSE_EDGE_GAP_KM = 160;
+const DEFAULT_SPARSE_MIN_ROUTE_KM = 180;
 const HARD_INTERNAL_ANCHOR_LIMIT = 250;
 
 function round1(value: number): number {
   return Math.round(value * 10) / 10;
+}
+
+/**
+ * Normalizes, sorts, and merges overlapping or adjacent `[startKm, endKm]` intervals.
+ */
+export function mergeDistanceIntervals(
+  intervals: DistanceInterval[],
+  toleranceKm = 0.5,
+): DistanceInterval[] {
+  const valid = intervals
+    .filter(
+      (iv) => Number.isFinite(iv.startKm) && Number.isFinite(iv.endKm) && iv.endKm > iv.startKm,
+    )
+    .map((iv) => ({ startKm: round1(iv.startKm), endKm: round1(iv.endKm) }))
+    .sort((a, b) => a.startKm - b.startKm || a.endKm - b.endKm);
+
+  const merged: DistanceInterval[] = [];
+  for (const iv of valid) {
+    const prev = merged[merged.length - 1];
+    if (prev && iv.startKm <= prev.endKm + toleranceKm) {
+      prev.endKm = Math.max(prev.endKm, iv.endKm);
+    } else {
+      merged.push({ ...iv });
+    }
+  }
+  return merged;
+}
+
+/**
+ * Extracts contiguous route point slices covering each requested `[startKm, endKm]` interval,
+ * padded by `padKm` on both sides so boundary stations are included in targeted queries.
+ */
+export function sliceRoutePointsForIntervals<T extends RouteCoordPoint>(
+  routePoints: T[],
+  intervals: DistanceInterval[],
+  options?: { padKm?: number },
+): T[][] {
+  if (routePoints.length < 2 || intervals.length === 0) return [];
+  const padKm = Math.max(0, options?.padKm ?? DEFAULT_SLICE_PAD_KM);
+  const routeStartKm = routePoints[0].distanceKm;
+  const routeEndKm = routePoints[routePoints.length - 1].distanceKm;
+  const padded = mergeDistanceIntervals(
+    intervals.map((iv) => ({
+      startKm: Math.max(routeStartKm, iv.startKm - padKm),
+      endKm: Math.min(routeEndKm, iv.endKm + padKm),
+    })),
+    1,
+  );
+
+  const slices: T[][] = [];
+  for (const iv of padded) {
+    let startIdx = routePoints.findIndex((pt) => pt.distanceKm >= iv.startKm);
+    if (startIdx === -1) continue;
+    let endIdx = routePoints.length - 1;
+    for (let i = startIdx; i < routePoints.length; i++) {
+      if (routePoints[i].distanceKm >= iv.endKm) {
+        endIdx = i;
+        break;
+      }
+    }
+    startIdx = Math.max(0, startIdx - 1);
+    endIdx = Math.min(routePoints.length - 1, endIdx + 1);
+    if (endIdx - startIdx + 1 >= 2) {
+      slices.push(routePoints.slice(startIdx, endIdx + 1));
+    }
+  }
+  return slices;
+}
+
+/**
+ * Detects long station-free stretches along a corridor (even when a provider returned HTTP 200
+ * with nonempty results elsewhere). Returns `[]` for short routes below `minRouteKm`.
+ */
+export function findSparseStationIntervals(
+  routePoints: RouteCoordPoint[],
+  stations: Array<{ routeKm: number }>,
+  options?: {
+    maxInternalGapKm?: number;
+    maxEdgeGapKm?: number;
+    minRouteKm?: number;
+  },
+): DistanceInterval[] {
+  if (routePoints.length < 2) return [];
+  const startKm = routePoints[0].distanceKm;
+  const endKm = routePoints[routePoints.length - 1].distanceKm;
+  const totalKm = endKm - startKm;
+  const minRouteKm = options?.minRouteKm ?? DEFAULT_SPARSE_MIN_ROUTE_KM;
+  if (totalKm < minRouteKm) return [];
+
+  const maxInternalGapKm = options?.maxInternalGapKm ?? DEFAULT_SPARSE_INTERNAL_GAP_KM;
+  const maxEdgeGapKm = options?.maxEdgeGapKm ?? DEFAULT_SPARSE_EDGE_GAP_KM;
+
+  const kms = stations
+    .map((s) => s.routeKm)
+    .filter((km) => Number.isFinite(km) && km >= startKm - 1 && km <= endKm + 1)
+    .sort((a, b) => a - b);
+
+  if (kms.length === 0) {
+    return [{ startKm: round1(startKm), endKm: round1(endKm) }];
+  }
+
+  const gaps: DistanceInterval[] = [];
+  if (kms[0] - startKm >= maxEdgeGapKm) {
+    gaps.push({ startKm: round1(startKm), endKm: round1(kms[0]) });
+  }
+  for (let i = 1; i < kms.length; i++) {
+    if (kms[i] - kms[i - 1] >= maxInternalGapKm) {
+      gaps.push({ startKm: round1(kms[i - 1]), endKm: round1(kms[i]) });
+    }
+  }
+  const lastKm = kms[kms.length - 1];
+  if (endKm - lastKm >= maxEdgeGapKm) {
+    gaps.push({ startKm: round1(lastKm), endKm: round1(endKm) });
+  }
+
+  return mergeDistanceIntervals(gaps);
 }
 
 function snapCoord(lat: number, lng: number, snapStepDeg?: number): { lat: number; lng: number } {

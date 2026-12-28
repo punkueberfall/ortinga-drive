@@ -181,6 +181,9 @@ describe('corridor charger providers budget and coverage', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string) => {
+        if (!url.includes('api.tomtom.com')) {
+          return new Response('Overpass unavailable', { status: 503 });
+        }
         const parsed = new URL(url);
         const lon = Number(parsed.searchParams.get('lon'));
         requestedLons.push(lon);

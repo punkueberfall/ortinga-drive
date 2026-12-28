@@ -186,6 +186,8 @@ describe('Scenic routing mode', () => {
         provider: 'overpass' as const,
         warnings: [],
         chargers: [],
+        partial: false,
+        uncoveredIntervals: [],
       })),
       enrichStopsWithTomTomAvailability: vi.fn(async () => {}),
       enrichStopsWithOcpdbAvailability: vi.fn(async () => {}),

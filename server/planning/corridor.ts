@@ -1,4 +1,5 @@
-import { findCorridorChargers } from '../services/chargers.js';
+import type { CorridorChargerResult } from '../services/chargers.js';
+import type { DistanceInterval } from '../services/corridorCoverage.js';
 import { buildCorridorCacheKey } from '../services/kvCache.js';
 import { buildTripTimeline, type TripPause } from '../../shared/tripTimeline.js';
 import { type RawRoutePoint } from '../services/routing.js';
@@ -73,15 +74,33 @@ export async function loadCorridor(
   };
 
   const hasClientKeyOverride = Boolean(req.tomtomApiKey || req.ocmApiKey || req.econtrolApiKey);
-  const loadChargers = async () => {
+  type CachedChargerBundle = CorridorChargerResult & {
+    econtrolWarnings: string[];
+  };
+  const isDegradedChargerResult = (result: {
+    partial?: boolean;
+    uncoveredIntervals?: DistanceInterval[];
+    warnings: string[];
+    econtrolWarnings?: string[];
+  }): boolean =>
+    Boolean(result.partial) ||
+    (result.uncoveredIntervals?.length ?? 0) > 0 ||
+    result.warnings.length > 0 ||
+    (result.econtrolWarnings?.length ?? 0) > 0;
+
+  const loadChargers = async (): Promise<CachedChargerBundle> => {
     if (!hasClientKeyOverride) {
-      const cached = await providers.cache?.get<{
-        chargers: Awaited<ReturnType<typeof findCorridorChargers>>['chargers'];
-        provider: Awaited<ReturnType<typeof findCorridorChargers>>['provider'];
-        warnings: string[];
-        econtrolWarnings: string[];
-      }>(chargerCacheKey);
-      if (cached) return cached;
+      const cached = await providers.cache?.get<CachedChargerBundle>(chargerCacheKey);
+      if (cached) {
+        const uncoveredIntervals = cached.uncoveredIntervals ?? [];
+        return {
+          ...cached,
+          partial: Boolean(cached.partial) || uncoveredIntervals.length > 0,
+          uncoveredIntervals,
+          providersTried: cached.providersTried,
+          econtrolWarnings: cached.econtrolWarnings ?? [],
+        };
+      }
     }
 
     const fresh = await providers.findCorridorChargers(
@@ -99,9 +118,17 @@ export async function loadCorridor(
       );
       if (ecRes.warning) ecWarnings.push(ecRes.warning);
     }
-    const bundled = { ...fresh, econtrolWarnings: ecWarnings };
-    // Never cache degraded fallback responses or client-supplied API-key calls under shared keys.
-    const degraded = fresh.warnings.length > 0 || ecWarnings.length > 0;
+    const uncoveredIntervals = fresh.uncoveredIntervals ?? [];
+    const partial = Boolean(fresh.partial) || uncoveredIntervals.length > 0;
+    const bundled: CachedChargerBundle = {
+      ...fresh,
+      partial,
+      uncoveredIntervals,
+      providersTried: fresh.providersTried,
+      econtrolWarnings: ecWarnings,
+    };
+    // Never cache degraded/partial fallback responses or client-supplied API-key calls under shared keys.
+    const degraded = isDegradedChargerResult(bundled);
     if (!hasClientKeyOverride && !degraded && fresh.chargers.length > 0) {
       await providers.cache?.put(chargerCacheKey, bundled, 300);
     }
