@@ -33,7 +33,12 @@ describe('Sprint C — UI/UX, Light Mode, Accessibility & Perf (#59)', () => {
   });
 
   it('U3 & U4: PlanOptionsModal has single cargo control + sticky Apply bar + cleared chargeAtDestination, and TripSummary renders all speed options', () => {
-    const optionsModal = read('src/components/PlanOptionsModal.tsx');
+    const optionsModal = [
+      read('src/components/PlanOptionsModal.tsx'),
+      ...fs
+        .readdirSync('src/components/options')
+        .map((file) => read('src/components/options/' + file)),
+    ].join('\n');
     expect(optionsModal).not.toContain("t('Fahrradträger montiert'");
     expect(optionsModal).toContain('chargeAtDestination: undefined');
     expect(optionsModal).toContain('sticky bottom-0');
