@@ -19,6 +19,7 @@ async function makeTempDir(): Promise<string> {
 }
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop()!;
     await fs.rm(dir, { recursive: true, force: true });
@@ -62,6 +63,38 @@ describe('File-backed persistent KV for Docker / self-hosting', () => {
     expect(JSON.parse((await kv2.get('profile'))!)).toEqual({ name: 'Test EV', soc: 77 });
     expect(JSON.parse((await kv2.get('route'))!)).toEqual({ dest: 'Wien' });
   });
+
+  it.each(['writeFile', 'rename'] as const)(
+    'keeps the committed profile after a failed %s and recovers for concurrent writes',
+    async (operation) => {
+      const dir = await makeTempDir();
+      const kv = createFileKv(dir);
+      await kv.put('profile', 'committed');
+
+      const failure = new Error(`Injected ${operation} failure`);
+      const writeFile = fs.writeFile;
+      let profileDuringWrite: string | null | undefined;
+      vi.spyOn(fs, operation).mockImplementationOnce(
+        async (tmpPath: Parameters<typeof writeFile>[0]) => {
+          if (operation === 'writeFile') await writeFile(tmpPath, 'partial write');
+          profileDuringWrite = await kv.get('profile');
+          throw failure;
+        },
+      );
+
+      await expect(kv.put('profile', 'rejected')).rejects.toBe(failure);
+      expect(profileDuringWrite).toBe('committed');
+      expect(await kv.get('profile')).toBe('committed');
+      expect(await fs.readdir(dir)).toEqual(['ortinga-kv.json']);
+
+      await Promise.all([kv.put('telemetry', 'next'), kv.put('route', 'Wien')]);
+      expect(await kv.get('profile')).toBe('committed');
+      const restartedKv = createFileKv(dir);
+      expect(await restartedKv.get('profile')).toBe('committed');
+      expect(await restartedKv.get('telemetry')).toBe('next');
+      expect(await restartedKv.get('route')).toBe('Wien');
+    },
+  );
 
   it('expires entries when expirationTtl elapses', async () => {
     const dir = await makeTempDir();
