@@ -207,6 +207,8 @@ export interface CarChargingStop {
 }
 
 export interface ActiveCarRoute {
+  /** Effective inputs captured when this route was calculated. Absent on older handoffs. */
+  planningContext?: ActiveRoutePlanningContext;
   originLabel: string;
   destinationLabel: string;
   destinationLat?: number;
@@ -421,6 +423,11 @@ export interface RoutePlanRequest {
   favoriteChargerIds?: string[];
 }
 
+export type ActiveRoutePlanningContext = Pick<
+  RoutePlanRequest,
+  'vehicle' | 'options' | 'excludedChargerIds' | 'favoriteChargerIds'
+>;
+
 export interface ChargerAvailability {
   total: number;
   available: number;
@@ -545,6 +552,7 @@ export type RouteAlternativeOption = Omit<RoutePlanResponse, 'alternatives'> & {
 };
 
 export interface RoutePlanResponse {
+  planningContext?: ActiveRoutePlanningContext;
   routingProvider: 'tomtom' | 'osrm';
   chargerProvider: 'tomtom' | 'overpass' | 'ocm' | 'mixed' | 'none';
   origin: LatLng & { label: string };

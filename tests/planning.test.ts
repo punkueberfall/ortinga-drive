@@ -2,7 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { createApiApp } from '../server/app';
 import { DEFAULT_TRIP_OPTIONS } from '../src/lib/storage';
 import { DEFAULT_VEHICLES } from '../shared/vehicles';
-import type { RoutePlanResponse } from '../shared/types';
+import { activeRoutePlanningContext } from '../shared/activeRoute';
+import type {
+  ActiveCarRoute,
+  ActiveRoutePlanningContext,
+  RoutePlanResponse,
+} from '../shared/types';
 import { routeStatus } from '../shared/journey';
 import { calculateRawRoute } from '../server/services/routing';
 
@@ -157,7 +162,11 @@ it('isolates custom providers from warmed caches and tolerates missing amenities
 });
 
 describe('POST /api/active-route/replan for Android Auto', () => {
-  async function seedCar() {
+  const defaultContext = activeRoutePlanningContext({
+    vehicle: DEFAULT_VEHICLES[0],
+    options: DEFAULT_TRIP_OPTIONS,
+  });
+  async function seedCar(planningContext: ActiveRoutePlanningContext | null = defaultContext) {
     vi.mocked(calculateRawRoute).mockImplementation(async (points: { lat: number }[]) =>
       road(points[1].lat),
     );
@@ -178,6 +187,7 @@ describe('POST /api/active-route/replan for Android Auto', () => {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        planningContext: planningContext ?? undefined,
         originLabel: 'Graz',
         destinationLabel: 'Wien',
         destinationLat: 47,
@@ -194,7 +204,7 @@ describe('POST /api/active-route/replan for Android Auto', () => {
     const readBack = async () => {
       const res = await kvApp.request('/api/active-route');
       expect(res.status).toBe(200);
-      return ((await res.json()) as { route: { startSocPct: number } }).route;
+      return ((await res.json()) as { route: ActiveCarRoute }).route;
     };
     const replan = (currentSocPct: number, signal?: AbortSignal) =>
       kvApp.request('/api/active-route/replan', {
@@ -225,6 +235,71 @@ describe('POST /api/active-route/replan for Android Auto', () => {
       expect(await readBack()).toEqual(previous);
     },
   );
+
+  it.each(['changed selection', 'unreadable profile'])(
+    'replans with the original non-default EV and its settings after a %s',
+    async (profileState) => {
+      const context = activeRoutePlanningContext({
+        vehicle: { ...DEFAULT_VEHICLES[2], imageUrl: 'data:image/webp;base64,private' },
+        options: {
+          ...DEFAULT_TRIP_OPTIONS,
+          avoid: { ...DEFAULT_TRIP_OPTIONS.avoid, tolls: true },
+          cargoMode: 'roof_box',
+          extraWeightKg: 155,
+          batteryPreconditioning: false,
+        },
+        excludedChargerIds: ['excluded'],
+      });
+      const { kv, readBack, replan } = await seedCar(context);
+      const originalGet = kv.get;
+      vi.spyOn(kv, 'get').mockImplementation(async (key) => {
+        if (key !== 'user_profile_sync_v1') return originalGet(key);
+        if (profileState === 'unreadable profile') throw new Error('KV down');
+        return JSON.stringify({
+          activeVehicleId: DEFAULT_VEHICLES[0].id,
+          vehicles: DEFAULT_VEHICLES,
+          options: DEFAULT_TRIP_OPTIONS,
+        });
+      });
+      const response = await replan(70);
+      expect(response.status).toBe(200);
+      const { route } = await response.json();
+      expect(route.planningContext).toMatchObject({
+        vehicle: {
+          id: DEFAULT_VEHICLES[2].id,
+          batteryUsableKwh: 77,
+          chargingCurve: DEFAULT_VEHICLES[2].chargingCurve,
+        },
+        options: {
+          startSocPct: 70,
+          avoid: { tolls: true },
+          cargoMode: 'roof_box',
+          extraWeightKg: 155,
+          batteryPreconditioning: false,
+        },
+        excludedChargerIds: ['excluded'],
+      });
+      expect(route.planningContext.vehicle).not.toHaveProperty('imageUrl');
+      expect(await readBack()).toEqual(route);
+    },
+  );
+
+  it('preserves an unidentified legacy route even if the current profile has a valid vehicle', async () => {
+    const { kv, readBack, replan } = await seedCar(null);
+    await kv.put(
+      'user_profile_sync_v1',
+      JSON.stringify({ activeVehicleId: DEFAULT_VEHICLES[0].id, vehicles: DEFAULT_VEHICLES }),
+    );
+    const previous = await readBack();
+    const response = await replan(70);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      ok: false,
+      status: 'vehicle_unavailable',
+      persistedToKv: false,
+    });
+    expect(await readBack()).toEqual(previous);
+  });
 
   it('discards a late ready route after a request timeout', async () => {
     const { readBack, replan } = await seedCar();

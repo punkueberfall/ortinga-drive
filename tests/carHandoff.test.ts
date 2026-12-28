@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createApiApp } from '../server/app';
-import { buildActiveCarRoute } from '../shared/activeRoute';
+import { activeRoutePlanningContext, buildActiveCarRoute } from '../shared/activeRoute';
 import { optimizeChargingStops } from '../shared/optimizer';
 import { expectedSoc } from '../shared/tracking';
 import { DEFAULT_VEHICLES } from '../shared/vehicles';
@@ -22,6 +22,7 @@ function roundTripPlan(km: number): RoutePlanResponse {
     destination: { lat: 47, lng: 15 + km / 2 / 76, label: 'Graz, AT' },
     waypoints: [],
     roundTrip: true,
+    planningContext: activeRoutePlanningContext({ vehicle: DEFAULT_VEHICLES[0], options }),
     geometry: samples.map((s) => [s.lng, s.lat]),
     profile: opt.profile,
     chargingStops: opt.chargingStops,

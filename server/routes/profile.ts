@@ -1,22 +1,15 @@
 import { Hono } from 'hono';
-import { buildActiveCarRoute } from '../../shared/activeRoute.js';
+import { activeRoutePlanningContext, buildActiveCarRoute } from '../../shared/activeRoute.js';
 import { haversineDistanceM } from '../../shared/physics.js';
-import { planningVehicle } from '../../shared/calibration.js';
 import { routeStatus } from '../../shared/journey.js';
-import {
-  DEFAULT_FALLBACK_PRICE_EUR,
-  DEFAULT_NETWORK_PREFERENCES,
-  DEFAULT_NETWORK_PRICES_EUR,
-} from '../../shared/networks.js';
-import { DEFAULT_CHARGING_CARDS } from '../../shared/pricing.js';
 import type {
   ActiveCarRoute,
+  ActiveRoutePlanningContext,
   LatLng,
   RoutePlanRequest,
   SyncedUserProfile,
   TripOptions,
 } from '../../shared/types.js';
-import { DEFAULT_VEHICLES } from '../../shared/vehicles.js';
 import { NoRouteError } from '../lib/errors.js';
 import { planTrip } from '../planning/plan.js';
 import { defaultProviders, type PlanningProviders } from '../planning/providers.js';
@@ -24,41 +17,7 @@ import { getActiveCarRoute, saveActiveCarRoute } from '../services/activeRoute.j
 import { getSyncedProfile, ProfileReadError, saveSyncedProfile } from '../services/profileSync.js';
 import type { AppEnv } from '../environment.js';
 
-const FALLBACK_TRIP_OPTIONS: TripOptions = {
-  startSocPct: 80,
-  minChargerArrivalSocPct: 12,
-  minDestinationSocPct: 15,
-  maxChargeTargetSocPct: 100,
-  chargeStopStrategy: 'optimal',
-  routeOptimizationGoal: 'fastest',
-  avoid: { tolls: false, highways: false, ferriesAndCarTrains: false, borders: false },
-  useLiveTraffic: true,
-  allowSpeedAdjustment: false,
-  minChargerStalls: 1,
-  amenities: {
-    restroom: false,
-    trailerFriendly: false,
-    dogFriendly: false,
-    familyFriendly: false,
-  },
-  weatherMode: 'realtime',
-  maxHighwaySpeedKmh: 130,
-  speedAdjustmentPct: 100,
-  bikeRackMounted: false,
-  extraWeightKg: 85,
-  useLiveWeather: true,
-  roundTrip: false,
-  manualTempC: 12,
-  manualWindKmh: 10,
-  manualHeadwindMode: 'calm',
-  minChargerPowerKw: 100,
-  networkPreferences: { ...DEFAULT_NETWORK_PREFERENCES },
-  networkPricesEurPerKwh: { ...DEFAULT_NETWORK_PRICES_EUR },
-  chargingCards: DEFAULT_CHARGING_CARDS.map((c) => ({ ...c })),
-  defaultFallbackPriceEurPerKwh: DEFAULT_FALLBACK_PRICE_EUR,
-  preferSingleFastStops: true,
-  batteryPreconditioning: true,
-};
+import { validateRoutePlanRequest } from '../validation.js';
 
 /** Waypoints within this distance ahead count as reached (GPS and thinned route line). */
 const WAYPOINT_REACHED_KM = 1;
@@ -144,6 +103,82 @@ function sanitizeProfilePayload(body: SyncedUserProfile): SyncedUserProfile | nu
   };
 }
 
+const MAX_PLANNING_CONTEXT_BYTES = 48 * 1024;
+const isBoolean = (value: unknown) => typeof value === 'boolean';
+
+function mapValuesMatch(value: unknown, matches: (entry: unknown) => boolean): boolean {
+  return (
+    Boolean(value && typeof value === 'object' && !Array.isArray(value)) &&
+    Object.values(value as object).every(matches)
+  );
+}
+
+function sanitizePlanningContext(
+  raw: ActiveRoutePlanningContext,
+): ActiveRoutePlanningContext | null {
+  const validated = validateRoutePlanRequest({
+    ...raw,
+    origin: { lat: 0, lng: 0 },
+    destination: { lat: 0, lng: 0 },
+  });
+  if (validated) return null;
+  const { vehicle, options } = raw;
+  if (
+    typeof vehicle.id !== 'string' ||
+    !vehicle.id.trim() ||
+    vehicle.id.length > 120 ||
+    typeof vehicle.name !== 'string' ||
+    vehicle.name.length > 120 ||
+    (vehicle.chemistry !== 'LFP' && vehicle.chemistry !== 'NMC') ||
+    !Number.isFinite(vehicle.maxDcPowerKw) ||
+    vehicle.maxDcPowerKw <= 0 ||
+    vehicle.maxDcPowerKw > 1000 ||
+    !vehicle.chargingCurve?.length ||
+    ![
+      vehicle.curbWeightKg,
+      vehicle.cd,
+      vehicle.frontalAreaM2,
+      vehicle.rollingResistance,
+      vehicle.drivetrainEfficiency,
+      vehicle.regenEfficiency,
+      vehicle.bikeRackDragIncreasePct,
+      vehicle.bikeRackWeightKg,
+    ].every(Number.isFinite) ||
+    (vehicle.learnedFactors &&
+      ![
+        vehicle.learnedFactors.aero,
+        vehicle.learnedFactors.rolling,
+        vehicle.learnedFactors.hvac,
+      ].every((factor) => Number.isFinite(factor) && factor > 0)) ||
+    !mapValuesMatch(options.avoid, isBoolean) ||
+    !mapValuesMatch(options.amenities, isBoolean) ||
+    !mapValuesMatch(options.networkPreferences, (value) =>
+      ['avoid', 'neutral', 'prefer'].includes(String(value)),
+    ) ||
+    !mapValuesMatch(options.networkPricesEurPerKwh, Number.isFinite) ||
+    options.chargingCards?.some(
+      (card) =>
+        !card ||
+        typeof card.id !== 'string' ||
+        typeof card.name !== 'string' ||
+        !Array.isArray(card.partnerNetworkIds) ||
+        !card.partnerNetworkIds.every((id) => typeof id === 'string') ||
+        !Number.isFinite(card.ownRateEur),
+    ) ||
+    typeof options.batteryPreconditioning !== 'boolean'
+  ) {
+    return null;
+  }
+  try {
+    const snapshot = activeRoutePlanningContext(raw);
+    return new TextEncoder().encode(JSON.stringify(snapshot)).length <= MAX_PLANNING_CONTEXT_BYTES
+      ? snapshot
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 function sanitizeActiveRoutePayload(body: ActiveCarRoute): ActiveCarRoute | null {
   if (
     !body ||
@@ -155,7 +190,11 @@ function sanitizeActiveRoutePayload(body: ActiveCarRoute): ActiveCarRoute | null
   ) {
     return null;
   }
+  const planningContext =
+    body.planningContext === undefined ? undefined : sanitizePlanningContext(body.planningContext);
+  if (planningContext === null) return null;
   return {
+    ...(planningContext && { planningContext }),
     originLabel: body.originLabel.slice(0, 120),
     destinationLabel: body.destinationLabel.slice(0, 120),
     destinationLat:
@@ -303,6 +342,7 @@ export function registerProfile(
       destinationLng?: number;
       destinationLabel?: string;
       drivenKm?: number;
+      sentAt?: string;
       excludeChargerIds?: string[];
     } | null;
 
@@ -325,20 +365,47 @@ export function registerProfile(
       );
     }
 
-    let activeRouteUnreadable = false;
-    const activeRoute = await getActiveCarRoute(env.TELEMETRY_KV).catch(() => {
-      activeRouteUnreadable = true;
-      return null;
-    });
-    const destLat =
-      typeof body.destinationLat === 'number' && Number.isFinite(body.destinationLat)
-        ? body.destinationLat
-        : activeRoute?.destinationLat;
-    const destLng =
-      typeof body.destinationLng === 'number' && Number.isFinite(body.destinationLng)
-        ? body.destinationLng
-        : activeRoute?.destinationLng;
-    const destLabel = body.destinationLabel || activeRoute?.destinationLabel || 'Ziel';
+    let activeRoute: ActiveCarRoute | null;
+    try {
+      activeRoute = await getActiveCarRoute(env.TELEMETRY_KV);
+    } catch {
+      return c.json(
+        {
+          ok: false,
+          persistedToKv: false,
+          status: 'route_unavailable',
+          error: 'Aktive Route konnte nicht gelesen werden.',
+        },
+        503,
+      );
+    }
+    if (body.sentAt && activeRoute && body.sentAt !== activeRoute.sentAt) {
+      return c.json(
+        {
+          ok: false,
+          persistedToKv: false,
+          status: 'route_changed',
+          error: 'Die aktive Route wurde geändert. Bitte erneut laden.',
+        },
+        409,
+      );
+    }
+    const trip =
+      activeRoute?.planningContext && sanitizePlanningContext(activeRoute.planningContext);
+    if (!trip) {
+      return c.json(
+        {
+          ok: false,
+          persistedToKv: false,
+          status: 'vehicle_unavailable',
+          error: 'Fahrzeug der Fahrt unbekannt. Bitte Route im Planer neu berechnen und senden.',
+        },
+        409,
+      );
+    }
+    const destLat = activeRoute?.destinationLat ?? body.destinationLat;
+    const destLng = activeRoute?.destinationLng ?? body.destinationLng;
+    const destLabel = activeRoute?.destinationLabel || body.destinationLabel || 'Ziel';
 
     if (
       typeof destLat !== 'number' ||
@@ -352,43 +419,11 @@ export function registerProfile(
       );
     }
 
-    let profile: SyncedUserProfile | null = null;
-    try {
-      profile = await getSyncedProfile(env.TELEMETRY_KV);
-    } catch {
-      profile = null;
-    }
-
-    const baseVehicle =
-      profile?.vehicles?.find((v) => v.id === profile.activeVehicleId) ??
-      profile?.vehicles?.[0] ??
-      DEFAULT_VEHICLES[0];
-    const profOpts = profile?.options;
     const baseOptions: TripOptions = {
-      ...FALLBACK_TRIP_OPTIONS,
-      ...(profOpts ?? {}),
-      avoid: { ...FALLBACK_TRIP_OPTIONS.avoid, ...(profOpts?.avoid ?? {}) },
-      amenities: { ...FALLBACK_TRIP_OPTIONS.amenities, ...(profOpts?.amenities ?? {}) },
-      networkPreferences: {
-        ...FALLBACK_TRIP_OPTIONS.networkPreferences,
-        ...(profOpts?.networkPreferences ?? {}),
-      },
-      networkPricesEurPerKwh: {
-        ...FALLBACK_TRIP_OPTIONS.networkPricesEurPerKwh,
-        ...(profOpts?.networkPricesEurPerKwh ?? {}),
-      },
-      chargingCards: Array.isArray(profOpts?.chargingCards)
-        ? profOpts.chargingCards
-        : FALLBACK_TRIP_OPTIONS.chargingCards.map((c) => ({ ...c })),
-      // The sent route knows the reserves of this trip; the profile only has the defaults.
-      ...(activeRoute?.minChargerArrivalSocPct !== undefined && {
-        minChargerArrivalSocPct: activeRoute.minChargerArrivalSocPct,
-      }),
-      ...(activeRoute?.minDestinationSocPct !== undefined && {
-        minDestinationSocPct: activeRoute.minDestinationSocPct,
-      }),
+      ...trip.options,
       roundTrip: false,
       departureTimeIso: undefined,
+      preheatedAtDeparture: false,
       startSocPct: Math.round(body.currentSocPct),
       liveBatteryTempC:
         typeof body.batteryTempC === 'number' && Number.isFinite(body.batteryTempC)
@@ -396,36 +431,36 @@ export function registerProfile(
           : undefined,
     };
 
-    const calibratedVehicle = planningVehicle(
-      profile?.calibrationHistory ?? [],
-      profile?.drivenSegments ?? [],
-      baseVehicle,
-      baseOptions.bikeRackMounted,
-      baseOptions.cargoMode,
-    ).vehicle;
-
+    // Latest charger notes are supplemental. The trip owns its vehicle, settings and exclusions.
+    const profile = await getSyncedProfile(env.TELEMETRY_KV).catch(() => null);
     const stationNotes = profile?.stationNotes ?? [];
     const excludedChargerIds = Array.from(
       new Set([
-        ...(Array.isArray(body.excludeChargerIds) ? body.excludeChargerIds.slice(0, 20) : []),
+        ...(trip.excludedChargerIds ?? []),
+        ...(Array.isArray(body.excludeChargerIds)
+          ? body.excludeChargerIds.filter((id) => typeof id === 'string').slice(0, 20)
+          : []),
         ...stationNotes
           .filter((n) => n.rating === 'avoid' || n.healthStatus === 'broken')
           .map((n) => n.stationId),
       ]),
     );
-    const favoriteChargerIds = stationNotes
-      .filter((n) => n.rating === 'favorite')
-      .map((n) => n.stationId);
+    const favoriteChargerIds = Array.from(
+      new Set([
+        ...(trip.favoriteChargerIds ?? []),
+        ...stationNotes.filter((n) => n.rating === 'favorite').map((n) => n.stationId),
+      ]),
+    );
 
     const planReq: RoutePlanRequest = {
       origin: { lat: body.lat, lng: body.lng, label: 'Aktuelle Position' },
       destination: { lat: destLat, lng: destLng, label: destLabel },
       waypoints: openWaypoints(activeRoute, { lat: body.lat, lng: body.lng }, body.drivenKm),
-      vehicle: calibratedVehicle,
+      vehicle: trip.vehicle,
       options: baseOptions,
       includeAlternatives: false,
-      excludedChargerIds,
-      favoriteChargerIds,
+      excludedChargerIds: excludedChargerIds.slice(0, 50),
+      favoriteChargerIds: favoriteChargerIds.slice(0, 50),
     };
 
     try {
@@ -463,11 +498,8 @@ export function registerProfile(
         );
       }
       const nextActive = buildActiveCarRoute(plan, baseOptions);
-      // Never write over a route that could not be read: its waypoints would be lost.
-      const saveRes = activeRouteUnreadable
-        ? { persistedToKv: false, kvEnabled: true }
-        : await saveActiveCarRoute(nextActive, env.TELEMETRY_KV);
-      if (!activeRouteUnreadable && saveRes.kvEnabled && !saveRes.persistedToKv) {
+      const saveRes = await saveActiveCarRoute(nextActive, env.TELEMETRY_KV);
+      if (saveRes.kvEnabled && !saveRes.persistedToKv) {
         return c.json(
           { ok: false, persistedToKv: false, error: 'Route konnte nicht gespeichert werden.' },
           503,
@@ -476,7 +508,7 @@ export function registerProfile(
       return c.json({
         ok: true,
         status,
-        route: nextActive,
+        route: { ...nextActive, sentAt: saveRes.sentAt },
         persistedToKv: saveRes.persistedToKv,
         kvEnabled: saveRes.kvEnabled,
       });

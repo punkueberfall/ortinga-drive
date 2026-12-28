@@ -1,15 +1,17 @@
 package com.ortinga.sbrp.route
 
+import com.ortinga.sbrp.model.ChargingCurvePoint
 import com.ortinga.sbrp.model.ChargingStop
 import com.ortinga.sbrp.model.EvRouteSummary
 import com.ortinga.sbrp.model.PathPoint
+import com.ortinga.sbrp.model.TripChargingVehicle
 import java.time.Instant
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -17,15 +19,21 @@ import kotlin.math.sqrt
 data class CarChargingState(
     val stationName: String,
     val currentSocPct: Int,
-    val targetSocPct: Int,
+    val targetSocPct: Int?,
     val livePowerKw: Double?,
-    val remainingMinutes: Int,
+    val remainingMinutes: Int?,
     val readyToContinue: Boolean,
-)
+) {
+    fun remainingTimeLabel(): String = when {
+        remainingMinutes == null -> "Ladezeit nicht verfügbar"
+        livePowerKw == null -> "~$remainingMinutes Min (ohne Live-kW)"
+        else -> "~$remainingMinutes Min"
+    }
+}
 
 /**
  * Pure Kotlin decision & charging-countdown engine for Android Auto (`SbrpNavigationScreen`).
- * Keeps all dynamic thresholds, cooldowns, and LFP charge-time math testable without Android mocks.
+ * Keeps all dynamic thresholds, cooldowns, and charging-curve math testable without Android mocks.
  */
 object CarDynamicPlanner {
 
@@ -229,32 +237,30 @@ object CarDynamicPlanner {
         return null
     }
 
-    /**
-     * Computes live charging progress and estimated remaining minutes at the active fast charger
-     * (accounting for realistic LFP taper above 70% SoC on VW ID.3 50 kWh).
-     */
-    fun evaluateChargingState(
-        route: EvRouteSummary,
-        batteryUsableKwh: Double = 50.0,
-    ): CarChargingState? {
-        // Without a live SoC there is no progress to show and no "charged enough" to announce.
+    /** Remaining plug-in time; the session has already passed handshake and ramp-up. */
+    fun evaluateChargingState(route: EvRouteSummary): CarChargingState? {
+        // Without live SoC there is no progress to show or safe departure cue.
         if (!route.isCharging || !route.socIsLive) return null
         val currentSoc = route.currentSocPct.coerceIn(0, 100)
-        val targetSoc = (route.nextChargerDepartureSocPct ?: (route.minDestinationSocPct + 20).coerceAtMost(85))
-            .coerceIn(10, 100)
-        val ready = currentSoc >= targetSoc
-        val liveKw = route.chargingPowerKw?.takeIf { it.isFinite() && it > 1.0 }
-
-        val remainingMin = if (ready) {
-            0
-        } else {
-            val lowSpan = max(0, min(targetSoc, 70) - currentSoc)
-            val highSpan = max(0, targetSoc - max(currentSoc, 70))
-            val lowKw = liveKw?.coerceAtMost(125.0) ?: 78.0
-            val highKw = liveKw?.coerceAtMost(50.0) ?: 42.0
-            val hours = ((lowSpan / 100.0) * batteryUsableKwh) / lowKw +
-                ((highSpan / 100.0) * batteryUsableKwh) / highKw
-            max(1, (hours * 60.0).roundToInt())
+        val targetSoc = route.nextChargerDepartureSocPct?.takeIf { it in 0..100 }
+        val ready = targetSoc != null && currentSoc >= targetSoc
+        val liveKw = route.chargingPowerKw?.takeIf { it.isFinite() && it > 0.0 }
+        val stationKw = route.nextChargerPowerKw?.takeIf { it > 0 }?.toDouble()
+        val vehicle = route.tripChargingVehicle
+        val availableKw = when {
+            stationKw != null && liveKw != null -> minOf(stationKw, liveKw)
+            else -> liveKw ?: stationKw
+        }
+        val remainingMin = when {
+            ready -> 0
+            targetSoc == null || vehicle == null || availableKw == null -> null
+            else -> max(1, remainingChargeMinutes(
+                vehicle,
+                currentSoc.toDouble(),
+                targetSoc.toDouble(),
+                availableKw,
+                route.batteryTempC,
+            ).roundToInt())
         }
 
         return CarChargingState(
@@ -265,5 +271,44 @@ object CarDynamicPlanner {
             remainingMinutes = remainingMin,
             readyToContinue = ready,
         )
+    }
+
+    /** Same midpoint integration as simulateChargingSession. A measured pack temperature reflects
+     * warming already achieved, so only the cold derating at that temperature is applied. */
+    internal fun remainingChargeMinutes(
+        vehicle: TripChargingVehicle,
+        currentSoc: Double,
+        targetSoc: Double,
+        availableKw: Double,
+        batteryTempC: Double?,
+    ): Double {
+        val span = targetSoc - currentSoc
+        if (span <= 0.05) return 0.0
+        val steps = max(10, ceil(span * 2).toInt())
+        val stepSoc = span / steps
+        val stepKwh = stepSoc / 100 * vehicle.batteryUsableKwh
+        val coldThreshold = if (vehicle.isLfp) 8.0 else 5.0
+        val coldGap = batteryTempC?.let { (coldThreshold - it).coerceIn(0.0, 22.0) } ?: 0.0
+        val derating = max(0.52, 1 - coldGap * if (vehicle.isLfp) 0.024 else 0.016)
+        val curve = vehicle.chargingCurve.sortedBy { it.soc }
+        val limit = minOf(availableKw, vehicle.maxDcPowerKw)
+        return (0 until steps).sumOf { i ->
+            val power = curvePower(curve, currentSoc + (i + 0.5) * stepSoc) * derating
+            // Respect a measured station cap below 5 kW even though the route model floors power.
+            stepKwh / minOf(availableKw, max(5.0, minOf(limit, power)))
+        } * 60
+    }
+
+    private fun curvePower(curve: List<ChargingCurvePoint>, soc: Double): Double {
+        if (soc <= curve.first().soc) return curve.first().powerKw
+        for (i in 1 until curve.size) {
+            val (rightSoc, rightPower) = curve[i]
+            if (soc <= rightSoc) {
+                val (leftSoc, leftPower) = curve[i - 1]
+                val fraction = (soc - leftSoc) / max(0.0001, rightSoc - leftSoc)
+                return leftPower + fraction * (rightPower - leftPower)
+            }
+        }
+        return curve.last().powerKw
     }
 }

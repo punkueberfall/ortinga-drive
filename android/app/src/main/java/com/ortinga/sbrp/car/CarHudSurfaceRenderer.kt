@@ -277,13 +277,14 @@ class CarHudSurfaceRenderer(
             val headline = if (charging.readyToContinue) {
                 "✓ Genug geladen (${charging.currentSocPct}%) — Weiter!"
             } else {
-                "⚡ Lädt: ${charging.currentSocPct}% → Ziel ${charging.targetSocPct}%"
+                val target = charging.targetSocPct?.let { " → Ziel $it%" } ?: ""
+                "⚡ Lädt: ${charging.currentSocPct}%$target"
             }
             val kwStr = charging.livePowerKw?.let { " • ${it.toInt()} kW" } ?: ""
             val sub = if (charging.readyToContinue) {
                 "Ziel-SoC erreicht • ${charging.stationName}"
             } else {
-                "noch ~${charging.remainingMinutes} Min$kwStr • ${charging.stationName}"
+                "${charging.remainingTimeLabel()}$kwStr"
             }
             canvas.drawText(headline, rect.left + 18f, rect.top + 38f, mainPaint)
             canvas.drawText(sub, rect.left + 18f, rect.bottom - 18f, subPaint)
@@ -291,7 +292,7 @@ class CarHudSurfaceRenderer(
         }
 
         canvas.drawText(
-            "ID.3 Akku: ${route.currentSocPct}%${if (route.socIsLive) "" else " (Plan)"} → Ziel ${route.arrivalSocPct}%",
+            "Akku: ${route.currentSocPct}%${if (route.socIsLive) "" else " (Plan)"} → Ziel ${route.arrivalSocPct}%",
             rect.left + 18f,
             rect.top + 38f,
             mainPaint,

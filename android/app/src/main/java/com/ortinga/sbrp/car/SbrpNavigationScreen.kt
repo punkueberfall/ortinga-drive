@@ -210,6 +210,7 @@ class SbrpNavigationScreen(carContext: CarContext) : Screen(carContext) {
             socIsLive = soc != null,
             isCharging = charging,
             chargingPowerKw = telemetry?.chargingPowerKw,
+            batteryTempC = freshObd()?.batteryTempC ?: telemetry?.batteryTempC,
         )
     }
 
@@ -304,6 +305,7 @@ class SbrpNavigationScreen(carContext: CarContext) : Screen(carContext) {
                     destinationLng = route.destinationLng,
                     destinationLabel = route.destinationLabel,
                     drivenKm = track?.km,
+                    sentAt = route.sentAt,
                 )
                 if (result is ReplanResult.Ready) {
                     val updated = result.route
@@ -321,10 +323,12 @@ class SbrpNavigationScreen(carContext: CarContext) : Screen(carContext) {
                     }
                     showCarAlert(1002, title, nextLabel)
                 } else {
-                    val warning = if (result == ReplanResult.BelowReserve) {
-                        "Reserve unterschritten. Bisherige Route bleibt aktiv. Im Planer bestätigen."
-                    } else {
-                        "Neuplanung fehlgeschlagen. Bisherige Route bleibt aktiv."
+                    val warning = when (result) {
+                        ReplanResult.BelowReserve -> "Reserve unterschritten. Im Planer bestätigen."
+                        ReplanResult.VehicleUnavailable -> "Fahrzeug unbekannt. Route im Planer neu berechnen und senden."
+                        ReplanResult.RouteUnavailable -> "Aktive Route auf dem Server nicht lesbar."
+                        ReplanResult.RouteChanged -> "Route auf dem Server geändert. Bitte warte auf die Aktualisierung."
+                        else -> "Neuplanung fehlgeschlagen. Bisherige Route bleibt aktiv."
                     }
                     CarToast.makeText(carContext, warning, CarToast.LENGTH_LONG).show()
                 }
@@ -487,7 +491,8 @@ class SbrpNavigationScreen(carContext: CarContext) : Screen(carContext) {
                 if (chargingState.readyToContinue) {
                     "✓ Genug geladen (${chargingState.currentSocPct}%) — Weiter Richtung ${route.destinationLabel}"
                 } else {
-                    "⚡ Lädt ${chargingState.currentSocPct}% → ${chargingState.targetSocPct}% (noch ~${chargingState.remainingMinutes} Min)"
+                    val target = chargingState.targetSocPct?.let { " → $it%" } ?: ""
+                    "⚡ Lädt ${chargingState.currentSocPct}%$target • ${chargingState.remainingTimeLabel()}"
                 }
             } else {
                 buildString {
