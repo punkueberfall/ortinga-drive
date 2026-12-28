@@ -46,8 +46,13 @@ export function createFileKv(dataDir: string): TelemetryKVLike {
   async function flush(store: StoreShape): Promise<void> {
     await fs.mkdir(dataDir, { recursive: true });
     const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
-    await fs.writeFile(tmpPath, JSON.stringify(store), 'utf-8');
-    await fs.rename(tmpPath, filePath);
+    try {
+      await fs.writeFile(tmpPath, JSON.stringify(store), 'utf-8');
+      await fs.rename(tmpPath, filePath);
+    } catch (err) {
+      await fs.rm(tmpPath, { force: true }).catch(() => undefined);
+      throw err;
+    }
   }
 
   return {
@@ -65,7 +70,8 @@ export function createFileKv(dataDir: string): TelemetryKVLike {
 
     async put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void> {
       const run = async () => {
-        const store = await load();
+        // Stage changes separately so a failed flush leaves the committed cache intact.
+        const store: StoreShape = Object.assign(Object.create(null), await load());
         const now = Date.now();
         for (const [k, entry] of Object.entries(store)) {
           if (typeof entry?.expiresAtMs === 'number' && now >= entry.expiresAtMs) delete store[k];
@@ -78,6 +84,7 @@ export function createFileKv(dataDir: string): TelemetryKVLike {
             : {}),
         };
         await flush(store);
+        cache = store;
       };
       writeChain = writeChain.then(run, run);
       return writeChain;
