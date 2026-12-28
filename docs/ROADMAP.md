@@ -4,7 +4,15 @@
 
 ---
 
+[Build identifiers, CI evidence and FileKV recovery](release-and-recovery.md) · [Open work](https://github.com/punkueberfall/ortinga-drive/issues?q=is%3Aissue+is%3Aopen)
+
 ## Release History (Retrospective)
+
+### Reliability fixes (2026-12-28)
+- [#119](https://github.com/punkueberfall/ortinga-drive/pull/119) prevents failed FileKV writes from leaking into later saves.
+- [#120](https://github.com/punkueberfall/ortinga-drive/pull/120) checks intermediate charge levels before recommending a speed.
+- [#121](https://github.com/punkueberfall/ortinga-drive/pull/121) preserves the active trip after rejected replans.
+
 
 ### v1.0 — Public Open-Source Foundation (2026-12-22)
 - **Initial Open-Source Release (`31262e9`):** Self-hosted Cloudflare Workers + Docker Compose (`FileKV` persistence) architecture, 31-model / 16-brand European EV catalog, real-world EV physics engine (air density, wind vectors, elevation/regen, heat-pump COP, cold battery & preconditioning), DP charging-stop optimizer, live OBD2/WiCAN/Home Assistant/EVCC telemetry, charging-card wallet, E-Control AT prices, and native Android Auto app.
@@ -83,7 +91,7 @@
 
 ## Upcoming Roadmap
 
-- **Further Module Decomposition:** Optional extraction of sub-modules from `shared/optimizer.ts`, `SettingsModal.tsx`, and `LiveDriveOverlay.tsx`.
+- **Field validation** — collect consented, anonymized observations for [#117](https://github.com/punkueberfall/ortinga-drive/issues/117).
 - **Additional Bike-Rack & Roof-Box Vehicle Variants:** Expand rear bike-rack studio renders beyond VW ID.3 as community requests come in.
 
 ---

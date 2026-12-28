@@ -1,5 +1,7 @@
 # Ortinga Drive — Architecture Review & EV Driver Roadmap
 
+> Historical review. See [current build evidence and open limitations](release-and-recovery.md).
+
 > **Audit Date:** 2026-12-26 · **Baseline Commit:** `3e6cb6a` · **Test Suite:** 46 files / 289 tests passing (Vitest 5.1.2)
 
 ---
