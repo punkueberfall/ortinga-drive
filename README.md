@@ -84,6 +84,8 @@ docker compose up -d --build
 Available on `http://<your-host>:8787` (profiles, calibration, trip logs, active routes, and telemetry persist via `DATA_DIR=/data` on the `ortinga_data` Docker volume). Put behind HTTPS (reverse proxy / Cloudflare Tunnel) for mobile PWA & GPS.
 
 ### Option C — Cloudflare Workers (Free Tier)
+ 
+> **Upgrading Workers?** Follow the [profile migration guide](docs/workers-profile-sync.md) before deploying. Profile writes require the `PROFILE_SYNC` Durable Object binding and SQLite migration. Existing KV-only installations return HTTP 503 on profile writes until migrated.
 
 ```bash
 cp wrangler.example.jsonc wrangler.jsonc

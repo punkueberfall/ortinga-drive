@@ -1,6 +1,9 @@
 import { createApiApp, type AppEnv } from './app.js';
+import { workerProfileStore, type ProfileSyncNamespace } from './services/workerProfileStore.js';
+export { ProfileSync } from './services/workerProfileStore.js';
 
 interface CfEnv extends AppEnv {
+  PROFILE_SYNC?: ProfileSyncNamespace;
   ASSETS?: {
     fetch(request: Request): Promise<Response>;
   };
@@ -10,7 +13,8 @@ export default {
   async fetch(request: Request, env: CfEnv, ctx: unknown): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/api/')) {
-      const apiApp = createApiApp(() => env);
+      const profileStore = workerProfileStore(env.PROFILE_SYNC, env.TELEMETRY_KV);
+      const apiApp = createApiApp(() => ({ ...env, PROFILE_STORE: profileStore }));
       return apiApp.fetch(request, env, ctx as never);
     }
 
