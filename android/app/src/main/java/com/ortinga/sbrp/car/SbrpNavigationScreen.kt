@@ -40,6 +40,7 @@ import com.ortinga.sbrp.model.GlucoseTrend
 import com.ortinga.sbrp.obd.ObdRepository
 import com.ortinga.sbrp.route.CarDynamicPlanner
 import com.ortinga.sbrp.route.LiveTelemetrySnapshot
+import com.ortinga.sbrp.route.ReplanResult
 import com.ortinga.sbrp.route.SbrpApiClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -278,7 +279,6 @@ class SbrpNavigationScreen(carContext: CarContext) : Screen(carContext) {
             socPct = actualSocPct,
             batteryTempC = batteryTempC,
             reason = reason,
-            manual = false,
         )
     }
 
@@ -288,7 +288,6 @@ class SbrpNavigationScreen(carContext: CarContext) : Screen(carContext) {
         socPct: Int,
         batteryTempC: Double?,
         reason: String,
-        manual: Boolean,
     ) {
         val route = routeSummary ?: return
         if (replanning) return
@@ -296,7 +295,7 @@ class SbrpNavigationScreen(carContext: CarContext) : Screen(carContext) {
         lastDynamicReplanMs = System.currentTimeMillis()
         scope.launch {
             try {
-                val updated = apiClient.replanActiveRoute(
+                val result = apiClient.replanActiveRoute(
                     lat = lat,
                     lng = lng,
                     currentSocPct = socPct,
@@ -306,11 +305,11 @@ class SbrpNavigationScreen(carContext: CarContext) : Screen(carContext) {
                     destinationLabel = route.destinationLabel,
                     drivenKm = track?.km,
                 )
-                if (updated != null) {
+                if (result is ReplanResult.Ready) {
+                    val updated = result.route
                     setPlannedRoute(updated)
                     renderer.updateState(latestGlucose, routeSummary)
                     pushClusterHudUpdate()
-                    invalidate()
 
                     val nextLabel = updated.nextChargerName?.let {
                         "⚡ $it (${updated.nextChargerDistanceKm?.toInt() ?: 0} km)"
@@ -321,11 +320,17 @@ class SbrpNavigationScreen(carContext: CarContext) : Screen(carContext) {
                         else -> "Route neu berechnet"
                     }
                     showCarAlert(1002, title, nextLabel)
-                } else if (manual) {
-                    CarToast.makeText(carContext, "Neuplanung fehlgeschlagen", CarToast.LENGTH_SHORT).show()
+                } else {
+                    val warning = if (result == ReplanResult.BelowReserve) {
+                        "Reserve unterschritten. Bisherige Route bleibt aktiv. Im Planer bestätigen."
+                    } else {
+                        "Neuplanung fehlgeschlagen. Bisherige Route bleibt aktiv."
+                    }
+                    CarToast.makeText(carContext, warning, CarToast.LENGTH_LONG).show()
                 }
             } finally {
                 replanning = false
+                invalidate()
             }
         }
     }
@@ -569,7 +574,6 @@ class SbrpNavigationScreen(carContext: CarContext) : Screen(carContext) {
                                 socPct = current.currentSocPct,
                                 batteryTempC = freshObd()?.batteryTempC,
                                 reason = "manual",
-                                manual = true,
                             )
                         }
                     }

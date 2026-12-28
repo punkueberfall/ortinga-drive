@@ -180,6 +180,11 @@ export const SERVER_TEXTS: Record<string, string> = {
     'The stored profile is unreadable, nothing was saved.',
   'Cloudflare KV Schreibvorgang fehlgeschlagen.': 'Writing to Cloudflare KV failed.',
   'Ungültige aktive Route.': 'Invalid active route.',
+  'Zeitüberschreitung bei der Neuplanung.': 'Replanning timed out.',
+  'Reduzierte Reserve bitte im Routenplaner bestätigen.':
+    'Please confirm the reduced reserve in the route planner.',
+  'Keine vollständige, erreichbare Route gefunden.': 'No complete, reachable route found.',
+  'Route konnte nicht gespeichert werden.': 'The route could not be saved.',
   'Route konnte nicht in Cloudflare KV gespeichert werden.':
     'The route could not be saved to Cloudflare KV.',
   'Koordinaten erforderlich.': 'Coordinates are required.',
