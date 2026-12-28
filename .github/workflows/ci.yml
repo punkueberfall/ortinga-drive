@@ -21,8 +21,18 @@ jobs:
       - run: npm run format:check
       - run: npm run test:coverage
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
+        env:
+          BUNDLE_REPORT: "1"
+      - run: node scripts/check-bundle.mjs
+      - run: npx playwright install --with-deps chromium firefox
       - run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-traces
+          path: test-results/**/trace.zip
+          retention-days: 7
+          if-no-files-found: ignore
 
   android:
     runs-on: ubuntu-latest

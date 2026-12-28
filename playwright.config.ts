@@ -12,7 +12,7 @@ export default defineConfig({
     viewport: { width: 1280, height: 800 },
     locale: 'de-AT',
     colorScheme: 'dark',
-    trace: 'on-first-retry',
+    trace: 'retain-on-failure',
   },
   projects: [
     {
@@ -21,6 +21,12 @@ export default defineConfig({
         ...devices['Desktop Chrome'],
         viewport: { width: 1280, height: 800 },
       },
+    },
+    {
+      name: 'firefox',
+      testMatch: '**/journey.spec.ts',
+      grep: /keyboard/,
+      use: { ...devices['Desktop Firefox'] },
     },
   ],
   webServer: {
