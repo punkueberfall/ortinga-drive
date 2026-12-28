@@ -1,0 +1,200 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`characterizes the alpine plan and its real-road replay 1`] = `
+{
+  "planned": {
+    "arrivalSocPct": 15.4,
+    "chargedKwh": 45.9,
+    "chargingCostEur": 30.13,
+    "chargingTimeMin": 39.4,
+    "consumedKwh": 73.12,
+    "drivingTimeMin": 206.7,
+    "minimumSocPct": 13.1,
+    "overnightSocPct": [],
+    "reachableWithoutCharging": false,
+    "stops": [
+      "chg-105 @ 105 km: 25.2→70% (17 + 3 min, €14.71)",
+      "chg-245 @ 245 km: 13.1→60% (16.4 + 3 min, €15.42)",
+    ],
+    "warnings": [],
+  },
+  "replayed": {
+    "arrivalSocPct": 15.5,
+    "chargedKwh": 45.7,
+    "chargingCostEur": 30.05,
+    "chargingTimeMin": 39.4,
+    "consumedKwh": 72.96,
+    "drivingTimeMin": 205.7,
+    "minimumSocPct": 13.2,
+    "overnightSocPct": [],
+    "reachableWithoutCharging": false,
+    "stops": [
+      "chg-105 @ 105 km: 25.3→70% (17 + 3 min, €14.69)",
+      "chg-245 @ 245 km: 13.2→60% (16.4 + 3 min, €15.36)",
+    ],
+    "warnings": [],
+  },
+}
+`;
+
+exports[`characterizes the dense cheapest with a favorite plan and its real-road replay 1`] = `
+{
+  "planned": {
+    "arrivalSocPct": 15.7,
+    "chargedKwh": 99.3,
+    "chargingCostEur": 30.5,
+    "chargingTimeMin": 89.8,
+    "consumedKwh": 136.38,
+    "drivingTimeMin": 318.3,
+    "minimumSocPct": 15.6,
+    "overnightSocPct": [],
+    "reachableWithoutCharging": false,
+    "stops": [
+      "chg-144 @ 144 km: 31.3→90% (26 + 3 min, €9.03)",
+      "chg-324 @ 324 km: 15.7→90% (30.7 + 3 min, €11.42)",
+      "chg-504 @ 504 km: 15.6→81% (24.1 + 3 min, €10.05)",
+    ],
+    "warnings": [],
+  },
+  "replayed": {
+    "arrivalSocPct": 15.8,
+    "chargedKwh": 99,
+    "chargingCostEur": 30.44,
+    "chargingTimeMin": 89.6,
+    "consumedKwh": 136.13,
+    "drivingTimeMin": 316.8,
+    "minimumSocPct": 15.8,
+    "overnightSocPct": [],
+    "reachableWithoutCharging": false,
+    "stops": [
+      "chg-144 @ 144 km: 31.3→90% (26 + 3 min, €9.02)",
+      "chg-324 @ 324 km: 15.9→90% (30.6 + 3 min, €11.4)",
+      "chg-504 @ 504 km: 15.8→81% (24 + 3 min, €10.02)",
+    ],
+    "warnings": [],
+  },
+}
+`;
+
+exports[`characterizes the locked target plan and its real-road replay 1`] = `
+{
+  "planned": {
+    "arrivalSocPct": 19.9,
+    "chargedKwh": 72.3,
+    "chargingCostEur": 47.47,
+    "chargingTimeMin": 64.3,
+    "consumedKwh": 107.29,
+    "drivingTimeMin": 251.1,
+    "minimumSocPct": 13.9,
+    "overnightSocPct": [],
+    "reachableWithoutCharging": false,
+    "stops": [
+      "chg-80 @ 80 km: 57.4→80% (10.6 + 3 min, €7.42)",
+      "chg-240 @ 240 km: 14.3→65% (17.6 + 3 min, €16.67)",
+      "chg-360 @ 360 km: 13.9→85% (27.1 + 3 min, €23.38)",
+    ],
+    "warnings": [],
+  },
+  "replayed": {
+    "arrivalSocPct": 20,
+    "chargedKwh": 72.1,
+    "chargingCostEur": 47.34,
+    "chargingTimeMin": 64,
+    "consumedKwh": 107.05,
+    "drivingTimeMin": 249.6,
+    "minimumSocPct": 14,
+    "overnightSocPct": [],
+    "reachableWithoutCharging": false,
+    "stops": [
+      "chg-80 @ 80 km: 57.5→80% (10.5 + 3 min, €7.4)",
+      "chg-240 @ 240 km: 14.4→65% (17.5 + 3 min, €16.62)",
+      "chg-360 @ 360 km: 14→85% (27 + 3 min, €23.32)",
+    ],
+    "warnings": [],
+  },
+}
+`;
+
+exports[`characterizes the single-day plan and its real-road replay 1`] = `
+{
+  "planned": {
+    "arrivalSocPct": 15.8,
+    "chargedKwh": 56.2,
+    "chargingCostEur": 36.95,
+    "chargingTimeMin": 45.6,
+    "consumedKwh": 93.32,
+    "drivingTimeMin": 217,
+    "minimumSocPct": 14.2,
+    "overnightSocPct": [],
+    "reachableWithoutCharging": false,
+    "stops": [
+      "chg-180 @ 180 km: 15.4→75% (21.2 + 3 min, €19.59)",
+      "chg-330 @ 330 km: 14.2→67% (18.4 + 3 min, €17.36)",
+    ],
+    "warnings": [],
+  },
+  "replayed": {
+    "arrivalSocPct": 15.9,
+    "chargedKwh": 56.1,
+    "chargingCostEur": 36.88,
+    "chargingTimeMin": 45.5,
+    "consumedKwh": 93.15,
+    "drivingTimeMin": 216,
+    "minimumSocPct": 14.3,
+    "overnightSocPct": [],
+    "reachableWithoutCharging": false,
+    "stops": [
+      "chg-180 @ 180 km: 15.5→75% (21.2 + 3 min, €19.57)",
+      "chg-330 @ 330 km: 14.3→67% (18.3 + 3 min, €17.31)",
+    ],
+    "warnings": [],
+  },
+}
+`;
+
+exports[`characterizes the two overnight visits plan and its real-road replay 1`] = `
+{
+  "planned": {
+    "arrivalSocPct": 15.6,
+    "chargedKwh": 45,
+    "chargingCostEur": 29.56,
+    "chargingTimeMin": 39.4,
+    "consumedKwh": 148.99,
+    "drivingTimeMin": 268.7,
+    "minimumSocPct": 12.8,
+    "overnightSocPct": [
+      18.6,
+      75,
+      12.8,
+      90,
+    ],
+    "reachableWithoutCharging": false,
+    "stops": [
+      "chg-240 @ 240 km: 23.4→66% (16 + 3 min, €13.99)",
+      "chg-480 @ 480 km: 17.6→65% (17.4 + 3 min, €15.57)",
+    ],
+    "warnings": [],
+  },
+  "replayed": {
+    "arrivalSocPct": 15.7,
+    "chargedKwh": 44.8,
+    "chargingCostEur": 29.5,
+    "chargingTimeMin": 39.3,
+    "consumedKwh": 148.79,
+    "drivingTimeMin": 267.7,
+    "minimumSocPct": 12.9,
+    "overnightSocPct": [
+      18.6,
+      75,
+      12.9,
+      90,
+    ],
+    "reachableWithoutCharging": false,
+    "stops": [
+      "chg-240 @ 240 km: 23.5→66% (15.9 + 3 min, €13.96)",
+      "chg-480 @ 480 km: 17.7→65% (17.4 + 3 min, €15.54)",
+    ],
+    "warnings": [],
+  },
+}
+`;

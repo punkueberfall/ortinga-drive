@@ -12,6 +12,15 @@
 - [#119](https://github.com/punkueberfall/ortinga-drive/pull/119) prevents failed FileKV writes from leaking into later saves.
 - [#120](https://github.com/punkueberfall/ortinga-drive/pull/120) checks intermediate charge levels before recommending a speed.
 - [#121](https://github.com/punkueberfall/ortinga-drive/pull/121) preserves the active trip after rejected replans.
+- [#122](https://github.com/punkueberfall/ortinga-drive/pull/122) defers the route results, [checks startup size](build-budget.md) and tests offline recovery and keyboard navigation.
+- [#123](https://github.com/punkueberfall/ortinga-drive/pull/123) separates settings and route option drafts from their dialogs.
+- [#124](https://github.com/punkueberfall/ortinga-drive/pull/124) uses the trip vehicle for Android charging estimates and replans.
+- [#125](https://github.com/punkueberfall/ortinga-drive/pull/125) documents [build identifiers and FileKV recovery](release-and-recovery.md).
+- [#126](https://github.com/punkueberfall/ortinga-drive/pull/126) preserves charge above an overnight target and accounts for overnight stays in arrival times. The schedule assumes departure at 08:00 local solar time after at least six hours of rest.
+- [#127](https://github.com/punkueberfall/ortinga-drive/pull/127) shares drive progress across phone views, discards stale search responses and restores keyboard focus.
+- [#128](https://github.com/punkueberfall/ortinga-drive/pull/128) coordinates profile writes on Workers. Existing deployments need the [Durable Object migration](workers-profile-sync.md).
+- [#129](https://github.com/punkueberfall/ortinga-drive/pull/129) adds an [offline field validation procedure](field-validation.md). Real measurements are still pending.
+- [#113](https://github.com/punkueberfall/ortinga-drive/issues/113) separates candidate selection, leg planning, profile replay and rerouting behind the existing optimizer API. Run `npm run bench` to compare five synthetic workloads. The characterization tests also compare planning and rerouting with fixed outputs.
 
 
 ### v1.0 — Public Open-Source Foundation (2026-12-22)

@@ -29,6 +29,9 @@ it('keeps domain, server, client and view dependencies separate', () => {
   for (const [file, deps] of graph) {
     for (const dep of deps) {
       if (
+        (dep.startsWith('shared/optimizer/') &&
+          file !== 'shared/optimizer.ts' &&
+          !file.startsWith('shared/optimizer/')) ||
         (file.startsWith('shared/') && !dep.startsWith('shared/')) ||
         (file.startsWith('server/') && dep.startsWith('src/')) ||
         (file.startsWith('src/') && dep.startsWith('server/')) ||
