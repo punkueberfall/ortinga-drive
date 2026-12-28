@@ -218,5 +218,56 @@ test('Workers merge overlapping profile snapshots in one durable transaction per
     'st-poelten',
     'wien',
   ]);
+  const [officeSnapshot, carSnapshot, fieldRev] = await snapshots();
+  const office = place('office', 'Office', 11);
+  assertPersisted(
+    [
+      await a.write({
+        ...officeSnapshot,
+        changedFields: ['workPlace'],
+        workPlace: office,
+        updatedAt: stamp(11),
+      }),
+      await b.write({
+        ...carSnapshot,
+        changedFields: ['activeVehicleId', 'options'],
+        activeVehicleId: 'car-b',
+        options: { minDestinationSocPct: 25 },
+        updatedAt: stamp(12),
+      }),
+    ],
+    fieldRev,
+  );
+  const fieldMerged = (await reader.read()).data.profile;
+  assert.deepEqual(fieldMerged.workPlace, office);
+  assert.equal(fieldMerged.activeVehicleId, 'car-b');
+  assert.equal(fieldMerged.options.minDestinationSocPct, 25);
+
+  // The reader replays the deletion from its own latest snapshot after re-creation.
+  const cleared = await a.write({
+    ...fieldMerged,
+    baseRevision: fieldMerged.revision,
+    deleted: { ...fieldMerged.deleted, recentClearedAt: stamp(13) },
+    updatedAt: stamp(13),
+  });
+  assertPersisted([cleared], fieldMerged.revision);
+  const recent = { id: 'graz', label: 'Graz', lat: 47, lng: 15, usedAt: stamp(14) };
+  const reCreated = await b.write({
+    ...cleared.data.profile,
+    baseRevision: cleared.data.profile.revision,
+    recentPlaces: [recent],
+    favorites: [...cleared.data.profile.favorites, place('graz', 'Graz', 14)],
+    updatedAt: stamp(14),
+  });
+  assertPersisted([reCreated], cleared.data.profile.revision);
+  const replayed = await reader.write({
+    ...reCreated.data.profile,
+    baseRevision: reCreated.data.profile.revision,
+    updatedAt: stamp(15),
+  });
+  assertPersisted([replayed], reCreated.data.profile.revision);
+  assert.deepEqual(replayed.data.profile.recentPlaces, [recent]);
+  assert.ok(replayed.data.profile.favorites.some(({ id }) => id === 'graz'));
+
   assert.deepEqual(JSON.parse(await kv.get(legacyKey)), original);
 });

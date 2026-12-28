@@ -174,3 +174,99 @@ describe('Callers of a KV whose reads fail', () => {
     expect((await app.request('/api/active-route')).status).toBe(200);
   });
 });
+
+it('preserves independent edits from three devices on disk and resolves explicit field conflicts in write order', async () => {
+  const dir = await makeTempDir();
+  const kv = createFileKv(dir);
+  const updatedAt = '2026-01-01T10:00:00.000Z';
+  const base: SyncedUserProfile = {
+    vehicles: DEFAULT_VEHICLES,
+    activeVehicleId: DEFAULT_VEHICLES[0].id,
+    options: DEFAULT_TRIP_OPTIONS,
+    homePlace: null,
+    workPlace: null,
+    favorites: [],
+    recentPlaces: [],
+    savedPlans: [],
+    calibrationHistory: [],
+    deleted: {},
+    updatedAt,
+  };
+  const office = { id: 'office', label: 'Office', lat: 47, lng: 15, tag: 'work' as const };
+  const snapshots = [
+    { ...base, changedFields: ['workPlace'] as const, workPlace: office },
+    { ...base, changedFields: ['activeVehicleId'] as const, activeVehicleId: 'other-vehicle' },
+    {
+      ...base,
+      changedFields: ['options'] as const,
+      options: { ...base.options, minDestinationSocPct: 25 },
+    },
+  ];
+  for (const writes of [snapshots, [...snapshots].reverse()]) {
+    const { profile: initial } = await saveSyncedProfile(base, kv);
+    for (const snapshot of writes) {
+      await saveSyncedProfile(
+        { ...snapshot, changedFields: [...snapshot.changedFields], baseRevision: initial.revision },
+        kv,
+      );
+    }
+    expect(await getSyncedProfile(createFileKv(dir))).toMatchObject({
+      workPlace: office,
+      activeVehicleId: 'other-vehicle',
+      options: { minDestinationSocPct: 25 },
+    });
+    await saveSyncedProfile(
+      { ...base, changedFields: ['workPlace'], baseRevision: initial.revision },
+      kv,
+    );
+    expect(await getSyncedProfile(createFileKv(dir))).toMatchObject({
+      workPlace: null,
+      activeVehicleId: 'other-vehicle',
+      options: { minDestinationSocPct: 25 },
+    });
+  }
+});
+
+it('keeps new recent places and re-created IDs when a saved deletion is replayed after restart', async () => {
+  const dir = await makeTempDir();
+  const stamp = (minute: number) => new Date(Date.UTC(2026, 0, 1, 10, minute)).toISOString();
+  const kv = createFileKv(dir);
+  const recent = { id: 'graz', label: 'Graz', lat: 47, lng: 15, usedAt: stamp(2) };
+  const favorite = { ...recent, id: 'favorite', tag: 'favorite' as const, updatedAt: stamp(2) };
+  const { profile: cleared } = await saveSyncedProfile(
+    {
+      vehicles: DEFAULT_VEHICLES,
+      activeVehicleId: DEFAULT_VEHICLES[0].id,
+      options: DEFAULT_TRIP_OPTIONS,
+      homePlace: null,
+      workPlace: null,
+      favorites: [],
+      recentPlaces: [],
+      savedPlans: [],
+      calibrationHistory: [],
+      deleted: { recentClearedAt: stamp(1), favorites: { favorite: stamp(1) } },
+      updatedAt: stamp(1),
+    },
+    kv,
+  );
+  const { profile: withNewPlaces } = await saveSyncedProfile(
+    {
+      ...cleared,
+      baseRevision: cleared.revision,
+      recentPlaces: [recent],
+      favorites: [favorite],
+      updatedAt: stamp(2),
+    },
+    kv,
+  );
+  const reopened = createFileKv(dir);
+  await saveSyncedProfile(
+    { ...withNewPlaces, baseRevision: withNewPlaces.revision, updatedAt: stamp(3) },
+    reopened,
+  );
+  expect(await getSyncedProfile(reopened)).toMatchObject({
+    recentPlaces: [recent],
+    favorites: [favorite],
+    deleted: cleared.deleted,
+  });
+});

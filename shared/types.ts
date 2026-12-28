@@ -249,6 +249,15 @@ export interface ProfileDeletions {
   calibrationHistory?: Record<string, string>;
 }
 
+export const PROFILE_FIELDS = [
+  'vehicles',
+  'activeVehicleId',
+  'options',
+  'homePlace',
+  'workPlace',
+] as const;
+export type ProfileField = (typeof PROFILE_FIELDS)[number];
+
 export interface SyncedUserProfile {
   vehicles: VehicleProfile[];
   activeVehicleId: string;
@@ -269,6 +278,10 @@ export interface SyncedUserProfile {
   revision?: number;
   /** Revision the client last received; lets the server detect edits based on the latest state. */
   baseRevision?: number;
+  /** Profile fields changed locally since the last sync. Collections merge by item. */
+  changedFields?: ProfileField[];
+  /** Server-assigned last change revision for each profile field. */
+  fieldRevisions?: Partial<Record<ProfileField, number>>;
 }
 
 export interface RouteAvoidOptions {
