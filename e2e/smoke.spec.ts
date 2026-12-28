@@ -224,6 +224,11 @@ const GRAZ_MUNICH_PLAN_FIXTURE: RoutePlanResponse = {
 
 test.describe('Ortinga Drive E2E Smoke Suite', () => {
   test.beforeEach(async ({ page }) => {
+    // Keep saved destinations from hiding quick-start routes in subsequent tests.
+    // Profile-specific tests register their own handler after this default.
+    await page.route('**/api/profile', (route) =>
+      route.fulfill({ json: { ok: true, profile: null, kvEnabled: false } }),
+    );
     await page.route('https://tiles.openfreemap.org/**', (route) =>
       route.fulfill({
         status: 200,
@@ -473,5 +478,117 @@ test.describe('Ortinga Drive E2E Smoke Suite', () => {
     await page.getByRole('button', { name: 'Schließen', exact: true }).click();
     await expect.poll(() => excluded.length).toBe(3);
     expect(excluded[2]).toEqual([]);
+  });
+
+  test('8. Drive keeps the last route and charger locks on rejected replans (#100)', async ({
+    page,
+  }) => {
+    const plan = GRAZ_MUNICH_PLAN_FIXTURE;
+    const stationId = plan.chargingStops[0].station.id;
+    let candidate = plan;
+    let saveFails = false;
+    const handoffs: number[] = [];
+    await page.route('**/api/route/plan', (route) => route.fulfill({ json: candidate }));
+    await page.route('**/api/chargers/availability', (route) =>
+      route.fulfill({ json: { ok: false } }),
+    );
+    await page.route('**/api/active-route', (route) => {
+      handoffs.push(route.request().postDataJSON().arrivalSocPct);
+      return route.fulfill({ json: { ok: true, kvEnabled: true, persistedToKv: !saveFails } });
+    });
+    const session = () =>
+      page.evaluate(() => JSON.parse(localStorage.getItem('sbrp_trip_session_v1')!));
+    await page.goto('/');
+    await page.getByRole('button', { name: /Graz → München/ }).click();
+    await page.getByRole('button', { name: 'Auf 90 %' }).click();
+    await page.context().grantPermissions(['geolocation']);
+    await page.context().setGeolocation({ latitude: plan.origin.lat, longitude: plan.origin.lng });
+    await page.getByRole('button', { name: 'Fahrt starten' }).click();
+    const replan = page.getByRole('button', { name: 'Ab hier neu planen' });
+    const skip = page.getByRole('button', { name: 'Diesen Lader überspringen' });
+    await expect(replan).toBeEnabled();
+    const previous = await session();
+    expect(previous.lockedChargerTargets).toEqual({ [stationId]: 90 });
+    const warning = page.getByRole('alert').filter({ hasText: 'Der bisherige Plan bleibt aktiv.' });
+    const expectKept = async (reason: RegExp) => {
+      await expect(warning).toContainText(reason);
+      await expect(warning).toBeInViewport();
+      await expect(page.getByText(/^Neu geplant/)).toHaveCount(0);
+      expect(await session()).toEqual(previous);
+      expect(handoffs).toEqual([]);
+    };
+
+    // Drift triggers a background replan. Only a manual attempt can offer acknowledgement.
+    const prompts: string[] = [];
+    let accept = false;
+    page.on('dialog', async (dialog) => {
+      prompts.push(dialog.message());
+      if (accept) await dialog.accept();
+      else await dialog.dismiss();
+    });
+    const reserve = { ...plan, summary: { ...plan.summary, arrivalSocPct: 10 } };
+    candidate = reserve;
+    const battery = page.getByLabel('Aktueller Akku (%)');
+    await battery.fill('70');
+    await battery.press('Enter');
+    await expectKept(/Reserve unterschritten/);
+    expect(prompts).toEqual([]);
+    await replan.click();
+    await expect.poll(() => prompts.length).toBe(1);
+    await expectKept(/Reserve unterschritten/);
+
+    candidate = { ...plan, chargingStops: [] };
+    await replan.click(); // The response omits the locked charger.
+    await expectKept(/unvollständig/);
+    candidate = { ...candidate, summary: { ...plan.summary, arrivalSocPct: -55 } };
+    await skip.click();
+    await expectKept(/nicht erreichbar/);
+
+    // Expire the next planning request without waiting 90 seconds.
+    await page.evaluate(() => {
+      const timeout = AbortSignal.timeout;
+      AbortSignal.timeout = (ms) => {
+        if (ms !== 90_000) return timeout(ms);
+        AbortSignal.timeout = timeout;
+        return AbortSignal.abort(new DOMException('timeout', 'TimeoutError'));
+      };
+    });
+    await skip.click();
+    await expectKept(/Zeitüberschreitung/);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    const handle = page.getByRole('button', { name: /Ansicht ändern/ });
+    await handle.click();
+    await handle.click();
+    await expect(handle).toHaveAttribute('aria-expanded', 'false');
+    await expect(handle).toContainText('Umplanung fehlgeschlagen');
+    await handle.click();
+
+    candidate = reserve;
+    accept = true;
+    await replan.click();
+    await expect.poll(async () => (await session()).plan.summary.arrivalSocPct).toBe(10);
+    expect(prompts).toHaveLength(2);
+    expect(handoffs).toEqual([10]);
+
+    candidate = { ...plan, chargingStops: [] };
+    saveFails = true;
+    await skip.click();
+    await expect(warning).toContainText(/nicht bestätigt/);
+    await expect(warning).toBeInViewport();
+    expect((await session()).lockedChargerTargets).toEqual({ [stationId]: 90 });
+    expect((await session()).plan.summary.arrivalSocPct).toBe(10);
+    saveFails = false;
+    await skip.click();
+    await expect.poll(async () => (await session()).excludedChargerIds).toEqual([stationId]);
+    expect(await session()).toMatchObject({
+      cardView: 'drive',
+      lockedChargerIds: [],
+      lockedChargerTargets: {},
+      origin: { label: 'Aktuelle Position' },
+      plan: { summary: { arrivalSocPct: 24 } },
+    });
+    expect(handoffs).toEqual([10, 24, 24]);
+    await expect(warning).toHaveCount(0);
   });
 });

@@ -11,6 +11,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -105,7 +106,7 @@ class SbrpApiClient(private val prefs: AppPreferences) {
      * Triggers dynamic server-side replanning directly from Android Auto using live GPS +
      * WiCAN SoC/battery temperature and the user's synced KV profile (`POST /api/active-route/replan`).
      */
-    suspend fun replanActiveRoute(
+    internal suspend fun replanActiveRoute(
         lat: Double,
         lng: Double,
         currentSocPct: Int,
@@ -114,9 +115,9 @@ class SbrpApiClient(private val prefs: AppPreferences) {
         destinationLng: Double? = null,
         destinationLabel: String? = null,
         drivenKm: Double? = null,
-    ): EvRouteSummary? = withContext(Dispatchers.IO) {
-        val base = validatedBackendUrl() ?: return@withContext null
-        runCatching {
+    ): ReplanResult = withContext(Dispatchers.IO) {
+        val base = validatedBackendUrl() ?: return@withContext ReplanResult.Failed
+        requestReplan {
             val payload = JSONObject().apply {
                 put("lat", lat)
                 put("lng", lng)
@@ -134,13 +135,8 @@ class SbrpApiClient(private val prefs: AppPreferences) {
                 .withServerAuth()
                 .post(payload.toString().toRequestBody("application/json".toMediaType()))
                 .build()
-            http.newCall(req).execute().use { res ->
-                if (!res.isSuccessful) return@use null
-                val json = JSONObject(res.body?.string() ?: return@use null)
-                val r = json.optJSONObject("route") ?: return@use null
-                parseActiveRouteJson(r)
-            }
-        }.getOrNull()
+            http.newCall(req).execute()
+        }
     }
 
     /**
@@ -175,6 +171,27 @@ class SbrpApiClient(private val prefs: AppPreferences) {
             }.getOrDefault(false)
         }
 }
+
+internal sealed interface ReplanResult {
+    data class Ready(val route: EvRouteSummary) : ReplanResult
+    data object BelowReserve : ReplanResult
+    data object Failed : ReplanResult
+}
+
+/** Older servers could return HTTP 200 and a route for an unsuccessful replan. */
+internal fun requestReplan(fetch: () -> Response): ReplanResult = runCatching {
+    fetch().use { res ->
+        val json = JSONObject(res.body?.string() ?: return@use ReplanResult.Failed)
+        if (json.optString("status") == "reserve") return@use ReplanResult.BelowReserve
+        if (!res.isSuccessful || json.opt("ok") != true || json.optString("status") != "ready" ||
+            (json.optBoolean("kvEnabled") && !json.optBoolean("persistedToKv"))
+        ) return@use ReplanResult.Failed
+
+        val route = json.optJSONObject("route") ?: return@use ReplanResult.Failed
+        if (route.optInt("arrivalSocPct", -1) !in 0..100) return@use ReplanResult.Failed
+        ReplanResult.Ready(parseActiveRouteJson(route) ?: return@use ReplanResult.Failed)
+    }
+}.getOrDefault(ReplanResult.Failed)
 
 internal fun parseActiveRouteJson(r: JSONObject): EvRouteSummary? {
     val origin = r.optString("originLabel").takeIf { it.isNotBlank() } ?: return null

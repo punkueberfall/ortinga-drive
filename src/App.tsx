@@ -116,7 +116,14 @@ export default function App() {
         >
           <span className="h-1 w-10 rounded-full bg-white/25 mb-2" />
           <div className="flex w-full items-center justify-between gap-2">
-            {plan && cardView === 'drive' && !mobileSheetExpanded ? (
+            {cardView === 'drive' && !mobileSheetExpanded && error ? (
+              <span role="alert" className="text-xs font-bold text-amber-200">
+                {t(
+                  'Umplanung fehlgeschlagen. Bisherige Route aktiv.',
+                  'Replan failed. Previous route active.',
+                )}
+              </span>
+            ) : plan && cardView === 'drive' && !mobileSheetExpanded ? (
               <div className="flex items-center gap-2 text-xs num">
                 <span className="inline-flex items-center gap-1 rounded-full bg-brand-fill px-2 py-0.5 font-extrabold text-on-brand-fill">
                   {Math.round(liveSocReading?.socPct ?? plan.summary.startSocPct)}%
@@ -186,23 +193,31 @@ export default function App() {
                   {t('Neu anmelden', 'Sign in again')}
                 </a>
               )}
-              <button
-                type="button"
-                className="block font-bold underline py-2"
-                onClick={() => runPlan({ stayInDrive: cardView === 'drive' })}
-              >
-                {t('Erneut versuchen', 'Try again')}
-              </button>
-              <button
-                type="button"
-                className="py-2"
-                onClick={() => {
-                  setError(null);
-                  setCardView('destinations');
-                }}
-              >
-                {t('Eingaben bearbeiten', 'Edit inputs')}
-              </button>
+              {cardView === 'drive' ? (
+                <div>
+                  {t('Der bisherige Plan bleibt aktiv.', 'The previous plan remains active.')}
+                </div>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="block font-bold underline py-2"
+                    onClick={() => runPlan()}
+                  >
+                    {t('Erneut versuchen', 'Try again')}
+                  </button>
+                  <button
+                    type="button"
+                    className="py-2"
+                    onClick={() => {
+                      setError(null);
+                      setCardView('destinations');
+                    }}
+                  >
+                    {t('Eingaben bearbeiten', 'Edit inputs')}
+                  </button>
+                </>
+              )}
             </div>
           )}
           {planning && cardView !== 'result' && (

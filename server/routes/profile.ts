@@ -291,6 +291,8 @@ export function registerProfile(
 
   // Dynamic in-car replan triggered directly from Android Auto (GPS + live WiCAN SoC/temp)
   app.post('/api/active-route/replan', async (c) => {
+    // Leave time for the response before the car's 35 s read timeout.
+    const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(30_000)]);
     const env = getEnv();
     const body = (await c.req.json().catch(() => null)) as {
       lat?: number;
@@ -430,13 +432,47 @@ export function registerProfile(
       const effectiveEnv: AppEnv = env.ECONTROL_REFERER
         ? env
         : { ...env, ECONTROL_REFERER: new URL(c.req.url).origin };
-      const plan = await planTrip(planReq, effectiveEnv, providers);
+      // A late provider response must never reach the active-route write.
+      const plan = await Promise.race([
+        planTrip(planReq, effectiveEnv, providers),
+        new Promise<null>((resolve) => {
+          if (signal.aborted) resolve(null);
+          else signal.addEventListener('abort', () => resolve(null), { once: true });
+        }),
+      ]);
+      if (!plan || signal.aborted) {
+        return c.json(
+          { ok: false, persistedToKv: false, error: 'Zeitüberschreitung bei der Neuplanung.' },
+          504,
+        );
+      }
       const status = routeStatus(plan, baseOptions);
+      // The car cannot acknowledge a reserve violation. Review and confirm it in the planner.
+      if (status !== 'ready') {
+        return c.json(
+          {
+            ok: false,
+            status,
+            persistedToKv: false,
+            error:
+              status === 'reserve'
+                ? 'Reduzierte Reserve bitte im Routenplaner bestätigen.'
+                : 'Keine vollständige, erreichbare Route gefunden.',
+          },
+          422,
+        );
+      }
       const nextActive = buildActiveCarRoute(plan, baseOptions);
       // Never write over a route that could not be read: its waypoints would be lost.
       const saveRes = activeRouteUnreadable
         ? { persistedToKv: false, kvEnabled: true }
         : await saveActiveCarRoute(nextActive, env.TELEMETRY_KV);
+      if (!activeRouteUnreadable && saveRes.kvEnabled && !saveRes.persistedToKv) {
+        return c.json(
+          { ok: false, persistedToKv: false, error: 'Route konnte nicht gespeichert werden.' },
+          503,
+        );
+      }
       return c.json({
         ok: true,
         status,

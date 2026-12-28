@@ -157,7 +157,7 @@ it('isolates custom providers from warmed caches and tolerates missing amenities
 });
 
 describe('POST /api/active-route/replan for Android Auto', () => {
-  it('validates input and replans from live GPS + SoC using stored KV destination', async () => {
+  async function seedCar() {
     vi.mocked(calculateRawRoute).mockImplementation(async (points: { lat: number }[]) =>
       road(points[1].lat),
     );
@@ -172,14 +172,6 @@ describe('POST /api/active-route/replan for Android Auto', () => {
       },
     };
     const kvApp = createApiApp(() => ({ TELEMETRY_KV: kv }));
-
-    // Rejects invalid coordinates / missing destination
-    const bad = await kvApp.request('/api/active-route/replan', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ lat: 999, lng: 15, currentSocPct: 50 }),
-    });
-    expect(bad.status).toBe(400);
 
     // Seed an active route in KV with destination coordinates
     const seedRes = await kvApp.request('/api/active-route', {
@@ -199,20 +191,80 @@ describe('POST /api/active-route/replan for Android Auto', () => {
     });
     expect(seedRes.status).toBe(200);
 
-    // Replan from current live GPS + lower SoC without repeating destination in body
-    const res = await kvApp.request('/api/active-route/replan', {
+    const readBack = async () => {
+      const res = await kvApp.request('/api/active-route');
+      expect(res.status).toBe(200);
+      return ((await res.json()) as { route: { startSocPct: number } }).route;
+    };
+    const replan = (currentSocPct: number, signal?: AbortSignal) =>
+      kvApp.request('/api/active-route/replan', {
+        method: 'POST',
+        signal,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lat: 47, lng: 15, currentSocPct, batteryTempC: 12 }),
+      });
+    return { kvApp, kv, readBack, replan };
+  }
+
+  it.each([
+    [5, 'unreachable'],
+    [55, 'reserve'],
+    [70, 'incomplete'],
+  ] as const)(
+    'rejects a %s%% start when the result is %s and preserves the stored route',
+    async (soc, status) => {
+      const { readBack, replan } = await seedCar();
+      const previous = await readBack();
+      if (status === 'incomplete')
+        vi.mocked(calculateRawRoute).mockRejectedValue(new Error('offline'));
+      const res = await replan(soc);
+      expect(res.status).toBe(422);
+      const data = await res.json();
+      expect(data).toMatchObject({ ok: false, status, persistedToKv: false });
+      expect(data).not.toHaveProperty('route');
+      expect(await readBack()).toEqual(previous);
+    },
+  );
+
+  it('discards a late ready route after a request timeout', async () => {
+    const { readBack, replan } = await seedCar();
+    const previous = await readBack();
+    const controller = new AbortController();
+    vi.mocked(calculateRawRoute).mockImplementationOnce(async () => {
+      controller.abort(new DOMException('timeout', 'TimeoutError'));
+      return road(47);
+    });
+    const res = await replan(70, controller.signal);
+    expect(res.status).toBe(504);
+    expect(await res.json()).toMatchObject({ ok: false, persistedToKv: false });
+    expect(await readBack()).toEqual(previous);
+  });
+
+  it('does not report success when the active route cannot be saved', async () => {
+    const { kv, readBack, replan } = await seedCar();
+    const previous = await readBack();
+    vi.spyOn(kv, 'put').mockRejectedValue(new Error('KV down'));
+    const res = await replan(70);
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({ ok: false, persistedToKv: false });
+    expect(await readBack()).toEqual(previous);
+  });
+
+  it('validates input and replans from live GPS + SoC using stored KV destination', async () => {
+    const { kvApp, readBack, replan } = await seedCar();
+    // Rejects invalid coordinates / missing destination
+    const bad = await kvApp.request('/api/active-route/replan', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        lat: 47,
-        lng: 15,
-        currentSocPct: 55,
-        batteryTempC: 12,
-      }),
+      body: JSON.stringify({ lat: 999, lng: 15, currentSocPct: 50 }),
     });
+    expect(bad.status).toBe(400);
+
+    const res = await replan(70);
     expect(res.status).toBe(200);
     const data = (await res.json()) as {
       ok: boolean;
+      status: string;
       persistedToKv: boolean;
       route: {
         destinationLabel: string;
@@ -225,19 +277,17 @@ describe('POST /api/active-route/replan for Android Auto', () => {
       };
     };
     expect(data.ok).toBe(true);
+    expect(data.status).toBe('ready');
     expect(data.persistedToKv).toBe(true);
     expect(data.route.destinationLabel).toBe('Wien');
     expect(data.route.destinationLat).toBe(47);
     expect(data.route.destinationLng).toBe(19);
-    expect(data.route.startSocPct).toBe(55);
+    expect(data.route.startSocPct).toBe(70);
     expect(data.route.nextChargerName).toBeTruthy();
     expect(data.route.nextChargerDepartureSocPct).toBeGreaterThan(20);
     expect(data.route.expectedSocProfile?.length).toBeGreaterThan(1);
 
     // Persisted back to KV so GET /api/active-route sees the replanned route
-    const getRes = await kvApp.request('/api/active-route');
-    expect(getRes.status).toBe(200);
-    const stored = (await getRes.json()) as { route: { startSocPct: number } };
-    expect(stored.route.startSocPct).toBe(55);
+    expect((await readBack()).startSocPct).toBe(70);
   });
 });

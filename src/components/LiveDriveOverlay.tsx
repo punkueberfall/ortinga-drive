@@ -95,7 +95,7 @@ interface LiveDriveOverlayProps {
     pos: { lat: number; lng: number },
     currentSocPct: number,
     km: number,
-    change?: ChargerChange,
+    change?: ChargerChange & { manual?: boolean },
   ) => Promise<RoutePlanResponse | null | undefined>;
   /** Chargers the driver ruled out for this trip. */
   excludedChargerIds: string[];
@@ -206,13 +206,15 @@ export function LiveDriveOverlay({
   const arrived = expected !== undefined && remainingKm < 0.25 && (gpsPos?.speedKmh ?? 0) < 5;
   const canReplan = gpsPos && currentSoc !== undefined && !pending;
   const replan = (change?: ChargerChange, socPct = currentSoc) => {
-    if (gpsPos && socPct !== undefined && !pending)
+    if (gpsPos && socPct !== undefined && !pending) {
+      setDynamicBanner(null);
       void onReplanFromHere(
         { lat: gpsPos.lat, lng: gpsPos.lng },
         Math.round(socPct),
         currentRouteKm,
-        change,
+        { ...change, manual: true },
       );
+    }
   };
   const routeChargers = useMemo(() => chargersOnRoute(plan), [plan]);
   const ahead = upcomingChargers(

@@ -1,4 +1,4 @@
-import { useRoutePlanner } from '../lib/useRoutePlanner';
+import { type DriveReplan, useRoutePlanner } from '../lib/useRoutePlanner';
 import { routeStatus } from '../../shared/journey';
 import { buildEffectivePlanRequest, selectRoute } from '../lib/planning';
 import { useSheet } from '../lib/useSheet';
@@ -11,7 +11,7 @@ import { type SelectedPlace, isSameCoords } from '../lib/places';
 import { parseSharedRouteFromUrl } from '../lib/exportRoute';
 import { localized } from '../lib/i18n';
 import { effectiveOptions } from '../lib/tripOptions';
-import { useFields } from '../state/planner';
+import { getPlannerStore, useFields } from '../state/planner';
 
 export function usePlanning(sheet: ReturnType<typeof useSheet>) {
   const {
@@ -202,7 +202,7 @@ export function usePlanning(sheet: ReturnType<typeof useSheet>) {
     locked?: string[];
     lockedTargets?: Record<string, number>;
     excluded?: string[];
-    stayInDrive?: boolean;
+    driveReplan?: DriveReplan;
   }) => {
     const useOrigin = overrides?.origin !== undefined ? overrides.origin : origin;
     const useDest = overrides?.destination !== undefined ? overrides.destination : destination;
@@ -241,9 +241,24 @@ export function usePlanning(sheet: ReturnType<typeof useSheet>) {
     }
 
     setPanelOpen(true);
-    const result = await calculate(payload, fingerprint);
+    const result = await calculate(payload, fingerprint, overrides?.driveReplan);
     if (result === undefined) return undefined;
-    if (overrides?.stayInDrive) {
+    if (overrides?.driveReplan) {
+      if (result) {
+        // Publish the inputs together only after the new route was validated and saved.
+        getPlannerStore().setState({
+          origin: useOrigin,
+          destination: useDest,
+          waypoints: rawWaypoints,
+          options: useOptions,
+          lockedChargerIds: useLocked,
+          lockedChargerTargets: useLockedTargets,
+          excludedChargerIds: useExcluded,
+        });
+      } else {
+        // The driver may have requested a charger change from far down the sheet.
+        sheet.body.current?.scrollTo(0, 0);
+      }
       return result;
     }
     sheet.setLevel(1);
