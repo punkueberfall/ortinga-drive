@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { activeRoutePlanningContext, buildActiveCarRoute } from '../../shared/activeRoute.js';
 import { haversineDistanceM } from '../../shared/physics.js';
 import { routeStatus } from '../../shared/journey.js';
+import { PROFILE_FIELDS } from '../../shared/types.js';
 import type {
   ActiveCarRoute,
   ActiveRoutePlanningContext,
@@ -75,6 +76,14 @@ function sanitizeProfilePayload(body: SyncedUserProfile): SyncedUserProfile | nu
   if (optionalArrayFields.some((f) => f !== undefined && !Array.isArray(f))) {
     return null;
   }
+  if (
+    body.changedFields !== undefined &&
+    (!Array.isArray(body.changedFields) ||
+      body.changedFields.length > PROFILE_FIELDS.length ||
+      !body.changedFields.every((field) => PROFILE_FIELDS.includes(field)))
+  ) {
+    return null;
+  }
   const cleanVehicles = body.vehicles.map((v) => ({
     ...v,
     ...(v.imageUrl !== undefined
@@ -105,6 +114,7 @@ function sanitizeProfilePayload(body: SyncedUserProfile): SyncedUserProfile | nu
     ...(typeof body.baseRevision === 'number' && Number.isFinite(body.baseRevision)
       ? { baseRevision: body.baseRevision }
       : {}),
+    ...(body.changedFields && { changedFields: body.changedFields }),
   };
 }
 

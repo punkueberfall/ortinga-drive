@@ -10,6 +10,7 @@ import type {
   DrivenSegment,
   LiveSocConfig,
   ProfileDeletions,
+  ProfileField,
   RecentPlace,
   SavedPlace,
   SavedRoutePlan,
@@ -39,6 +40,7 @@ const KEYS = {
   PROFILE_UPDATED_AT: 'sbrp_profile_updated_at_v1',
   PROFILE_REVISION: 'sbrp_profile_revision_v1',
   PROFILE_DIRTY: 'sbrp_profile_dirty_v1',
+  PROFILE_CHANGED_FIELDS: 'sbrp_profile_changed_fields_v1',
   TRIP_RECORDING: 'sbrp_trip_recording_v1',
   DRIVEN_SEGMENTS: 'sbrp_driven_segments_v1',
   PENDING_SEGMENTS: 'sbrp_pending_segments_v1',
@@ -294,7 +296,7 @@ export function recordProfileDeletion(
     ...prev,
     [kind]: {
       ...(prev[kind] ?? {}),
-      [id]: atIso,
+      [id]: nextDeletionTime(atIso, prev[kind]?.[id]),
     },
   };
   saveProfileDeletions(next);
@@ -307,10 +309,16 @@ export function recordRecentCleared(
 ): ProfileDeletions {
   const next: ProfileDeletions = {
     ...prev,
-    recentClearedAt: atIso,
+    recentClearedAt: nextDeletionTime(atIso, prev.recentClearedAt),
   };
   saveProfileDeletions(next);
   return next;
+}
+
+// Even after a clock correction, a deliberate repeat deletion must advance its marker.
+function nextDeletionTime(atIso: string, previous?: string): string {
+  const previousMs = Date.parse(previous ?? '');
+  return Date.parse(atIso) <= previousMs ? new Date(previousMs + 1).toISOString() : atIso;
 }
 
 export function loadProfileUpdatedAt(): string | null {
@@ -344,6 +352,15 @@ export function loadProfileDirty(): boolean | null {
 
 export function saveProfileDirty(dirty: boolean): void {
   safeWrite(KEYS.PROFILE_DIRTY, dirty ? '1' : '0');
+}
+
+export function loadProfileChangedFields(): ProfileField[] | null {
+  const fields = safeRead<ProfileField[] | null>(KEYS.PROFILE_CHANGED_FIELDS, null);
+  return Array.isArray(fields) ? fields : null;
+}
+
+export function saveProfileChangedFields(fields: ProfileField[]): void {
+  safeWrite(KEYS.PROFILE_CHANGED_FIELDS, JSON.stringify(fields));
 }
 
 export function loadLiveSocConfig(): LiveSocConfig {

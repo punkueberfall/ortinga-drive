@@ -476,3 +476,82 @@ describe('#13: profile sync does not depend on client clocks', () => {
     expect(merged.vehicles[0].name).toBe('newer');
   });
 });
+
+describe('replayed profile deletions and stale profile fields', () => {
+  const stamp = (minute: number) => new Date(Date.UTC(2026, 0, 1, 10, minute)).toISOString();
+  const now = Date.parse(stamp(5));
+  const recent = { id: 'graz', label: 'Graz', lat: 47, lng: 15, usedAt: stamp(2) };
+  const favorite = { ...recent, id: 'favorite', tag: 'favorite' as const, updatedAt: stamp(2) };
+
+  it('keeps new recent places and re-created IDs across repeated saves, then accepts a fresh skewed deletion', () => {
+    const deleted = { recentClearedAt: stamp(0), favorites: { favorite: stamp(0) } };
+    let stored = mergeProfiles(makeProfile({ updatedAt: stamp(0), deleted }), null, now);
+    stored = mergeProfiles(
+      {
+        ...stored,
+        favorites: [favorite],
+        recentPlaces: [recent],
+        updatedAt: stamp(2),
+        baseRevision: stored.revision,
+      },
+      stored,
+      now,
+    );
+    for (const minute of [3, 4]) {
+      stored = mergeProfiles(
+        { ...stored, updatedAt: stamp(minute), baseRevision: stored.revision },
+        stored,
+        now,
+      );
+      expect(stored.recentPlaces).toEqual([recent]);
+      expect(stored.favorites).toEqual([favorite]);
+      expect(stored.deleted).toEqual(deleted);
+    }
+
+    const cleared = mergeProfiles(
+      {
+        ...stored,
+        recentPlaces: [],
+        favorites: [],
+        baseRevision: stored.revision,
+        updatedAt: stamp(1),
+        deleted: { recentClearedAt: stamp(1), favorites: { favorite: stamp(1) } },
+      },
+      stored,
+      now,
+    );
+    expect(cleared.recentPlaces).toEqual([]);
+    expect(cleared.favorites).toEqual([]);
+    expect(cleared.deleted).toEqual({
+      recentClearedAt: stamp(2),
+      favorites: { favorite: stamp(2) },
+    });
+  });
+
+  it.each([undefined, []])(
+    'preserves work when a stale device adds a favorite with changedFields %j',
+    (changedFields) => {
+      const base = mergeProfiles(makeProfile({ updatedAt: stamp(0), deleted: {} }), null, now);
+      const office = { id: 'office', label: 'Office', lat: 47, lng: 15, tag: 'work' as const };
+      const afterWork = mergeProfiles(
+        { ...base, updatedAt: stamp(1), workPlace: office, baseRevision: base.revision },
+        base,
+        now,
+      );
+      const result = mergeProfiles(
+        {
+          ...base,
+          updatedAt: stamp(2),
+          favorites: [favorite],
+          baseRevision: base.revision,
+          changedFields,
+        },
+        afterWork,
+        now,
+      );
+      expect(result.workPlace).toEqual(office);
+      expect(result.favorites).toEqual([favorite]);
+      expect(result.changedFields).toBeUndefined();
+    },
+  );
+});

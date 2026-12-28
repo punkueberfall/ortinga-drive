@@ -2,6 +2,7 @@ import { mergeSegments } from '../../shared/segmentModel.js';
 import type {
   CalibrationEntry,
   ProfileDeletions,
+  ProfileField,
   RecentPlace,
   SavedPlace,
   SavedRoutePlan,
@@ -89,11 +90,13 @@ function clampProfileDeletions(
 function elevateDeletionsOverExisting(
   incomingDel: ProfileDeletions | undefined,
   existing: SyncedUserProfile,
+  existingDel: ProfileDeletions | undefined,
   maxMs: number,
 ): ProfileDeletions | undefined {
   if (!incomingDel) return undefined;
   const bumpMap = <T>(
     delMap: Record<string, string> | undefined,
+    storedMap: Record<string, string> | undefined,
     items: T[] | undefined,
     getKey: (item: T) => string,
     getTsMs: (item: T) => number,
@@ -108,13 +111,14 @@ function elevateDeletionsOverExisting(
     for (const [id, ts] of Object.entries(delMap)) {
       const existingTs = itemTs.get(id) ?? 0;
       const tombMs = parseMs(ts);
-      out[id] = existingTs > tombMs ? new Date(existingTs).toISOString() : ts;
+      const newDeletion = tombMs > parseMs(storedMap?.[id]);
+      out[id] = newDeletion && existingTs > tombMs ? new Date(existingTs).toISOString() : ts;
     }
     return out;
   };
 
   let recentClearedAt = incomingDel.recentClearedAt;
-  if (recentClearedAt) {
+  if (recentClearedAt && parseMs(recentClearedAt) > parseMs(existingDel?.recentClearedAt)) {
     const clearedMs = parseMs(recentClearedAt);
     const maxRecentMs = (existing.recentPlaces ?? []).reduce(
       (acc, r) => Math.max(acc, Math.min(parseMs(r.usedAt), maxMs)),
@@ -129,12 +133,14 @@ function elevateDeletionsOverExisting(
     ...incomingDel,
     favorites: bumpMap(
       incomingDel.favorites,
+      existingDel?.favorites,
       existing.favorites,
       (x) => x.id,
       (x) => parseMs(x.updatedAt),
     ),
     recentPlaces: bumpMap(
       incomingDel.recentPlaces,
+      existingDel?.recentPlaces,
       existing.recentPlaces,
       (x) => x.id,
       (x) => parseMs(x.usedAt),
@@ -142,18 +148,21 @@ function elevateDeletionsOverExisting(
     ...(recentClearedAt ? { recentClearedAt } : {}),
     savedPlans: bumpMap(
       incomingDel.savedPlans,
+      existingDel?.savedPlans,
       existing.savedPlans,
       (x) => x.id,
       (x) => parseMs(x.savedAt),
     ),
     stationNotes: bumpMap(
       incomingDel.stationNotes,
+      existingDel?.stationNotes,
       existing.stationNotes,
       (x) => x.stationId,
       (x) => parseMs(x.updatedAt),
     ),
     calibrationHistory: bumpMap(
       incomingDel.calibrationHistory,
+      existingDel?.calibrationHistory,
       existing.calibrationHistory,
       (x) => x.id,
       (x) => parseMs(x.date),
@@ -364,7 +373,7 @@ export function mergeProfiles(
   // profile "newer" than every later upload, so anything in the future is clamped.
   const latestAllowedMs = nowMs + MAX_CLIENT_CLOCK_SKEW_MS;
   const clampedIncomingMs = Math.min(parseMs(incomingRaw.updatedAt) || nowMs, latestAllowedMs);
-  const { baseRevision, ...incomingRest } = incomingRaw;
+  const { baseRevision, fieldRevisions: _fieldRevisions, ...incomingRest } = incomingRaw;
   const incoming: SyncedUserProfile = {
     ...incomingRest,
     favorites: (incomingRest.favorites ?? []).map((x) =>
@@ -389,7 +398,14 @@ export function mergeProfiles(
     updatedAt: new Date(clampedIncomingMs).toISOString(),
   };
   const revision = (existing?.revision ?? 0) + 1;
-  const merged = mergeProfilesByTime(incoming, existing, baseRevision, nowMs, latestAllowedMs);
+  const { changedFields: _changedFields, ...merged } = mergeProfilesByTime(
+    incoming,
+    existing,
+    baseRevision,
+    nowMs,
+    latestAllowedMs,
+    revision,
+  );
   return { ...merged, revision };
 }
 
@@ -399,6 +415,7 @@ function mergeProfilesByTime(
   baseRevision: number | undefined,
   nowMs: number,
   latestAllowedMs: number,
+  revision: number,
 ): SyncedUserProfile {
   const incomingMs = parseMs(incoming.updatedAt);
   const incomingIso = incoming.updatedAt;
@@ -474,10 +491,24 @@ function mergeProfilesByTime(
     baseRevision >= existing.revision;
   const incomingIsNewer = basedOnLatest || incomingMs >= existingMs;
 
-  const incomingDeleted = basedOnLatest
-    ? elevateDeletionsOverExisting(incoming.deleted, existing, latestAllowedMs)
-    : incoming.deleted;
+  const fieldRevisions: NonNullable<SyncedUserProfile['fieldRevisions']> = {};
+  const mergeField = <K extends ProfileField>(field: K): SyncedUserProfile[K] => {
+    const storedRevision = existing.fieldRevisions?.[field] ?? existing.revision ?? 0;
+    // Revision-aware legacy snapshots can update a field only if it has stayed unchanged
+    // since their read. An explicit local edit wins over a concurrent edit in write order.
+    const takeIncoming = incoming.changedFields
+      ? incoming.changedFields.includes(field)
+      : incomingIsNewer && (baseRevision === undefined || baseRevision >= storedRevision);
+    const value = takeIncoming ? incoming[field] : existing[field];
+    fieldRevisions[field] =
+      JSON.stringify(value) === JSON.stringify(existing[field]) ? storedRevision : revision;
+    return value;
+  };
+
   const existingDeleted = clampProfileDeletions(existing.deleted, latestAllowedMs);
+  const incomingDeleted = basedOnLatest
+    ? elevateDeletionsOverExisting(incoming.deleted, existing, existingDeleted, latestAllowedMs)
+    : incoming.deleted;
   let mergedDeleted = mergeProfileDeletions(incomingDeleted, existingDeleted);
   if (incomingMs > existingMs && incoming.deleted === undefined) {
     const inferred = inferLegacyDeletions(incoming, existing, incomingMs, incomingIso);
@@ -490,11 +521,12 @@ function mergeProfilesByTime(
   };
 
   return {
-    vehicles: incomingIsNewer ? incoming.vehicles : existing.vehicles,
-    activeVehicleId: incomingIsNewer ? incoming.activeVehicleId : existing.activeVehicleId,
-    options: incomingIsNewer ? incoming.options : existing.options,
-    homePlace: incomingIsNewer ? incoming.homePlace : existing.homePlace,
-    workPlace: incomingIsNewer ? incoming.workPlace : existing.workPlace,
+    vehicles: mergeField('vehicles'),
+    activeVehicleId: mergeField('activeVehicleId'),
+    options: mergeField('options'),
+    homePlace: mergeField('homePlace'),
+    workPlace: mergeField('workPlace'),
+    fieldRevisions,
     favorites: mergeCollectionWithTombstones<SavedPlace>({
       incoming: incoming.favorites ?? [],
       existing: existing.favorites ?? [],
