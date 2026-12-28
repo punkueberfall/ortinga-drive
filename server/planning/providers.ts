@@ -37,4 +37,5 @@ export type PlanningContext = ReturnType<typeof providerConfig> & {
   providers: PlanningProviders;
   baseRoutePoints: LatLng[];
   useLiveTraffic: boolean;
+  departureTimeMs: number;
 };

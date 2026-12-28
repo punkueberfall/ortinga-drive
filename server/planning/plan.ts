@@ -1,5 +1,6 @@
 import { routeStatus } from '../../shared/journey.js';
 import { activeRoutePlanningContext } from '../../shared/activeRoute.js';
+import { tripDepartureTimeMs } from '../../shared/tripTimeline.js';
 import type {
   LatLng,
   RouteAlternativeOption,
@@ -16,6 +17,7 @@ export async function planTrip(
   env: AppEnv,
   providers: PlanningProviders,
 ): Promise<RoutePlanResponse> {
+  const departureTimeMs = tripDepartureTimeMs(req.options.departureTimeIso);
   const config = providerConfig(req, env);
   const { tomtomApiKey } = config;
   const userWaypoints = (req.waypoints ?? []).map((w, idx) => ({
@@ -46,7 +48,15 @@ export async function planTrip(
   );
 
   if (!rawRoutes.length) throw new NoRouteError();
-  const context = { ...config, req, env, providers, baseRoutePoints, useLiveTraffic };
+  const context = {
+    ...config,
+    req,
+    env,
+    providers,
+    baseRoutePoints,
+    useLiveTraffic,
+    departureTimeMs,
+  };
   const evaluate = (route: (typeof rawRoutes)[number], isAlternative = false) =>
     evaluateRoute(route, context, { isAlternative });
   const results = [await evaluate(rawRoutes[0], false)];

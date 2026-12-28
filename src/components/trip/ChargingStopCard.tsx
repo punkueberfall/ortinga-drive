@@ -19,6 +19,7 @@ import { serverText } from '../../lib/serverTexts';
 interface ChargingStopCardProps {
   stop: PlannedChargingStop;
   legKm: number;
+  scheduledArrival?: string;
   stNote: StationNote | null;
   isEditingNote: boolean;
   noteDraft: string;
@@ -35,6 +36,7 @@ interface ChargingStopCardProps {
 export function ChargingStopCard({
   stop,
   legKm,
+  scheduledArrival,
   stNote,
   isEditingNote,
   noteDraft,
@@ -126,6 +128,11 @@ export function ChargingStopCard({
                 </span>
               )}
             </div>
+            {scheduledArrival && (
+              <div className="mt-0.5 text-xs text-slate-300 num">
+                {t('Ankunft', 'Arrival')} {scheduledArrival}
+              </div>
+            )}
             <div className="mt-0.5 text-xs text-slate-400 num">
               {stop.station.operator} • max. {stop.station.maxPowerKw} kW CCS • km{' '}
               {Math.round(stop.distanceFromStartKm)}

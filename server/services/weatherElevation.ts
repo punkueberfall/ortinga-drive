@@ -1,7 +1,13 @@
 import { calculateBearingDeg, calculateHeadwindKmh } from '../../shared/physics.js';
+import {
+  buildTripTimeline,
+  tripDepartureTimeMs,
+  type TripPause,
+} from '../../shared/tripTimeline.js';
 import type { RouteSample } from '../../shared/optimizer.js';
 import type { TripOptions, WeatherSummary } from '../../shared/types.js';
 import type { RawRoutePoint } from './routing.js';
+import { forecastAnchorIndices } from './forecastTiming.js';
 import { providerFetch } from '../lib/http.js';
 import { errorName, logEvent } from '../lib/log.js';
 
@@ -122,43 +128,14 @@ function findClosestHourIndex(times: string[], targetEpochMs: number): number {
   return bestIdx;
 }
 
-/** Time spent standing at a route km: minutes, or until the next morning. */
-export interface TripPause {
-  km: number;
-  minutes: number | 'overnight';
-}
+export type { TripPause } from '../../shared/tripTimeline.js';
 
-/**
- * Arrival time (epoch ms) at every point, including the pauses before it.
- * shortcut: after an overnight stop the trip goes on at 08:00 local solar time and after at least
- * 6 h, use a planned departure per day once the app asks for one.
- */
 export function arrivalTimesMs(
   points: Array<Pick<RawRoutePoint, 'distanceKm' | 'speedKmh' | 'lng'>>,
   departureTimeMs: number,
   pauses: TripPause[] = [],
 ): number[] {
-  const HOUR = 3_600_000;
-  const DAY = 24 * HOUR;
-  const pending = [...pauses].sort((a, b) => a.km - b.km);
-  let now = departureTimeMs;
-  return points.map((point, i) => {
-    if (i > 0) {
-      const dKm = Math.max(0, point.distanceKm - points[i - 1].distanceKm);
-      now += (dKm / Math.max(30, point.speedKmh)) * HOUR;
-    }
-    const arrival = now;
-    while (pending.length && pending[0].km <= point.distanceKm) {
-      const { minutes } = pending.shift()!;
-      if (minutes === 'overnight') {
-        const morningUtc = (8 - point.lng / 15) * HOUR;
-        now = Math.ceil((now + 6 * HOUR - morningUtc) / DAY) * DAY + morningUtc;
-      } else {
-        now += minutes * 60_000;
-      }
-    }
-    return arrival;
-  });
+  return buildTripTimeline(points, departureTimeMs, pauses).pointArrivalTimesMs;
 }
 
 /**
@@ -168,25 +145,14 @@ export function arrivalTimesMs(
  */
 async function fetchWeatherAnchors(
   points: RawRoutePoint[],
-  departureTimeMs: number,
-  pauses: TripPause[],
+  arrivals: number[],
 ): Promise<WeatherAnchor[] | null> {
   if (points.length === 0) return null;
 
-  const arrivals = arrivalTimesMs(points, departureTimeMs, pauses);
-
-  const anchorCount = Math.min(7, Math.max(2, Math.ceil(points.length / 14)));
-  const anchorMeta: Array<{ pt: RawRoutePoint; arrivalMs: number }> = [];
-  for (let i = 0; i < anchorCount; i++) {
-    const idx = Math.min(
-      points.length - 1,
-      Math.round((i / Math.max(1, anchorCount - 1)) * (points.length - 1)),
-    );
-    anchorMeta.push({
-      pt: points[idx],
-      arrivalMs: arrivals[idx],
-    });
-  }
+  const anchorMeta = forecastAnchorIndices(points.length).map((idx) => ({
+    pt: points[idx],
+    arrivalMs: arrivals[idx],
+  }));
 
   const lats = anchorMeta.map((a) => a.pt.lat.toFixed(4)).join(',');
   const lngs = anchorMeta.map((a) => a.pt.lng.toFixed(4)).join(',');
@@ -254,6 +220,7 @@ export async function enrichRouteWithElevationAndWeather(
   points: RawRoutePoint[],
   options: TripOptions,
   pauses: TripPause[] = [],
+  timing?: { departureTimeMs: number; pointArrivalTimesMs: number[] },
 ): Promise<{
   samples: RouteSample[];
   weather: WeatherSummary;
@@ -263,15 +230,7 @@ export async function enrichRouteWithElevationAndWeather(
 }> {
   const warnings: string[] = [];
 
-  let departureMs = Date.now();
-  if (options.departureTimeIso) {
-    const parsed = Date.parse(options.departureTimeIso);
-    if (Number.isFinite(parsed)) {
-      // Clamp to Open-Meteo 7-day forecast horizon
-      const maxHorizon = Date.now() + 6.5 * 24 * 3600 * 1000;
-      departureMs = Math.max(Date.now() - 3600 * 1000, Math.min(maxHorizon, parsed));
-    }
-  }
+  const departureMs = timing?.departureTimeMs ?? tripDepartureTimeMs(options.departureTimeIso);
 
   const weatherMode = options.weatherMode ?? (options.useLiveWeather ? 'realtime' : 'manual');
 
@@ -283,7 +242,10 @@ export async function enrichRouteWithElevationAndWeather(
   const [rawElevations, weatherAnchors] = await Promise.all([
     fetchElevations(points),
     weatherMode === 'realtime'
-      ? fetchWeatherAnchors(points, departureMs, pauses)
+      ? fetchWeatherAnchors(
+          points,
+          timing?.pointArrivalTimesMs ?? arrivalTimesMs(points, departureMs, pauses),
+        )
       : Promise.resolve(null),
   ]);
 

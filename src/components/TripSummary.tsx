@@ -47,6 +47,8 @@ import {
 import { apiFetch, readJson } from '../lib/apiClient';
 import { formatDecimal, localeTag, localized, useI18n } from '../lib/i18n';
 import { serverText } from '../lib/serverTexts';
+import { formatTripTime } from '../lib/tripSchedule';
+import { MIN_OVERNIGHT_HOURS, OVERNIGHT_DEPARTURE_HOUR } from '../../shared/tripTimeline';
 import { ChargingStopCard } from './trip/ChargingStopCard';
 import { DestinationChargersSection } from './trip/DestinationChargersSection';
 import { PhysicsWeatherTab } from './trip/PhysicsWeatherTab';
@@ -239,11 +241,14 @@ export function TripSummary({
   const missingChargers =
     status === 'unreachable' && plan.chargerProvider === 'none' && plan.chargingStops.length === 0;
   const canStart = !outdated && (status === 'ready' || (status === 'reserve' && accepted === plan));
-  const departure = Date.parse(departureTimeIso || plan.computedAt);
-  const eta = new Date(departure + summary.totalTripTimeMin * 60000);
-  const arrivalLabel = Number.isFinite(eta.getTime())
-    ? eta.toLocaleTimeString(localeTag(), { hour: '2-digit', minute: '2-digit' })
-    : '';
+  const schedule = plan.schedule;
+  const departure = new Date(schedule?.departureTimeIso ?? (departureTimeIso || plan.computedAt));
+  const eta = schedule
+    ? new Date(schedule.arrivalTimeIso)
+    : new Date(departure.getTime() + summary.totalTripTimeMin * 60_000);
+  const arrivalLabel = formatTripTime(eta, departure, localeTag());
+  const overnightTimeMin = schedule?.overnightTimeMin ?? 0;
+  const scheduledTime = (iso: string) => formatTripTime(new Date(iso), departure, localeTag());
   return (
     <div className="space-y-4">
       {/* Hero Summary Card */}
@@ -302,16 +307,21 @@ export function TripSummary({
           <div>
             <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
               <span className="num text-2xl max-[359px]:text-lg font-extrabold tracking-tight text-white">
-                {formatDuration(summary.totalTripTimeMin)}
+                {formatDuration(schedule?.elapsedTimeMin ?? summary.totalTripTimeMin)}
               </span>
               <span className="num text-sm font-semibold text-slate-300">
                 {summary.totalDistanceKm.toFixed(0)} km
               </span>
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-300 num">
-              {plan.chargingStops.length > 0 && (
+              {(plan.chargingStops.length > 0 || overnightTimeMin > 0) && (
                 <span>
                   {t('Fahrt', 'Drive')} {formatDuration(summary.drivingTimeMin)}
+                </span>
+              )}
+              {overnightTimeMin > 0 && (
+                <span>
+                  {t('Übernachtung', 'Overnight')} {formatDuration(overnightTimeMin)}
                 </span>
               )}
               {summary.trafficDelayMin >= 2 && (
@@ -362,6 +372,15 @@ export function TripSummary({
             )}
           </div>
         </div>
+
+        {overnightTimeMin > 0 && (
+          <p className="text-xs text-slate-400">
+            {t(
+              `Weiterfahrt gegen ${OVERNIGHT_DEPARTURE_HOUR}:00 Uhr Sonnenzeit nach mindestens ${MIN_OVERNIGHT_HOURS} Stunden Pause.`,
+              `Resume around ${OVERNIGHT_DEPARTURE_HOUR}:00 a.m. local solar time after at least ${MIN_OVERNIGHT_HOURS} hours of rest.`,
+            )}
+          </p>
+        )}
 
         {/* Compact At-a-Glance Strip (Consumption, Cost, Live Weather) */}
         <div className="flex flex-wrap items-center gap-2 border-t border-slate-800/90 pt-2.5 text-xs text-slate-300 num">
@@ -832,7 +851,9 @@ export function TripSummary({
               <div className="truncate text-sm font-semibold text-white">
                 {serverText(plan.origin.label)}
               </div>
-              <div className="text-[11px] text-slate-400">{t('Abfahrt', 'Departure')}</div>
+              <div className="text-[11px] text-slate-400">
+                {t('Abfahrt', 'Departure')} {schedule && scheduledTime(schedule.departureTimeIso)}
+              </div>
             </div>
             <span
               className={`num shrink-0 rounded-lg border px-2 py-0.5 text-xs font-bold ${socBadgeClass(
@@ -851,6 +872,10 @@ export function TripSummary({
                 'departureSocPct' in place && typeof place.departureSocPct === 'number'
                   ? place.departureSocPct
                   : undefined;
+              const waypointIndex = plan.waypoints.indexOf(place);
+              const overnight = schedule?.stops.find(
+                (stop) => stop.kind === 'overnight' && stop.index === waypointIndex,
+              );
               return (
                 <div key={'via-' + i} className="space-y-2">
                   <div className="text-xs text-slate-400">
@@ -862,6 +887,12 @@ export function TripSummary({
                         {t('Zwischenziel', 'Waypoint')} · km {Math.round(km)}
                       </div>
                       <strong className="block truncate">{serverText(place.label)}</strong>
+                      {overnight && (
+                        <div className="text-xs text-slate-300 num">
+                          {t('Ankunft', 'Arrival')} {scheduledTime(overnight.arrivalTimeIso)} ·{' '}
+                          {t('Weiterfahrt', 'Resume')} {scheduledTime(overnight.departureTimeIso)}
+                        </div>
+                      )}
                     </div>
                     {depSoc !== undefined && (
                       <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-violet-400/40 bg-violet-500/20 px-2.5 py-0.5 text-[11px] font-bold text-violet-100 num">
@@ -874,11 +905,15 @@ export function TripSummary({
             }
             const stop = plan.chargingStops[idx];
             const stNote = findNote(stop.station.id);
+            const timing = schedule?.stops.find(
+              (item) => item.kind === 'charging' && item.index === idx,
+            );
             return (
               <ChargingStopCard
                 key={i}
                 stop={stop}
                 legKm={legKm}
+                scheduledArrival={timing && scheduledTime(timing.arrivalTimeIso)}
                 stNote={stNote}
                 isEditingNote={editingNoteStationId === stop.station.id}
                 noteDraft={noteDraft}

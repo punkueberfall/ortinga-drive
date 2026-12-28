@@ -551,6 +551,20 @@ export type RouteAlternativeOption = Omit<RoutePlanResponse, 'alternatives'> & {
   label: string;
 };
 
+export interface TripSchedule {
+  departureTimeIso: string;
+  arrivalTimeIso: string;
+  elapsedTimeMin: number;
+  overnightTimeMin: number;
+  stops: Array<{
+    kind: 'charging' | 'overnight';
+    /** Index in chargingStops or waypoints. */
+    index: number;
+    arrivalTimeIso: string;
+    departureTimeIso: string;
+  }>;
+}
+
 export interface RoutePlanResponse {
   planningContext?: ActiveRoutePlanningContext;
   routingProvider: 'tomtom' | 'osrm';
@@ -568,6 +582,8 @@ export interface RoutePlanResponse {
   speedOptions?: SpeedTradeoffOption[];
   tollAdvisories?: TollAdvisory[];
   subscriptionAdvice?: SubscriptionAdvice[];
+  /** Shared weather and itinerary schedule. Optional for previously saved plans. */
+  schedule?: TripSchedule;
   summary: {
     totalDistanceKm: number;
     drivingTimeMin: number;

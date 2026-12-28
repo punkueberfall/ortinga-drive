@@ -158,7 +158,17 @@ describe('weather along a trip with stops', () => {
       vi.fn(async (url: string) => osrmResponse(String(url))),
     );
     const providers = offlineProviders([charger]);
-    const weather = vi.fn(providers.enrichRouteWithElevationAndWeather!);
+    const weather = vi.fn<NonNullable<typeof providers.enrichRouteWithElevationAndWeather>>(
+      async (points, options, pauses, timing) => {
+        const enriched = await providers.enrichRouteWithElevationAndWeather!(
+          points,
+          options,
+          pauses,
+          timing,
+        );
+        return { ...enriched, weather: { ...enriched.weather, source: 'open-meteo' } };
+      },
+    );
     const app = createApiApp(() => ({}), {
       ...providers,
       enrichRouteWithElevationAndWeather: weather,
@@ -171,15 +181,40 @@ describe('weather along a trip with stops', () => {
         waypoints: [{ lat: 47, lng: 16, label: 'Hotel', departureSocPct: 80 }],
         destination: { lat: 47, lng: 20 },
         vehicle: DEFAULT_VEHICLES[0],
-        options: DEFAULT_TRIP_OPTIONS,
+        options: { ...DEFAULT_TRIP_OPTIONS, departureTimeIso: '2026-12-26T18:00:00.000Z' },
       }),
     });
     const plan = (await res.json()) as RoutePlanResponse;
     expect(plan.chargingStops).toHaveLength(1);
-    expect(weather.mock.calls[0][2]).toEqual([{ km: expect.any(Number), minutes: 'overnight' }]);
+    expect(weather.mock.calls[0][2]).toEqual([
+      { km: expect.any(Number), minutes: 'overnight', lng: 16 },
+    ]);
     const [overnight, charging] = weather.mock.calls.at(-1)![2]!;
     expect(overnight.minutes).toBe('overnight');
     expect(charging.minutes).toBeGreaterThan(5);
     expect(charging.km).toBeGreaterThan(overnight.km);
+    expect(charging.minutes).toBe(
+      plan.chargingStops[0].chargeTimeMin + plan.chargingStops[0].overheadTimeMin,
+    );
+    expect(plan.schedule?.stops.map(({ kind, index }) => [kind, index])).toEqual([
+      ['overnight', 0],
+      ['charging', 0],
+    ]);
+    const [hotel, station] = plan.schedule!.stops;
+    expect(hotel.arrivalTimeIso).toMatch(/^2026-12-26T/);
+    expect(hotel.departureTimeIso).toMatch(/^2026-12-27T06:56:00/); // 08:00 solar time at 16°E
+    expect(station.arrivalTimeIso).toMatch(/^2026-12-27T/);
+    expect(plan.schedule?.arrivalTimeIso).toMatch(/^2026-12-27T/);
+    expect(plan.schedule!.elapsedTimeMin).toBeCloseTo(
+      plan.summary.totalTripTimeMin + plan.schedule!.overnightTimeMin,
+      0,
+    );
+    const forecastTiming = weather.mock.calls.at(-1)![3]!;
+    expect(new Date(forecastTiming.departureTimeMs).toISOString()).toBe(
+      plan.schedule?.departureTimeIso,
+    );
+    expect(new Date(forecastTiming.pointArrivalTimesMs.at(-1)!).toISOString()).toBe(
+      plan.schedule?.arrivalTimeIso,
+    );
   });
 });
