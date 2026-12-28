@@ -2,7 +2,22 @@
 
 **28 December 2026 · [Reviewed revision 34a2fdf](https://github.com/punkueberfall/ortinga-drive/tree/34a2fdf6557868eb768fe81a051c5e3e5610e2a1) · 7.2/10**
 
-**Release recommendation.** Hold wider use of automatic departure advice and unattended replanning until the P1 cases below pass regression tests. The most important failure is a positive departure cue at a charger 130 km before the planned one. The profile sync findings also matter for users who switch between phone and desktop.
+## Follow-up · 28 December 2026
+
+The score and release recommendation below describe the reviewed revision. The following changes address the seven P1 and five P2 findings. Automated regression tests cover the reported scenarios. Real vehicle measurements remain outstanding in [#117](https://github.com/punkueberfall/ortinga-drive/issues/117). No new field-based score has been assigned.
+
+| Issues | Change | Regression evidence |
+| --- | --- | --- |
+| #133, #137 | [Departure advice and GPS](https://github.com/punkueberfall/ortinga-drive/pull/149) | Missing, distant or stale fixes suppress readiness. A matching stop allows a cue. Android tests cover recovery and fix order. |
+| #134, #136, #144 | [Planning](https://github.com/punkueberfall/ortinga-drive/pull/148) | Changed forecast hours, provider outages, oscillation, viable and infeasible detours, and route promotion. |
+| #135 | [Active route](https://github.com/punkueberfall/ortinga-drive/pull/146) | Delayed Node replan and concurrent Workers writes preserve the winning route. Read the [cutover notes](workers-profile-sync.md#active-route-handoff) before deployment. |
+| #138–140 | [Profile sync](https://github.com/punkueberfall/ortinga-drive/pull/147) | Replayed deletions, concurrent fields and edits during three startup responses. |
+| #141–142 | [Saved plans and telemetry](https://github.com/punkueberfall/ortinga-drive/pull/145) | Reopening a synced route retains its target. A failed write is distinguishable from a skipped one. |
+| #143 | [Itinerary time](https://github.com/punkueberfall/ortinga-drive/issues/143) | Expanded and collapsed mobile totals, legacy plans, round-trip handoff and Android progress before, during and after a stay. |
+
+## Original assessment
+
+**Release recommendation for 34a2fdf.** Hold wider use of automatic departure advice and unattended replanning until the P1 cases below pass regression tests. The most important failure is a positive departure cue at a charger 130 km before the planned one. The profile sync findings also matter for users who switch between phone and desktop.
 
 [Previous audit, 26 December](https://github.com/punkueberfall/ortinga-drive/blob/34a2fdf6557868eb768fe81a051c5e3e5610e2a1/docs/excellence-review.md) · [CI at the reviewed revision](https://github.com/punkueberfall/ortinga-drive/actions/runs/52279657748) · [Change history](ROADMAP.md) · [Open issues](https://github.com/punkueberfall/ortinga-drive/issues)
 

@@ -41,7 +41,7 @@ npm ci
 Inspect your local gitignored `wrangler.jsonc` against [`wrangler.example.jsonc`](../wrangler.example.jsonc) and verify **all** of the following are present:
 
 - `main`: `"server/cf-entry.ts"`
-- `kv_namespaces`: `TELEMETRY_KV` bound to your existing namespace ID (required for telemetry, Android Auto handoff, and one-time legacy profile import)
+- `kv_namespaces`: `TELEMETRY_KV` bound to your existing namespace ID (required for telemetry and one-time legacy profile and route imports)
 - `durable_objects.bindings`: `{ "name": "PROFILE_SYNC", "class_name": "ProfileSync" }`
 - `migrations`: `{ "tag": "profile-sync-v1", "new_sqlite_classes": ["ProfileSync"] }` (preserve any older migration tags if present)
 - `assets`: `directory: "./dist"`, `binding: "ASSETS"`, `not_found_handling: "single-page-application"`, `run_worker_first: ["/api/*"]`
@@ -121,9 +121,14 @@ Confirm the `wrangler deploy` output reports:
 1. **Health endpoint:** Check `GET https://<your-domain>/api/health` (note: if protected by Cloudflare Zero Trust Access, unauthenticated CLI requests will return a Cloudflare Access redirect — verify in an authenticated browser session).
 2. **Web-Build stamp & PWA update:** Open the live app, accept the PWA update banner if shown, and confirm **Settings → Web-Build** matches `git rev-parse --short=8 HEAD`.
 3. **Profile Sync check (especially on first upgrade to `ProfileSync` DO):** Load the app and confirm favorites, vehicles, and settings load cleanly and a reversible edit persists across reload.
-4. **Workers logs/traces:** If anything looks off, run `npx wrangler tail` while reproducing the request.
+4. **Route handoff** — While parked, send a test route and confirm that the receiving device loads the same destination and stop targets. Verify that the Worker uses the existing `PROFILE_SYNC` binding for both the profile and active route.
+5. **Workers logs/traces:** If anything looks off, run `npx wrangler tail` while reproducing the request.
 
 ### 3.5 Rollback (Cloudflare Workers)
+
+Before rolling back, verify that the target version reads both the profile and the
+active route from the same Durable Object namespace. A build with profile sync alone
+can still read a stale route from KV. Keep traffic off old KV writers during cutover.
 
 ```bash
 npx wrangler deployments list

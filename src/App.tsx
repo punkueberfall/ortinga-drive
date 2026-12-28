@@ -1,3 +1,4 @@
+import { itineraryMinutes } from '../shared/journey';
 import { lazy, Suspense, useLayoutEffect, useRef } from 'react';
 import { PlacesPanel } from './components/PlacesPanel';
 import { ChevronDown, ChevronRight, ChevronUp, Loader2, Zap } from 'lucide-react';
@@ -170,7 +171,7 @@ export default function App() {
             ) : plan && cardView === 'result' && !mobileSheetExpanded ? (
               <div className="flex items-center gap-2 text-xs num">
                 <span className="text-sm font-extrabold text-white">
-                  {formatDuration(plan.summary.totalTripTimeMin)}
+                  {formatDuration(itineraryMinutes(plan))}
                 </span>
                 <span className="text-slate-300">{plan.summary.totalDistanceKm.toFixed(0)} km</span>
                 <span className="rounded-full bg-brand-fill/20 px-2 py-0.5 font-bold text-brand">

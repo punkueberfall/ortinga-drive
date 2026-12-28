@@ -255,7 +255,11 @@ internal fun parseActiveRouteJson(r: JSONObject): EvRouteSummary? {
             val lat = w.optDouble("lat")
             val lng = w.optDouble("lng")
             val km = w.optDouble("km")
-            if ((lat + lng + km).isFinite()) Waypoint(w.optString("label"), lat, lng, km) else null
+            if ((lat + lng + km).isFinite()) Waypoint(
+                w.optString("label"), lat, lng, km,
+                w.optInt("overnightMinutes", 0).coerceIn(0, 2880),
+                w.optLong("resumeAtMs", 0L),
+            ) else null
         },
         path = parsePath(r.optJSONArray("path")),
         sentAt = r.optString("sentAt"),

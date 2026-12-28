@@ -105,3 +105,27 @@ describe('car handoff', () => {
     });
   });
 });
+
+it('includes an overnight stay once on a round trip and preserves legacy travel times', () => {
+  const plan = roundTripPlan(500);
+  expect(buildActiveCarRoute(plan, options).etaMinutes).toBe(300);
+  plan.waypoints = [{ label: 'Hotel', lat: 47, lng: 16, departureSocPct: 90 }];
+  plan.schedule = {
+    departureTimeIso: '2026-12-27T18:00:00Z',
+    arrivalTimeIso: '2026-12-28T11:00:00Z',
+    overnightTimeMin: 720,
+    elapsedTimeMin: 1020,
+    stops: [
+      {
+        kind: 'overnight',
+        index: 0,
+        arrivalTimeIso: '2026-12-27T20:00:00Z',
+        departureTimeIso: '2026-12-28T08:00:00Z',
+      },
+    ],
+  };
+  const route = buildActiveCarRoute(plan, options);
+  expect(route.etaMinutes).toBe(1020);
+  expect(route.waypoints?.map((w) => w.overnightMinutes)).toEqual([720, undefined, undefined]);
+  expect(route.waypoints?.[0].resumeAtMs).toBe(Date.parse('2026-12-28T08:00:00Z'));
+});

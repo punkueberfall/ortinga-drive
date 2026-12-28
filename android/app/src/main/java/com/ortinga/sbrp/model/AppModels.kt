@@ -68,7 +68,10 @@ data class ChargingStop(
     val preconditionAtKm: Double? = null,
 )
 
-data class Waypoint(val label: String, val lat: Double, val lng: Double, val km: Double)
+data class Waypoint(
+    val label: String, val lat: Double, val lng: Double, val km: Double,
+    val overnightMinutes: Int = 0, val resumeAtMs: Long = 0L,
+)
 
 data class PathPoint(val lat: Double, val lng: Double, val km: Double)
 

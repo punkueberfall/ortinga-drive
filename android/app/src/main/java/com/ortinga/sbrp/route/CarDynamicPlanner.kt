@@ -135,14 +135,22 @@ object CarDynamicPlanner {
      * The route as seen at [drivenKm]. Always call it with the route as received: distances are
      * derived from its original values, so repeated updates do not add up.
      */
-    fun progressRoute(route: EvRouteSummary, drivenKm: Double, isCharging: Boolean): EvRouteSummary {
+    fun progressRoute(route: EvRouteSummary, drivenKm: Double, isCharging: Boolean, nowMs: Long = System.currentTimeMillis()): EvRouteSummary {
         val remaining = max(0.0, route.totalDistanceKm - drivenKm)
         val passedAfterKm = if (isCharging) AT_STOP_KM else STOP_PASSED_KM
         val ahead = route.chargingStops.filter { drivenKm - it.km <= passedAfterKm }
         // etaMinutes is the whole trip: driving shrinks with the distance, charging with each stop.
-        val drivingMin = max(0, route.etaMinutes - route.chargingStops.sumOf { it.chargeMin })
+        val nights = route.waypoints.sumOf { it.overnightMinutes }
+        val remainingNights = route.waypoints.sumOf { stop ->
+            when {
+                drivenKm > stop.km + 1.0 -> 0
+                drivenKm < stop.km - 1.0 || stop.resumeAtMs <= 0L -> stop.overnightMinutes
+                else -> ((stop.resumeAtMs - nowMs) / 60000.0).roundToInt().coerceIn(0, stop.overnightMinutes)
+            }
+        }
+        val drivingMin = max(0, route.etaMinutes - nights - route.chargingStops.sumOf { it.chargeMin })
         val driveShare = if (route.totalDistanceKm > 0) (remaining / route.totalDistanceKm).coerceAtMost(1.0) else 0.0
-        val eta = (drivingMin * driveShare).roundToInt() + ahead.sumOf { it.chargeMin }
+        val eta = remainingNights + (drivingMin * driveShare).roundToInt() + ahead.sumOf { it.chargeMin }
         if (route.chargingStops.isEmpty()) {
             return route.copy(
                 remainingDistanceKm = remaining,

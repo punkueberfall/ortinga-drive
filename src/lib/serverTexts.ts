@@ -67,6 +67,8 @@ export const SERVER_TEXTS: Record<string, string> = {
     'Elevation profile unavailable, consumption is calculated without hills. Please plan again later.',
   'Höhendaten für {} von {} Punkten fehlten und wurden interpoliert.':
     'Elevation data for {} of {} points was missing and was interpolated.',
+  'Live-Wetter konnte nicht mit dem Fahrtzeitplan abgeglichen werden. Manuelle Wetterwerte wurden genutzt.':
+    'Live weather could not be matched to the itinerary. Manual weather settings were used.',
   'Open-Meteo Live-Wetter war kurzzeitig nicht erreichbar — manuelle Wetterwerte wurden genutzt.':
     'Open-Meteo live weather was unavailable for a moment, manual weather values were used.',
   'E-Control API war kurzzeitig nicht erreichbar — Ladekarten-Tarife wurden zur Preisberechnung genutzt.':

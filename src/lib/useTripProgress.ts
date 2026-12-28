@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { overnightVisits } from '../../shared/journey';
+import { useMemo, useState } from 'react';
 import { comparisonKm, estimateSoc, type ManualSoc } from '../../shared/dynamicDrive';
 import { expectedSoc, freshReading } from '../../shared/tracking';
 import type { LatLng, LiveSocReading, RoutePlanResponse } from '../../shared/types';
@@ -13,6 +14,7 @@ export function useTripProgress(
 ) {
   const drive = useDrive(plan, onGpsUpdate);
   const [entry, setEntry] = useState<{ plan: RoutePlanResponse; value: ManualSoc }>();
+  const nights = useMemo(() => (plan ? overnightVisits(plan) : []), [plan]);
   if (!plan) return null;
 
   const manual = entry?.plan === plan ? entry.value : undefined;
@@ -42,6 +44,16 @@ export function useTripProgress(
   const remainingTimeMin = arrived
     ? 0
     : plan.summary.drivingTimeMin * drivingFraction +
+      nights.reduce(
+        (sum, night) =>
+          sum +
+          (drive.km > night.km + 1
+            ? 0
+            : Math.abs(drive.km - night.km) <= 1
+              ? Math.min(night.minutes, Math.max(0, (night.resumeAtMs - drive.now) / 60000))
+              : night.minutes),
+        0,
+      ) +
       Math.min(
         plan.summary.chargingTimeMin,
         upcomingStops.reduce((sum, stop) => sum + stop.chargeTimeMin + stop.overheadTimeMin, 0),
