@@ -301,6 +301,37 @@ describe('POST /api/active-route/replan for Android Auto', () => {
     expect(await readBack()).toEqual(previous);
   });
 
+  it('rejects a replan completed after a newer handoff (#135)', async () => {
+    const { kvApp, readBack, replan } = await seedCar();
+    const before = await readBack();
+    let release!: () => void;
+    let entered!: () => void;
+    const waiting = new Promise<void>((r) => {
+      entered = r;
+    });
+    const pause = new Promise<void>((r) => {
+      release = r;
+    });
+    vi.mocked(calculateRawRoute).mockImplementationOnce(async () => {
+      entered();
+      await pause;
+      return road(47);
+    });
+    const slow = replan(70);
+    await waiting;
+    const newer = await kvApp.request('/api/active-route', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...before, destinationLabel: 'New trip' }),
+    });
+    release();
+    expect(newer.status).toBe(200);
+    const result = await slow;
+    expect(result.status).toBe(409);
+    expect(await result.json()).toMatchObject({ status: 'route_changed', persistedToKv: false });
+    expect((await readBack()).destinationLabel).toBe('New trip');
+  });
+
   it('discards a late ready route after a request timeout', async () => {
     const { readBack, replan } = await seedCar();
     const previous = await readBack();
