@@ -30,17 +30,19 @@ function worthWriting(reading: LiveSocReading, last: LiveSocReading | null): boo
 export async function saveWebhookTelemetry(
   reading: LiveSocReading,
   kv?: TelemetryKVLike,
-): Promise<void> {
+): Promise<'memory' | 'throttled' | 'persisted' | 'failed'> {
   latestWebhookTelemetry = reading;
-  if (kv && worthWriting(reading, persistedTelemetry)) {
-    try {
-      await kv.put(TELEMETRY_KV_KEY, JSON.stringify(reading), {
-        expirationTtl: 60 * 60 * 24 * 7, // keep for 7 days
-      });
-      persistedTelemetry = reading;
-    } catch {
-      // Fall back to in-memory copy if KV temporarily fails
-    }
+  if (!kv) return 'memory';
+  if (!worthWriting(reading, persistedTelemetry)) return 'throttled';
+  try {
+    await kv.put(TELEMETRY_KV_KEY, JSON.stringify(reading), {
+      expirationTtl: 60 * 60 * 24 * 7, // keep for 7 days
+    });
+    persistedTelemetry = reading;
+    return 'persisted';
+  } catch {
+    // Keep the memory copy, but do not advance the write throttle on failure.
+    return 'failed';
   }
 }
 

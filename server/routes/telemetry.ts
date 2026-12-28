@@ -298,8 +298,8 @@ export function registerTelemetry(app: Hono, getEnv: () => AppEnv) {
           : 'Webhook / WiCAN OBD2',
     };
 
-    await saveWebhookTelemetry(reading, env.TELEMETRY_KV);
-    return c.json({ ok: true, reading, persistedToKv: Boolean(env.TELEMETRY_KV) });
+    const persistence = await saveWebhookTelemetry(reading, env.TELEMETRY_KV);
+    return c.json({ ok: true, reading, persistence, persistedToKv: persistence === 'persisted' });
   });
 
   app.get('/api/telemetry/latest', async (c) => {

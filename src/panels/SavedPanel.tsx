@@ -1,3 +1,4 @@
+import { savedStopConstraints } from '../lib/planning';
 import { useEffect, useState } from 'react';
 import { ArrowLeft, Heart, Trash2 } from 'lucide-react';
 import { recordProfileDeletion, saveActiveVehicleId, saveSavedPlans } from '../lib/storage';
@@ -21,6 +22,7 @@ export function SavedPanel({
   }, [confirmDeleteId]);
   const {
     vehicles,
+    stationNotes,
     setActiveVehicleId,
     options,
     setOptions,
@@ -36,6 +38,7 @@ export function SavedPanel({
     setExcludedChargerIds,
   } = useFields(
     'vehicles',
+    'stationNotes',
     'setActiveVehicleId',
     'options',
     'setOptions',
@@ -103,14 +106,15 @@ export function SavedPanel({
                   const vehicle = vehicles.find((v) => v.id === sp.vehicleId) ?? activeVehicle;
                   setActiveVehicleId(vehicle.id);
                   saveActiveVehicleId(vehicle.id);
-                  setLockedChargerIds(sp.locked ?? []);
-                  setLockedChargerTargets({});
+                  const { locked, lockedTargets } = savedStopConstraints(sp, stationNotes);
+                  setLockedChargerIds(locked);
+                  setLockedChargerTargets(lockedTargets);
                   setExcludedChargerIds(sp.excluded ?? []);
                   setOptions(nextOpts);
                   runPlan({
                     vehicle,
-                    locked: sp.locked ?? [],
-                    lockedTargets: {},
+                    locked,
+                    lockedTargets,
                     excluded: sp.excluded ?? [],
                     origin: sp.origin,
                     destination: sp.destination,

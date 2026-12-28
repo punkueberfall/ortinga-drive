@@ -344,6 +344,7 @@ export interface SavedRoutePlan {
   options?: TripOptions;
   vehicleId?: string;
   locked?: string[];
+  lockedChargerTargets?: Record<string, number>;
   excluded?: string[];
 }
 
