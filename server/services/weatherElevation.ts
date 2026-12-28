@@ -271,6 +271,24 @@ export async function enrichRouteWithElevationAndWeather(
     );
   }
 
+  return {
+    ...applyWeather(
+      points.map((point, i) => ({ ...point, elevationM: elevations[i] ?? 300 })),
+      options,
+      weatherMode === 'seasonal' ? seasonalTempC : undefined,
+      useLive ? weatherAnchors : undefined,
+    ),
+    warnings,
+    degraded,
+  };
+}
+
+export function applyWeather(
+  points: Array<RawRoutePoint & { elevationM: number }>,
+  options: TripOptions,
+  seasonalTempC?: number,
+  weatherAnchors?: WeatherAnchor[],
+): { samples: RouteSample[]; weather: WeatherSummary } {
   let tempSum = 0;
   let minTempC = Infinity;
   let maxTempC = -Infinity;
@@ -284,9 +302,9 @@ export async function enrichRouteWithElevationAndWeather(
     const bearingDeg =
       i < points.length - 1 ? calculateBearingDeg(pt, nextPt) : calculateBearingDeg(prevPt, pt);
 
-    let tempC = weatherMode === 'seasonal' ? seasonalTempC : options.manualTempC;
+    let tempC = seasonalTempC ?? options.manualTempC;
     let headwindKmh =
-      weatherMode === 'seasonal'
+      seasonalTempC !== undefined
         ? 4
         : options.manualHeadwindMode === 'headwind'
           ? options.manualWindKmh
@@ -294,14 +312,14 @@ export async function enrichRouteWithElevationAndWeather(
             ? -options.manualWindKmh
             : 0;
     let windSpeedKmh =
-      weatherMode === 'seasonal'
+      seasonalTempC !== undefined
         ? 8
         : options.manualHeadwindMode === 'calm'
           ? 0
           : options.manualWindKmh;
     let precipitationMm = 0;
 
-    if (useLive && weatherAnchors) {
+    if (weatherAnchors) {
       const w = interpolateAnchor(weatherAnchors, pt.distanceKm);
       tempC = w.tempC;
       windSpeedKmh = w.windSpeedKmh;
@@ -320,7 +338,7 @@ export async function enrichRouteWithElevationAndWeather(
       lat: pt.lat,
       lng: pt.lng,
       distanceKm: pt.distanceKm,
-      elevationM: elevations[i] ?? 300,
+      elevationM: pt.elevationM,
       speedKmh: pt.speedKmh,
       tempC,
       headwindKmh,
@@ -332,7 +350,7 @@ export async function enrichRouteWithElevationAndWeather(
   return {
     samples,
     weather: {
-      source: useLive ? 'open-meteo' : 'manual',
+      source: weatherAnchors ? 'open-meteo' : 'manual',
       avgTempC: Number((tempSum / n).toFixed(1)),
       minTempC: Number((Number.isFinite(minTempC) ? minTempC : options.manualTempC).toFixed(1)),
       maxTempC: Number((Number.isFinite(maxTempC) ? maxTempC : options.manualTempC).toFixed(1)),
@@ -340,7 +358,5 @@ export async function enrichRouteWithElevationAndWeather(
       maxWindKmh: Number(maxWindKmh.toFixed(1)),
       precipitationMm: Number(maxPrecipMm.toFixed(1)),
     },
-    warnings,
-    degraded,
   };
 }

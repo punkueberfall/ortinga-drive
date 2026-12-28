@@ -193,9 +193,6 @@ describe('weather along a trip with stops', () => {
     expect(overnight.minutes).toBe('overnight');
     expect(charging.minutes).toBeGreaterThan(5);
     expect(charging.km).toBeGreaterThan(overnight.km);
-    expect(charging.minutes).toBe(
-      plan.chargingStops[0].chargeTimeMin + plan.chargingStops[0].overheadTimeMin,
-    );
     expect(plan.schedule?.stops.map(({ kind, index }) => [kind, index])).toEqual([
       ['overnight', 0],
       ['charging', 0],
@@ -204,6 +201,9 @@ describe('weather along a trip with stops', () => {
     expect(hotel.arrivalTimeIso).toMatch(/^2026-12-26T/);
     expect(hotel.departureTimeIso).toMatch(/^2026-12-27T06:56:00/); // 08:00 solar time at 16°E
     expect(station.arrivalTimeIso).toMatch(/^2026-12-27T/);
+    expect(Date.parse(station.departureTimeIso) - Date.parse(station.arrivalTimeIso)).toBeCloseTo(
+      (plan.chargingStops[0].chargeTimeMin + plan.chargingStops[0].overheadTimeMin) * 60_000,
+    );
     expect(plan.schedule?.arrivalTimeIso).toMatch(/^2026-12-27T/);
     expect(plan.schedule!.elapsedTimeMin).toBeCloseTo(
       plan.summary.totalTripTimeMin + plan.schedule!.overnightTimeMin,
@@ -213,8 +213,9 @@ describe('weather along a trip with stops', () => {
     expect(new Date(forecastTiming.departureTimeMs).toISOString()).toBe(
       plan.schedule?.departureTimeIso,
     );
-    expect(new Date(forecastTiming.pointArrivalTimesMs.at(-1)!).toISOString()).toBe(
-      plan.schedule?.arrivalTimeIso,
+    const hour = (timeMs: number) => Math.round(timeMs / 3_600_000);
+    expect(hour(forecastTiming.pointArrivalTimesMs.at(-1)!)).toBe(
+      hour(Date.parse(plan.schedule!.arrivalTimeIso)),
     );
   });
 });

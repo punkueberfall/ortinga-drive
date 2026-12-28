@@ -5,3 +5,12 @@ export function forecastAnchorIndices(pointCount: number): number[] {
     Math.round((i / (anchorCount - 1)) * (pointCount - 1)),
   );
 }
+
+export function forecastAnchorHours(pointArrivalTimesMs: number[]): string {
+  return (
+    forecastAnchorIndices(pointArrivalTimesMs.length)
+      // At exactly half past the hour the provider selects the earlier hourly sample.
+      .map((index) => Math.ceil(pointArrivalTimesMs[index] / 3_600_000 - 0.5))
+      .join(',')
+  );
+}

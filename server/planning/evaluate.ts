@@ -1,21 +1,21 @@
 import { optimizeChargingStops, replanStopsOnRoute } from '../../shared/optimizer.js';
-import { computeSpeedTradeoffs } from '../../shared/speedAdvisor.js';
-import { visitDistances, roundTripCandidates } from '../../shared/journey.js';
+import { energyStatus, visitDistances, roundTripCandidates } from '../../shared/journey.js';
 import { evaluateSubscriptionSavings } from '../../shared/pricing.js';
 import { detectTollAdvisories } from '../../shared/tolls.js';
-import { buildTripTimeline, type TripPause } from '../../shared/tripTimeline.js';
-import type {
-  LatLng,
-  RoutePlanResponse,
-  TripSchedule,
-  WaypointChargeReset,
-} from '../../shared/types.js';
+import { buildTripTimeline } from '../../shared/tripTimeline.js';
+import type { LatLng, RoutePlanResponse, TripSchedule } from '../../shared/types.js';
 import { recordAndEnrichStationHealth } from '../services/stationHealth.js';
-import { type RawRoutePoint } from '../services/routing.js';
+import type { RawRoutePoint, RawRouteResult } from '../services/routing.js';
 import type { PlanningContext } from './providers.js';
-import type { RawRouteResult } from '../services/routing.js';
 import { loadCorridor } from './corridor.js';
+import {
+  chargingPauses,
+  overnightPauses,
+  planWithForecast,
+  type ScheduledReset,
+} from './itinerary.js';
 import { errorName, logEvent } from '../lib/log.js';
+
 /**
  * Merges user waypoints and chosen charging stops in true driving order along the base route.
  */
@@ -37,29 +37,6 @@ function buildOrderedReroutePoints(
   return { points: [start, ...combined.map((c) => c.pt), end], combined };
 }
 
-type ScheduledReset = WaypointChargeReset & { waypointIndex: number; lng: number };
-type ScheduledPause = TripPause & Pick<TripSchedule['stops'][number], 'kind' | 'index'>;
-
-const overnightPauses = (resets: ScheduledReset[]): ScheduledPause[] =>
-  resets.map((r) => ({
-    km: r.km,
-    minutes: 'overnight',
-    lng: r.lng,
-    kind: 'overnight',
-    index: r.waypointIndex,
-  }));
-
-const chargingPauses = (
-  stops: RoutePlanResponse['chargingStops'],
-  stopKms?: number[],
-): ScheduledPause[] =>
-  stops.map((stop, index) => ({
-    km: stopKms?.[index] ?? stop.distanceFromStartKm,
-    minutes: stop.chargeTimeMin + stop.overheadTimeMin,
-    kind: 'charging',
-    index,
-  }));
-
 const activeResets = (resets: ScheduledReset[], points: RawRoutePoint[]) => {
   const distanceKm = points.at(-1)?.distanceKm ?? 0;
   return resets.filter((reset) => reset.km > 0.5 && reset.km < distanceKm - 0.5);
@@ -67,11 +44,7 @@ const activeResets = (resets: ScheduledReset[], points: RawRoutePoint[]) => {
 
 const MAX_CORRIDOR_CHARGERS = 80;
 
-export async function evaluateRoute(
-  rawRoute: RawRouteResult,
-  context: PlanningContext,
-  opts: { isAlternative?: boolean } = {},
-) {
+export async function evaluateRoute(rawRoute: RawRouteResult, context: PlanningContext) {
   const { req, env, providers, tomtomApiKey, baseRoutePoints, useLiveTraffic, departureTimeMs } =
     context;
   const isRoundTrip = Boolean(req.options.roundTrip);
@@ -107,13 +80,17 @@ export async function evaluateRoute(
     rawRoute.sampledPoints,
   );
 
-  const { baseEnriched, chargerRes, econtrolWarnings, loadWeather } = await loadCorridor(
-    rawRoute,
-    context,
-    overnightPauses(baseWaypointResets).map(({ km, minutes, lng }) =>
-      lng === undefined ? { km, minutes } : { km, minutes, lng },
-    ),
-  );
+  const basePauses = overnightPauses(baseWaypointResets);
+  const { baseEnriched, baseArrivalTimesMs, chargerRes, econtrolWarnings, loadWeather } =
+    await loadCorridor(
+      rawRoute,
+      context,
+      basePauses.map(({ km, minutes, lng }) => ({
+        km,
+        minutes,
+        lng,
+      })),
+    );
 
   const candidates = isRoundTrip
     ? roundTripCandidates(
@@ -124,36 +101,38 @@ export async function evaluateRoute(
       )
     : chargerRes.chargers;
 
-  // 3. Initial EV Physics & Charging Stop Optimization
-  let enriched = baseEnriched;
-  let opt = optimizeChargingStops(
-    baseEnriched.samples,
-    candidates,
-    req.vehicle,
-    req.options,
-    lockedIds,
-    excludedIds,
-    favoriteIds,
-    baseWaypointResets,
-    lockedTargets,
-  );
+  const optimize = (samples: typeof baseEnriched.samples, exclusions = excludedIds) =>
+    optimizeChargingStops(
+      samples,
+      candidates,
+      req.vehicle,
+      req.options,
+      lockedIds,
+      exclusions,
+      favoriteIds,
+      baseWaypointResets,
+      lockedTargets,
+    );
+  const settleBase = (exclusions: string[]) =>
+    planWithForecast({
+      road: rawRoute,
+      resets: baseWaypointResets,
+      initialWeather: baseEnriched,
+      initialArrivalTimesMs: baseArrivalTimesMs,
+      calculate: (samples) => optimize(samples, exclusions),
+      loadWeather,
+      departureTimeMs,
+      options: req.options,
+    });
 
-  let provider = rawRoute.provider;
-  let finalGeometry = rawRoute.geometry;
-  let finalSampledPoints = rawRoute.sampledPoints;
-  let finalWaypointResets = baseWaypointResets;
-  let finalStopKms: number[] | undefined;
-  let finalTrafficDelayMin = rawRoute.trafficDelayMin;
-  let finalDistanceKm = opt.totalDistanceKm;
-  let finalDrivingTimeMin = opt.drivingTimeMin;
-  let reroutedThroughChargers = false;
-  let tollsNotAvoided = rawRoute.tollsNotAvoided;
-  let roadWarnings: string[] = [];
+  const base = await settleBase(excludedIds);
+  let selected = { ...base, reroutedThroughChargers: false };
   const rerouteWarnings: string[] = [];
 
-  // 4. Real Re-Routing through chosen charging stops (+ opposite-carriageway detection!)
-  if (opt.chargingStops.length > 0) {
-    const tryReroute = async (stops: typeof opt.chargingStops) => {
+  async function routeThroughStops(seed: typeof base): Promise<typeof selected> {
+    let stops = seed.opt.chargingStops;
+    if (!stops.length) return { ...seed, reroutedThroughChargers: false };
+    while (stops.length) {
       const orderedPts = buildOrderedReroutePoints(
         baseRoutePoints,
         rawRoute.sampledPoints,
@@ -172,146 +151,95 @@ export async function evaluateRoute(
       );
       const positions = visitDistances(orderedPts.points.slice(1, -1), road.sampledPoints);
       const stopKms = positions.filter((_, i) => orderedPts.combined[i].charger);
-      const userWpKms = new Map<number, number>();
-      orderedPts.combined.forEach((entry, i) => {
-        if (entry.userWpIndex !== undefined) {
-          userWpKms.set(entry.userWpIndex, positions[i]);
-        }
-      });
-      return { ...road, stopKms, userWpKms };
-    };
-
-    try {
-      let rerouted = await tryReroute(opt.chargingStops);
-      const expectedDetourKm = opt.chargingStops.reduce((sum, s) => sum + s.detourKm, 0);
-      const realExtraKm = rerouted.totalDistanceKm - rawRoute.totalDistanceKm;
-
-      // Detect highway opposite-carriageway trap (tiny straight-line distance, huge road detour!)
-      if (realExtraKm > Math.max(12, expectedDetourKm + 11)) {
-        const lockedSet = new Set(lockedIds);
-        const suspect = [...opt.chargingStops]
-          .filter((s) => !lockedSet.has(s.station.id))
-          .sort((a, b) => a.station.distanceFromRouteKm - b.station.distanceFromRouteKm)[0];
-
-        if (suspect && !lockedIds.includes(suspect.station.id)) {
-          const altOpt = optimizeChargingStops(
-            baseEnriched.samples,
-            candidates,
+      const resets = activeResets(
+        orderedPts.combined.flatMap(({ userWpIndex }, i) => {
+          if (userWpIndex === undefined) return [];
+          const wp = userWaypoints[userWpIndex];
+          if (typeof wp?.departureSocPct !== 'number') return [];
+          return [
+            {
+              km: positions[i],
+              label: wp.label,
+              departureSocPct: wp.departureSocPct,
+              waypointIndex: userWpIndex,
+              lng: wp.lng,
+            },
+          ];
+        }),
+        road.sampledPoints,
+      );
+      const pauses = [...overnightPauses(resets), ...chargingPauses(stops, stopKms)].map(
+        ({ km, minutes, lng }) => (lng === undefined ? { km, minutes } : { km, minutes, lng }),
+      );
+      const estimate = buildTripTimeline(
+        road.sampledPoints,
+        departureTimeMs,
+        pauses,
+        road.travelTimeMin,
+      );
+      const initialWeather = await loadWeather(
+        road.sampledPoints,
+        pauses,
+        estimate.pointArrivalTimesMs,
+      );
+      const evaluated = await planWithForecast({
+        road,
+        resets,
+        stopKms,
+        initialWeather,
+        initialArrivalTimesMs: estimate.pointArrivalTimesMs,
+        calculate: (samples) =>
+          replanStopsOnRoute(
+            samples,
+            stops,
             req.vehicle,
             req.options,
-            lockedIds,
-            [...excludedIds, suspect.station.id],
-            favoriteIds,
-            baseWaypointResets,
+            stopKms,
+            resets,
             lockedTargets,
-          );
+            lockedIds,
+          ),
+        loadWeather,
+        departureTimeMs,
+        options: req.options,
+      });
 
-          if (altOpt.chargingStops.length > 0) {
-            try {
-              const altRerouted = await tryReroute(altOpt.chargingStops);
-              if (altRerouted.totalDistanceKm < rerouted.totalDistanceKm - 5) {
-                rerouteWarnings.push(
-                  `Gegenfahrbahn-Schutz: „${suspect.station.name}“ hätte +${Math.round(realExtraKm)} km realen Umweg verursacht und wurde automatisch ersetzt.`,
-                );
-                opt = altOpt;
-                rerouted = altRerouted;
-              }
-            } catch (err) {
-              // Keep first reroute
-              logEvent('warn', 'reroute_alternative_failed', { error: errorName(err) });
-            }
-          }
-        }
+      if (evaluated.opt.chargingStops.length === stops.length) {
+        evaluated.opt.warnings = [...seed.opt.warnings, ...evaluated.opt.warnings];
+        return { ...evaluated, reroutedThroughChargers: true };
       }
 
-      let stops = opt.chargingStops;
-      while (stops.length > 0) {
-        // Use the exact outbound waypoint distances already matched alongside destination & stops
-        // (never re-run visitDistances(userWaypoints, ...) alone, which can snap onto the return leg!).
-        const reroutedWaypointResets = activeResets(
-          userWaypoints
-            .map((wp, idx) => {
-              const km = rerouted.userWpKms.get(idx);
-              return typeof wp.departureSocPct === 'number' && typeof km === 'number'
-                ? {
-                    km,
-                    label: wp.label,
-                    departureSocPct: wp.departureSocPct,
-                    waypointIndex: idx,
-                    lng: wp.lng,
-                  }
-                : null;
-            })
-            .filter((r): r is ScheduledReset => r !== null),
-          rerouted.sampledPoints,
-        );
+      // Keep base-road distances for ordering when recalculating the route without unused stops.
+      let nextStop = 0;
+      stops = stops.filter((stop, i) => {
+        const retained = evaluated.opt.chargingStops[nextStop];
+        if (
+          retained?.station !== stop.station ||
+          retained.distanceFromStartKm !== Number(stopKms[i].toFixed(1))
+        )
+          return false;
+        nextStop++;
+        return true;
+      });
+    }
 
-        // Re-evaluate the chosen stops on the real geometry (detours included), so arrival SoC
-        // at every charger reflects the actual road distance, elevation and weather.
-        const pauses = [
-          ...overnightPauses(reroutedWaypointResets),
-          ...chargingPauses(stops, rerouted.stopKms),
-        ].map(({ km, minutes, lng }) =>
-          lng === undefined ? { km, minutes } : { km, minutes, lng },
-        );
-        const estimate = buildTripTimeline(
-          rerouted.sampledPoints,
-          departureTimeMs,
-          pauses,
-          rerouted.travelTimeMin,
-        );
-        const reroutedWeather = await loadWeather(
-          rerouted.sampledPoints,
-          pauses,
-          estimate.pointArrivalTimesMs,
-        );
+    const direct = await planWithForecast({
+      road: rawRoute,
+      resets: baseWaypointResets,
+      initialWeather: seed.enriched,
+      initialArrivalTimesMs: seed.timeline.pointArrivalTimesMs,
+      calculate: (samples) =>
+        replanStopsOnRoute(samples, [], req.vehicle, req.options, [], baseWaypointResets),
+      loadWeather,
+      departureTimeMs,
+      options: req.options,
+    });
+    return { ...direct, reroutedThroughChargers: false };
+  }
 
-        const replanned = replanStopsOnRoute(
-          reroutedWeather.samples,
-          stops,
-          req.vehicle,
-          req.options,
-          rerouted.stopKms,
-          reroutedWaypointResets,
-          lockedTargets,
-          lockedIds,
-        );
-
-        if (replanned.chargingStops.length < stops.length) {
-          // A stop with no charging has no reason to keep its detour on the road geometry.
-          stops = replanned.chargingStops;
-          if (stops.length === 0) {
-            opt = replanStopsOnRoute(
-              baseEnriched.samples,
-              [],
-              req.vehicle,
-              req.options,
-              [],
-              baseWaypointResets,
-            );
-            finalDistanceKm = opt.totalDistanceKm;
-            finalDrivingTimeMin = opt.drivingTimeMin;
-            break;
-          }
-          rerouted = await tryReroute(stops);
-          continue;
-        }
-
-        opt = { ...replanned, warnings: [...opt.warnings, ...replanned.warnings] };
-        enriched = reroutedWeather;
-        provider = rerouted.provider;
-        finalGeometry = rerouted.geometry;
-        finalSampledPoints = rerouted.sampledPoints;
-        finalWaypointResets = reroutedWaypointResets;
-        finalStopKms = rerouted.stopKms;
-        finalTrafficDelayMin = rerouted.trafficDelayMin;
-        finalDistanceKm = Number(rerouted.totalDistanceKm.toFixed(1));
-        finalDrivingTimeMin = opt.drivingTimeMin;
-        reroutedThroughChargers = true;
-        roadWarnings = rerouted.warnings;
-        tollsNotAvoided = rerouted.tollsNotAvoided;
-        break;
-      }
+  if (base.opt.chargingStops.length) {
+    try {
+      selected = await routeThroughStops(base);
     } catch (err) {
       logEvent('warn', 'reroute_through_chargers_failed', { error: errorName(err) });
       rerouteWarnings.push(
@@ -320,7 +248,36 @@ export async function evaluateRoute(
     }
   }
 
-  // 4b. Enrich chosen charging stops with live TomTom/OCPDB availability, KV occupancy history & OSM amenities
+  const realExtraKm = selected.road.totalDistanceKm - rawRoute.totalDistanceKm;
+  const expectedDetourKm = base.opt.chargingStops.reduce((sum, s) => sum + s.detourKm, 0);
+  // Tiny straight-line distance can hide a long detour to the opposite carriageway.
+  if (selected.reroutedThroughChargers && realExtraKm > Math.max(12, expectedDetourKm + 11)) {
+    const suspect = [...selected.opt.chargingStops]
+      .filter((s) => !lockedIds.includes(s.station.id))
+      .sort((a, b) => a.station.distanceFromRouteKm - b.station.distanceFromRouteKm)[0];
+
+    if (suspect) {
+      try {
+        const alternative = await routeThroughStops(
+          await settleBase([...excludedIds, suspect.station.id]),
+        );
+        if (
+          alternative.road.geometry.length >= 2 &&
+          energyStatus(alternative.opt, req.options, lockedIds) === 'ready' &&
+          alternative.road.totalDistanceKm < selected.road.totalDistanceKm - 5
+        ) {
+          rerouteWarnings.push(
+            `Gegenfahrbahn-Schutz: „${suspect.station.name}“ hätte +${Math.round(realExtraKm)} km realen Umweg verursacht und wurde automatisch ersetzt.`,
+          );
+          selected = alternative;
+        }
+      } catch (err) {
+        logEvent('warn', 'reroute_alternative_failed', { error: errorName(err) });
+      }
+    }
+  }
+
+  const { road, enriched, opt, timeline, reroutedThroughChargers } = selected;
   if (opt.chargingStops.length > 0) {
     await Promise.all([
       (async () => {
@@ -339,21 +296,11 @@ export async function evaluateRoute(
     ]);
   }
 
-  const totalDrivingTimeMin = Number((finalDrivingTimeMin + finalTrafficDelayMin).toFixed(1));
+  const totalDrivingTimeMin = Number((opt.drivingTimeMin + road.trafficDelayMin).toFixed(1));
   const totalTripTimeMin = Number((totalDrivingTimeMin + opt.chargingTimeMin).toFixed(1));
-  const finalPauses = [
-    ...overnightPauses(finalWaypointResets),
-    ...chargingPauses(opt.chargingStops, finalStopKms),
-  ];
-  const timeline = buildTripTimeline(
-    finalSampledPoints.map((point, i) => ({
-      ...point,
-      segmentDrivingTimeMin: opt.segmentDrivingTimesMin[i],
-    })),
-    departureTimeMs,
-    finalPauses,
-    totalDrivingTimeMin,
-  );
+  const finalDistanceKm = reroutedThroughChargers
+    ? Number(road.totalDistanceKm.toFixed(1))
+    : opt.totalDistanceKm;
   const schedule: TripSchedule = {
     departureTimeIso: new Date(departureTimeMs).toISOString(),
     arrivalTimeIso: new Date(timeline.arrivalTimeMs).toISOString(),
@@ -366,46 +313,18 @@ export async function evaluateRoute(
       departureTimeIso: new Date(departureTimeMs).toISOString(),
     })),
   };
-  // The optimizer uses the first forecast estimate. Sample the published forecast at the final
-  // itinerary, since real road and charge times can move an anchor into another forecast hour.
-  const finalWeather =
-    enriched.weather.source === 'open-meteo'
-      ? await loadWeather(
-          finalSampledPoints,
-          finalPauses.map(({ km, minutes, lng }) =>
-            lng === undefined ? { km, minutes } : { km, minutes, lng },
-          ),
-          timeline.pointArrivalTimesMs,
-        ).catch(() => enriched)
-      : enriched;
   const avgConsumptionKwh100 =
     finalDistanceKm > 0.5
       ? Number(((opt.totalEnergyConsumedKwh / finalDistanceKm) * 100).toFixed(1))
       : req.vehicle.referenceConsumption110Kwh100;
 
   const tollAdvisories = detectTollAdvisories(
-    finalGeometry,
-    req.options.avoid?.tolls && !tollsNotAvoided,
+    road.geometry,
+    req.options.avoid?.tolls && !road.tollsNotAvoided,
   );
   const subscriptionAdvice = evaluateSubscriptionSavings(opt.chargingStops);
-  // Skip speed advisor DP sweeps on non-primary alternatives to cut Workers CPU in half
-  const speedOptions = opts.isAlternative
-    ? []
-    : computeSpeedTradeoffs({
-        samples: baseEnriched.samples,
-        candidates,
-        vehicle: req.vehicle,
-        options: req.options,
-        lockedIds,
-        excludedIds,
-        favoriteIds,
-        waypointResets: baseWaypointResets,
-        lockedTargets,
-        trafficDelayMin: finalTrafficDelayMin,
-      });
-
   const response: RoutePlanResponse = {
-    routingProvider: provider,
+    routingProvider: road.provider,
     chargerProvider: chargerRes.provider,
     origin: {
       lat: req.origin.lat,
@@ -420,7 +339,7 @@ export async function evaluateRoute(
     waypoints: userWaypoints,
     roundTrip: isRoundTrip,
     reroutedThroughChargers,
-    geometry: finalGeometry,
+    geometry: road.geometry,
     profile: opt.profile,
     chargingStops: opt.chargingStops,
     // Sorted by route km: thin out evenly, or the end of a long route has no chargers at all.
@@ -430,14 +349,13 @@ export async function evaluateRoute(
         Math.floor((i * MAX_CORRIDOR_CHARGERS) / all.length) !==
           Math.floor(((i - 1) * MAX_CORRIDOR_CHARGERS) / all.length),
     ),
-    speedOptions: speedOptions.length >= 2 ? speedOptions : undefined,
     tollAdvisories: tollAdvisories.length > 0 ? tollAdvisories : undefined,
     subscriptionAdvice: subscriptionAdvice.length > 0 ? subscriptionAdvice : undefined,
     schedule,
     summary: {
       totalDistanceKm: finalDistanceKm,
       drivingTimeMin: totalDrivingTimeMin,
-      trafficDelayMin: Number(finalTrafficDelayMin.toFixed(1)),
+      trafficDelayMin: Number(road.trafficDelayMin.toFixed(1)),
       chargingTimeMin: opt.chargingTimeMin,
       totalTripTimeMin,
       startSocPct: req.options.startSocPct,
@@ -449,14 +367,13 @@ export async function evaluateRoute(
       reachableWithoutCharging: opt.reachableWithoutCharging,
     },
     energyBreakdown: opt.energyBreakdown,
-    weather: finalWeather.weather,
+    weather: enriched.weather,
     // The reroute asks the same routing service again, so its notes repeat those of the base route.
     warnings: [
       ...new Set([
         ...rawRoute.warnings,
-        ...roadWarnings,
+        ...road.warnings,
         ...enriched.warnings,
-        ...finalWeather.warnings,
         ...chargerRes.warnings,
         ...econtrolWarnings,
         ...rerouteWarnings,
@@ -466,5 +383,19 @@ export async function evaluateRoute(
     computedAt: new Date().toISOString(),
   };
 
-  return response;
+  return {
+    response,
+    speedAdvisorInput: {
+      samples: reroutedThroughChargers ? base.enriched.samples : enriched.samples,
+      candidates,
+      vehicle: req.vehicle,
+      options: req.options,
+      lockedIds,
+      excludedIds,
+      favoriteIds,
+      waypointResets: baseWaypointResets,
+      lockedTargets,
+      trafficDelayMin: road.trafficDelayMin,
+    },
+  };
 }
