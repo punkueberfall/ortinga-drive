@@ -1,6 +1,6 @@
 import { ChevronRight } from 'lucide-react';
 import type { RoutePlanResponse } from '../../shared/types';
-import { routeStatus } from '../../shared/journey';
+import { itineraryMinutes, routeStatus } from '../../shared/journey';
 import { formatDuration } from '../lib/exportRoute';
 import { localeTag, useI18n } from '../lib/i18n';
 
@@ -19,14 +19,14 @@ export function RouteComparison({ plan, select, ...limits }: Props) {
   if (!plan.alternatives?.length) return null;
   const active = plan.summary;
   const ranked = [plan, ...plan.alternatives].filter((r) => routeStatus(r, limits) === 'ready');
-  const fastest = Math.min(...ranked.map((r) => r.summary.totalTripTimeMin));
+  const fastest = Math.min(...ranked.map((r) => itineraryMinutes(r)));
   const cheapest = Math.min(...ranked.map((r) => r.summary.estimatedChargingCostEur));
   return (
     <section className="space-y-2" aria-label={t('Routenvergleich', 'Route comparison')}>
       <h3 className="text-sm font-bold">{t('Alternativen im Vergleich', 'Alternative routes')}</h3>
       {plan.alternatives.map((r) => {
         const s = r.summary;
-        const minutes = Math.round(s.totalTripTimeMin - active.totalTripTimeMin);
+        const minutes = Math.round(itineraryMinutes(r) - itineraryMinutes(plan));
         const cost =
           Math.round((s.estimatedChargingCostEur - active.estimatedChargingCostEur) * 100) / 100;
         const state = routeStatus(r, limits);
@@ -35,7 +35,7 @@ export function RouteComparison({ plan, select, ...limits }: Props) {
             ? t('Unter Reserve', 'Below reserve')
             : state !== 'ready'
               ? t('Prüfen', 'Check')
-              : s.totalTripTimeMin === fastest && fastest < active.totalTripTimeMin
+              : itineraryMinutes(r) === fastest && fastest < itineraryMinutes(plan)
                 ? t('Schnellste', 'Fastest')
                 : s.estimatedChargingCostEur === cheapest &&
                     cheapest < active.estimatedChargingCostEur
@@ -49,7 +49,7 @@ export function RouteComparison({ plan, select, ...limits }: Props) {
             className="w-full cursor-pointer rounded-2xl border border-slate-700 bg-slate-900 p-3 text-left hover:border-emerald-400"
           >
             <span className="flex items-center justify-between gap-2">
-              <strong className="text-base num">{formatDuration(s.totalTripTimeMin)}</strong>
+              <strong className="text-base num">{formatDuration(itineraryMinutes(r))}</strong>
               <span className="text-sm text-slate-300">{Math.round(s.totalDistanceKm)} km</span>
               <span
                 className={

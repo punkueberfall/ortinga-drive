@@ -232,7 +232,15 @@ export interface ActiveCarRoute {
   /** Two points at the same km mark a charging stop: arrival first, then departure. */
   expectedSocProfile?: Array<{ km: number; socPct: number }>;
   /** Places still to visit in driving order, including the turning point of a round trip. */
-  waypoints?: Array<LatLng & { label: string; km: number; departureSocPct?: number }>;
+  waypoints?: Array<
+    LatLng & {
+      label: string;
+      km: number;
+      departureSocPct?: number;
+      overnightMinutes?: number;
+      resumeAtMs?: number;
+    }
+  >;
   /** All charging stops; the nextCharger* fields repeat the first one for older app versions. */
   chargingStops?: CarChargingStop[];
   /** Thinned route line as [lat, lng, km], so the car can tell how far it has driven. */

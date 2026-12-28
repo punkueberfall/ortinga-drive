@@ -13,7 +13,7 @@ storage and a successful commit for existing web clients.
    Preserve any existing migrations and append this one with a unique tag. If you deploy named
    Wrangler environments, add the binding to each environment that uses profile sync.
 2. Keep the existing `TELEMETRY_KV` namespace bound during the upgrade. Stop traffic to older
-   Worker versions that can still write profiles directly to KV and allow their recent KV writes
+   Worker versions that can still write profiles or routes directly to KV and allow their recent KV writes
    to propagate before directing profile traffic to the new version. Use a single deployment for
    the changeover.
 3. On the first profile access, the Durable Object imports `user_profile_sync_v1` from that
@@ -49,8 +49,13 @@ and the [Durable Objects limits](https://developers.cloudflare.com/durable-objec
 ## Concurrent edits
 
 The existing merge rules still resolve competing changes to the same entry by item timestamp or
-tombstone. The profile revision and profile timestamp resolve changes to profile-wide fields such
-as the vehicle selection. Older clients without a matching revision must send explicit tombstones
+tombstone. Replaying a known deletion leaves later additions intact.
+The browser reports edits in `changedFields` for vehicles, active vehicle, preferences,
+home and work. These are five separate fields. Two explicit edits to the same field
+resolve in server commit order. The server tracks `fieldRevisions` so older clients
+with a base revision cannot overwrite fields changed since that revision by resending
+a snapshot. Clients without a base revision still rely on timestamps.
+Older clients without a matching revision must send explicit tombstones
 to delete entries on Workers. An omitted item may have been added by a different device.
 
 The Durable Object stores the profile as a single value. A write that exceeds the SQLite-backed

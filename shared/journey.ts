@@ -252,3 +252,21 @@ export function estimateTripCostBreakdown(
     totalCostEur: round2(hCost + dCost + tCost),
   };
 }
+
+export function itineraryMinutes(plan: Pick<RoutePlanResponse, 'summary' | 'schedule'>) {
+  return plan.schedule?.elapsedTimeMin ?? plan.summary.totalTripTimeMin;
+}
+
+export function overnightVisits(plan: RoutePlanResponse) {
+  const nights = plan.schedule?.stops.filter((s) => s.kind === 'overnight') ?? [];
+  if (!nights.length) return [];
+  const visits = itinerary(plan).filter((v) => v.stopIndex < 0);
+  return nights.flatMap((stop) => {
+    const visit = visits[stop.index];
+    const resumeAtMs = Date.parse(stop.departureTimeIso);
+    const minutes = (resumeAtMs - Date.parse(stop.arrivalTimeIso)) / 60000;
+    return visit && Number.isFinite(minutes) && minutes > 0
+      ? [{ index: stop.index, km: visit.km, minutes, resumeAtMs }]
+      : [];
+  });
+}

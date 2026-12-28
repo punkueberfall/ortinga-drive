@@ -16,6 +16,22 @@ import java.io.File
 
 class CarDynamicPlannerTest {
 
+    @Test
+    fun overnightTimeOnlyCountsUntilTheStayIsOver() {
+        val payload = JSONObject("""
+            {"originLabel":"Graz","destinationLabel":"Wien","totalDistanceKm":200,
+             "etaMinutes":130,"waypoints":[{"label":"Hotel","lat":47,"lng":15,"km":100}]}
+        """)
+        val legacy = requireNotNull(parseActiveRouteJson(payload))
+        payload.getJSONArray("waypoints").getJSONObject(0)
+            .put("overnightMinutes", 720).put("resumeAtMs", 43200000L)
+        val route = requireNotNull(parseActiveRouteJson(payload.put("etaMinutes", 850)))
+        assertEquals(98, CarDynamicPlanner.progressRoute(legacy, 50.0, false).etaMinutes)
+        assertEquals(818, CarDynamicPlanner.progressRoute(route, 50.0, false).etaMinutes)
+        assertEquals(125, CarDynamicPlanner.progressRoute(route, 100.0, false, 39600000L).etaMinutes)
+        assertEquals(33, CarDynamicPlanner.progressRoute(route, 150.0, false).etaMinutes)
+    }
+
     private val baseRoute = EvRouteSummary(
         originLabel = "Graz",
         destinationLabel = "Wien",

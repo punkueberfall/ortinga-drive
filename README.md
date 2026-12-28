@@ -91,7 +91,7 @@ Open `http://<your-host>:8787`. Use HTTPS for mobile installation and GPS. The [
 
 ### Cloudflare Workers
 
-**Existing installation** — Keep your private `wrangler.jsonc`, existing `TELEMETRY_KV` namespace and migration history. Follow the [Workers migration guide](docs/workers-profile-sync.md) and [redeploy runbook](docs/REDEPLOY.md). A KV-only upgrade without `PROFILE_SYNC` returns HTTP 503 on profile writes. Once imported, the legacy profile in KV is a snapshot.
+**Existing installation** — Keep your private `wrangler.jsonc`, existing `TELEMETRY_KV` namespace and migration history. Follow the [Workers migration guide](docs/workers-profile-sync.md) and [redeploy runbook](docs/REDEPLOY.md). A KV-only upgrade without `PROFILE_SYNC` returns HTTP 503 on profile writes and route handoffs. Once imported, the legacy profile and route in KV are snapshots.
 
 **First installation** — Run `npm ci` in a fresh checkout. Protect access before connecting personal data.
 
@@ -119,7 +119,7 @@ Ortinga Drive plant Ladestopps für dein Elektroauto. Du kannst die Web-App auf 
 
 - **Lokal testen** — Mit Node.js 24 im Projektordner `npm ci` und danach `npm run dev` ausführen. Öffne [localhost:5173](http://localhost:5173).
 - **Docker oder Portainer** — Vor dem Update [FileKV sichern](docs/release-and-recovery.md). Beim Neubau das bestehende Datenvolume beibehalten.
-- **Cloudflare Workers** — Vor dem [Redeploy](docs/REDEPLOY.md) die [Profilmigration](docs/workers-profile-sync.md) prüfen. Die bestehende KV-Zuordnung bleibt erhalten. Ohne das Durable Object `PROFILE_SYNC` können ältere KV-Installationen keine Profiländerungen speichern.
+- **Cloudflare Workers** — Vor dem [Redeploy](docs/REDEPLOY.md) die [Profilmigration](docs/workers-profile-sync.md) prüfen. Die bestehende KV-Zuordnung bleibt erhalten. Ohne das Durable Object `PROFILE_SYNC` können ältere KV-Installationen weder Profiländerungen speichern noch neue Routen an Android Auto übergeben.
 - **Nach dem Update** — Unter Einstellungen → Web-Build die laufende Version prüfen und eine Teständerung am Profil nach dem Neuladen wieder rückgängig machen.
 
 ## Verification

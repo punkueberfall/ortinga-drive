@@ -7,6 +7,7 @@ import {
   estimateTripCostBreakdown,
   findAlpineDip,
   itinerary,
+  itineraryMinutes,
   routeStatus,
 } from '../../shared/journey';
 import { arrivalSocBand } from '../../shared/uncertainty';
@@ -260,7 +261,7 @@ export function TripSummary({
           <div>
             <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
               <span className="num text-2xl max-[359px]:text-lg font-extrabold tracking-tight text-white">
-                {formatDuration(schedule?.elapsedTimeMin ?? summary.totalTripTimeMin)}
+                {formatDuration(itineraryMinutes(plan))}
               </span>
               <span className="num text-sm font-semibold text-slate-300">
                 {summary.totalDistanceKm.toFixed(0)} km

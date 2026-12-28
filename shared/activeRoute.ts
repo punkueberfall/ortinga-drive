@@ -1,4 +1,4 @@
-import { itinerary } from './journey.js';
+import { itinerary, itineraryMinutes, overnightVisits } from './journey.js';
 import { roadPoints } from './tracking.js';
 import type {
   ActiveCarRoute,
@@ -170,6 +170,7 @@ export function buildActiveCarRoute(
         ? Math.max(0, Math.round(stop.distanceFromStartKm - 55))
         : null,
   }));
+  const nights = overnightVisits(plan);
   const firstStop = chargingStops[0] ?? null;
   const reserves = plan.planningContext?.options ?? options;
   return {
@@ -179,7 +180,7 @@ export function buildActiveCarRoute(
     destinationLat: Number(target.lat.toFixed(6)),
     destinationLng: Number(target.lng.toFixed(6)),
     totalDistanceKm: plan.summary.totalDistanceKm,
-    etaMinutes: Math.round(plan.summary.totalTripTimeMin),
+    etaMinutes: Math.round(itineraryMinutes(plan)),
     startSocPct: Math.round(plan.summary.startSocPct),
     arrivalSocPct: Math.round(plan.summary.arrivalSocPct),
     minChargerArrivalSocPct: reserves?.minChargerArrivalSocPct ?? 12,
@@ -197,13 +198,18 @@ export function buildActiveCarRoute(
     expectedSocProfile: compactExpectedSocProfile(plan.profile),
     waypoints: itinerary(plan)
       .filter((v) => v.stopIndex < 0)
-      .map(({ place, km }) => {
+      .map(({ place, km }, index) => {
+        const night = nights.find((n) => n.index === index);
         const dep = 'departureSocPct' in place ? place.departureSocPct : undefined;
         return {
           label: place.label,
           lat: place.lat,
           lng: place.lng,
           km: Number(km.toFixed(1)),
+          ...(night && {
+            overnightMinutes: Math.round(night.minutes),
+            resumeAtMs: night.resumeAtMs,
+          }),
           ...(typeof dep === 'number' ? { departureSocPct: dep } : {}),
         };
       }),
