@@ -1,12 +1,12 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import type { LiveSocReading } from '../shared/types';
 import { progressPlan as plan } from './fixtures/progress-plan';
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-test('compact and expanded drive agree across two stops, telemetry expiry, and arrival', async ({
-  page,
-}) => {
-  const startedAt = Date.parse(plan.computedAt);
+const startedAt = Date.parse(plan.computedAt);
+
+async function openDrive(page: Page, reading: Partial<LiveSocReading>) {
   await page.clock.install({ time: startedAt });
   await page.addInitScript((fixture) => {
     localStorage.setItem('sbrp_live_soc_v1', JSON.stringify({ provider: 'webhook' }));
@@ -31,7 +31,13 @@ test('compact and expanded drive agree across two stops, telemetry expiry, and a
     navigator.geolocation.clearWatch = () => {
       onFix = undefined;
     };
+    let vibrations = 0;
+    navigator.vibrate = () => {
+      vibrations++;
+      return true;
+    };
     Object.assign(window, {
+      vibrations: () => vibrations,
       sendFix(km: number, speed: number) {
         onFix?.({
           timestamp: Date.now(),
@@ -47,7 +53,12 @@ test('compact and expanded drive agree across two stops, telemetry expiry, and a
     route.fulfill({
       json: {
         ok: true,
-        reading: { socPct: 27, updatedAt: new Date(startedAt).toISOString(), source: 'test' },
+        reading: {
+          socPct: 27,
+          updatedAt: new Date(startedAt).toISOString(),
+          source: 'test',
+          ...reading,
+        },
       },
     }),
   );
@@ -59,12 +70,18 @@ test('compact and expanded drive agree across two stops, telemetry expiry, and a
   );
   await page.goto('/');
   await page.getByRole('button', { name: 'Auto', exact: true }).tap();
-  const fix = (km: number, speed = 25) =>
+  return (km: number, speed = 25) =>
     page.evaluate(
       ([km, speed]) =>
         (window as unknown as { sendFix: (km: number, speed: number) => void }).sendFix(km, speed),
       [km, speed],
     );
+}
+
+test('compact and expanded drive agree across two stops, telemetry expiry, and arrival', async ({
+  page,
+}) => {
+  const fix = await openDrive(page, {});
   const handle = page.getByRole('button', { name: /Ansicht ändern/ });
   await fix(190);
   await expect(page.getByText('Nächster Ladestopp (in 20 km)')).toBeVisible();
@@ -100,4 +117,28 @@ test('compact and expanded drive agree across two stops, telemetry expiry, and a
   await expect(handle).toContainText('0 Min');
   await handle.tap();
   await expect(page.getByText('Ziel in der Nähe', { exact: true })).toBeVisible();
+});
+
+test('departure haptics require a matching planned charging stop', async ({ page }) => {
+  const fix = await openDrive(page, { socPct: 75, isCharging: true });
+  const unknown = page.getByText('Bereitschaft zur Weiterfahrt unbekannt');
+  const ready = page.getByText('Genug geladen — Weiterfahren!');
+  const vibrations = () =>
+    page.evaluate(() => (window as unknown as { vibrations: () => number }).vibrations());
+
+  await expect(unknown).toBeVisible();
+  expect(await vibrations()).toBe(0);
+  await fix(208, 0);
+  await expect(unknown).toBeVisible();
+  expect(await vibrations()).toBe(0);
+
+  await page.clock.setSystemTime(startedAt + 35_000);
+  await fix(210, 0);
+  await expect(ready).toBeVisible();
+  await expect.poll(vibrations).toBe(1);
+
+  await page.clock.fastForward(35_000);
+  await expect(unknown).toBeVisible();
+  await expect(ready).toHaveCount(0);
+  expect(await vibrations()).toBe(1);
 });

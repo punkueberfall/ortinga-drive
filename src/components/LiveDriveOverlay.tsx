@@ -113,6 +113,7 @@ export function LiveDriveOverlay({
     gpsPos,
     gpsError,
     km: currentRouteKm,
+    matchedPosition,
     expected,
     offRoute,
     now,
@@ -211,7 +212,7 @@ export function LiveDriveOverlay({
   const liveCharging = evaluateLiveChargingSession({
     reading,
     plan,
-    currentRouteKm,
+    position: matchedPosition,
     vehicle: vehicleProfile,
     options: tripOptions,
   });
@@ -235,7 +236,7 @@ export function LiveDriveOverlay({
   // Gentle haptic ping once when live charging reaches the target departure SoC
   useEffect(() => {
     if (!liveCharging?.readyToContinue) return;
-    const key = `${liveCharging.stationName}:${liveCharging.targetSocPct}`;
+    const key = `${liveCharging.stationId}:${liveCharging.targetSocPct}`;
     if (readyVibratedRef.current === key) return;
     readyVibratedRef.current = key;
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
@@ -389,26 +390,34 @@ export function LiveDriveOverlay({
               </span>
             )}
           </div>
-          <div className="text-xs text-slate-200 truncate">{liveCharging.stationName}</div>
-          <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-950/80">
-            <div
-              className={`h-full rounded-full transition-all duration-500 ${
-                liveCharging.readyToContinue ? 'bg-emerald-400' : 'bg-amber-400'
-              }`}
-              style={{ width: `${Math.max(6, liveCharging.progressPct)}%` }}
-            />
-          </div>
+          {liveCharging.stationName && (
+            <div className="text-xs text-slate-200 truncate">{liveCharging.stationName}</div>
+          )}
+          {liveCharging.progressPct !== null && (
+            <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-950/80">
+              <div
+                className={`h-full rounded-full transition-all duration-500 ${
+                  liveCharging.readyToContinue ? 'bg-emerald-400' : 'bg-amber-400'
+                }`}
+                style={{ width: `${Math.max(6, liveCharging.progressPct)}%` }}
+              />
+            </div>
+          )}
           <div className="flex items-center justify-between text-xs font-bold num">
             <span className="text-white">
-              {liveCharging.currentSocPct}% → {t('Ziel', 'Target')} {liveCharging.targetSocPct}%
+              {liveCharging.currentSocPct}%
+              {liveCharging.targetSocPct !== null &&
+                ` → ${t('Ziel', 'Target')} ${liveCharging.targetSocPct}%`}
             </span>
             <span className={liveCharging.readyToContinue ? 'text-emerald-300' : 'text-amber-200'}>
               {liveCharging.readyToContinue
                 ? t('Ziel-SoC erreicht', 'Target SoC reached')
-                : t(
-                    `noch ~${liveCharging.estimatedRemainingMin} Min (+${liveCharging.remainingEnergyKwh} kWh)`,
-                    `~${liveCharging.estimatedRemainingMin} min left (+${liveCharging.remainingEnergyKwh} kWh)`,
-                  )}
+                : liveCharging.targetSocPct === null
+                  ? t('Bereitschaft zur Weiterfahrt unbekannt', 'Departure readiness unknown')
+                  : t(
+                      `noch ~${liveCharging.estimatedRemainingMin} Min (+${liveCharging.remainingEnergyKwh} kWh)`,
+                      `~${liveCharging.estimatedRemainingMin} min left (+${liveCharging.remainingEnergyKwh} kWh)`,
+                    )}
             </span>
           </div>
           {liveCharging.slowCharger && (

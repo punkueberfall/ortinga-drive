@@ -4,6 +4,7 @@ import { haversineDistanceM, simulateChargingSession } from './physics.js';
 import { expectedSoc, roadPoints } from './tracking.js';
 import type {
   ChargerStation,
+  LatLng,
   LiveSocReading,
   PlannedChargingStop,
   RoutePlanResponse,
@@ -382,20 +383,36 @@ export function evaluateDynamicReplan(input: DynamicDriveInput): DynamicReplanDe
   return { action: 'none' };
 }
 
-export interface LiveChargingStatus {
-  stationName: string;
+export type LiveChargingStatus = {
   currentSocPct: number;
-  arrivalSocPct: number;
-  targetSocPct: number;
-  remainingSocPct: number;
-  remainingEnergyKwh: number;
   livePowerKw: number | null;
-  estimatedRemainingMin: number;
-  readyToContinue: boolean;
-  progressPct: number;
-  /** The station delivers far less than it could at this battery level. */
-  slowCharger: boolean;
-}
+} & (
+  | {
+      stationId: string;
+      stationName: string;
+      arrivalSocPct: number;
+      targetSocPct: number;
+      remainingSocPct: number;
+      remainingEnergyKwh: number;
+      estimatedRemainingMin: number;
+      readyToContinue: boolean;
+      progressPct: number;
+      /** The station delivers far less than it could at this battery level. */
+      slowCharger: boolean;
+    }
+  | {
+      stationId: null;
+      stationName: null;
+      arrivalSocPct: null;
+      targetSocPct: null;
+      remainingSocPct: null;
+      remainingEnergyKwh: null;
+      estimatedRemainingMin: null;
+      readyToContinue: false;
+      progressPct: null;
+      slowCharger: false;
+    }
+);
 
 /**
  * Evaluates an active DC/AC charging session during a live drive using real telemetry
@@ -404,35 +421,14 @@ export interface LiveChargingStatus {
 export function evaluateLiveChargingSession(params: {
   reading: LiveSocReading | null;
   plan: RoutePlanResponse;
-  currentRouteKm: number;
+  position: (LatLng & { km: number }) | null;
   vehicle: VehicleProfile;
   options: TripOptions;
 }): LiveChargingStatus | null {
-  const { reading, plan, currentRouteKm, vehicle, options } = params;
+  const { reading, plan, position, vehicle, options } = params;
   if (!reading?.isCharging) return null;
 
   const currentSocPct = Math.max(0, Math.min(100, Math.round(reading.socPct)));
-
-  // Match the stop we are currently parked at (within 6 km along the route), or nearest upcoming stop
-  const matchedStop =
-    plan.chargingStops.find((s) => Math.abs(s.distanceFromStartKm - currentRouteKm) <= 6) ??
-    plan.chargingStops.find((s) => s.distanceFromStartKm >= currentRouteKm - 2) ??
-    null;
-
-  const usableKwh = Math.max(10, vehicle.batteryUsableKwh);
-  const targetSocPct = matchedStop
-    ? Math.round(matchedStop.departureSocPct)
-    : Math.min(
-        options.maxChargeTargetSocPct || 100,
-        Math.max(currentSocPct, Math.ceil(options.minDestinationSocPct + 10)),
-      );
-  const arrivalSocPct = matchedStop
-    ? Math.min(currentSocPct, Math.round(matchedStop.arrivalSocPct))
-    : Math.max(0, currentSocPct - 5);
-
-  const remainingSocPct = Math.max(0, targetSocPct - currentSocPct);
-  const remainingEnergyKwh = Number(((remainingSocPct / 100) * usableKwh).toFixed(1));
-  const readyToContinue = currentSocPct >= targetSocPct - 0.5;
 
   const livePowerKw =
     typeof reading.chargingPowerKw === 'number' &&
@@ -441,9 +437,42 @@ export function evaluateLiveChargingSession(params: {
       ? Number(reading.chargingPowerKw.toFixed(1))
       : null;
 
+  // Both the route pass and the physical position need to match the stop's plan.
+  const candidates = position
+    ? plan.chargingStops.filter(
+        (stop) =>
+          Math.abs(stop.distanceFromStartKm - position.km) <= AT_STOP_KM &&
+          haversineDistanceM(position, stop.station) <= 500,
+      )
+    : [];
+  const matchedStop = candidates.length === 1 ? candidates[0] : null;
+  if (!matchedStop || !(matchedStop.departureSocPct >= 0 && matchedStop.departureSocPct <= 100)) {
+    return {
+      stationId: null,
+      stationName: null,
+      currentSocPct,
+      arrivalSocPct: null,
+      targetSocPct: null,
+      remainingSocPct: null,
+      remainingEnergyKwh: null,
+      livePowerKw,
+      estimatedRemainingMin: null,
+      readyToContinue: false,
+      progressPct: null,
+      slowCharger: false,
+    };
+  }
+
+  const usableKwh = Math.max(10, vehicle.batteryUsableKwh);
+  const targetSocPct = Math.round(matchedStop.departureSocPct);
+  const arrivalSocPct = Math.min(currentSocPct, Math.round(matchedStop.arrivalSocPct));
+  const remainingSocPct = Math.max(0, targetSocPct - currentSocPct);
+  const remainingEnergyKwh = Number(((remainingSocPct / 100) * usableKwh).toFixed(1));
+  const readyToContinue = reading.socPct >= matchedStop.departureSocPct;
+
   let estimatedRemainingMin = 0;
   if (!readyToContinue) {
-    const stationCapKw = matchedStop?.station.maxPowerKw ?? vehicle.maxDcPowerKw;
+    const stationCapKw = matchedStop.station.maxPowerKw;
     const effectiveCapKw = livePowerKw ? Math.min(stationCapKw, livePowerKw) : stationCapKw;
     const tempC =
       typeof reading.batteryTempC === 'number' && Number.isFinite(reading.batteryTempC)
@@ -472,12 +501,13 @@ export function evaluateLiveChargingSession(params: {
   const slowCharger =
     !readyToContinue &&
     livePowerKw !== null &&
-    (matchedStop?.station.maxPowerKw ?? 0) >= 100 &&
+    matchedStop.station.maxPowerKw >= 100 &&
     currentSocPct < 65 &&
     livePowerKw < 48;
 
   return {
-    stationName: matchedStop?.station.name ?? 'Aktiver Ladestopp',
+    stationId: matchedStop.station.id,
+    stationName: matchedStop.station.name,
     currentSocPct,
     arrivalSocPct,
     targetSocPct,

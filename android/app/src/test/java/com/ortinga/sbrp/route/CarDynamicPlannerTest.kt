@@ -248,6 +248,44 @@ class CarDynamicPlannerTest {
     }
 
     @Test
+    fun manualAndAutomaticReplansRequireTheSameFreshMatchedFix() {
+        val route = stopRoute.copy(path = outAndBack)
+        val tracker = CarRoutePosition()
+        fun fix(time: Long, lat: Double = 47.5, lng: Double = 15.0, accuracy: Double = 5.0) =
+            CarRoutePosition.Fix(lat, lng, accuracy, time)
+        fun manual(now: Long) = tracker.forReplan(route, now)
+        fun auto(now: Long) = tracker.forAutoReplan(route, now, 1_000_000L, 0L, 20, true)
+        fun assertWaiting(now: Long) {
+            assertNull(manual(now))
+            assertNull(auto(now))
+        }
+
+        assertFalse(tracker.accept(fix(1_000L), route, 40_000L)) // last-known fix has expired
+        assertFalse(tracker.accept(fix(40_000L, accuracy = 81.0), route, 40_000L))
+        assertWaiting(40_000L)
+
+        val accepted = fix(40_000L)
+        assertTrue(tracker.accept(accepted, route, 40_000L))
+        assertFalse(tracker.accept(fix(39_999L, lat = 47.6), route, 40_000L))
+        assertFalse(tracker.accept(fix(41_000L, lat = 47.6, accuracy = 81.0), route, 41_000L))
+        assertEquals(accepted, manual(41_000L)?.fix)
+        assertEquals(55.0, manual(41_000L)!!.matchedRouteKm!!, 0.01)
+        assertEquals(manual(41_000L) to "soc_low", auto(41_000L))
+
+        assertWaiting(70_001L)
+        assertEquals(55.0, tracker.drivenKm(route), 0.01)
+        assertTrue(tracker.accept(fix(71_000L, lng = 15.5), route, 71_000L))
+        assertWaiting(71_000L)
+        assertEquals(55.0, tracker.drivenKm(route), 0.01)
+
+        val recovered = fix(75_000L, lat = 47.501)
+        assertTrue(tracker.accept(recovered, route, 75_000L))
+        assertEquals(recovered, manual(75_000L)?.fix)
+        assertEquals(55.11, manual(75_000L)!!.matchedRouteKm!!, 0.01)
+        assertEquals(manual(75_000L) to "soc_low", auto(75_000L))
+    }
+
+    @Test
     fun comparesWithArrivalBeforeAndDepartureAfterCharging() {
         fun expected(km: Double, soc: Int) = CarDynamicPlanner.expectedSocAt(stopRoute, km, soc)
         assertEquals(76, CarDynamicPlanner.interpolateExpectedSoc(stopRoute.expectedSocProfile, 90.01))
@@ -268,15 +306,19 @@ class CarDynamicPlannerTest {
 
     @Test
     fun noChargingStateWithoutLiveSoc() {
-        assertNull(CarDynamicPlanner.evaluateChargingState(baseRoute.copy(isCharging = true)))
+        assertNull(CarDynamicPlanner.evaluateChargingState(baseRoute.copy(isCharging = true), null))
     }
+
+    private fun positionAt(stop: ChargingStop, km: Double = stop.km) = CarRoutePosition.Position(
+        CarRoutePosition.Fix(stop.lat, stop.lng, 5.0, 40_000L), km, km,
+    )
 
     @Test
     fun evaluatesLiveChargingProgressAndReadyToContinue() {
-        assertNull(CarDynamicPlanner.evaluateChargingState(baseRoute.copy(isCharging = false)))
+        assertNull(CarDynamicPlanner.evaluateChargingState(stopRoute.copy(isCharging = false), positionAt(stops[0])))
 
         val charging = CarDynamicPlanner.evaluateChargingState(
-            baseRoute.copy(
+            stopRoute.copy(
                 isCharging = true,
                 socIsLive = true,
                 currentSocPct = 42,
@@ -285,21 +327,21 @@ class CarDynamicPlannerTest {
                     "Test EV", 50.0, 100.0, true,
                     listOf(ChargingCurvePoint(0.0, 100.0), ChargingCurvePoint(100.0, 40.0)),
                 ),
-            ),
+            ), positionAt(stops[0]),
         )
         assertNotNull(charging)
-        assertEquals("IONITY Pinggau", charging!!.stationName)
+        assertEquals("Stop A", charging!!.stationName)
         assertEquals(76, charging.targetSocPct)
         assertFalse(charging.readyToContinue)
         assertTrue(charging.remainingMinutes!! in 10..30)
 
         val done = CarDynamicPlanner.evaluateChargingState(
-            baseRoute.copy(
+            stopRoute.copy(
                 isCharging = true,
                 socIsLive = true,
                 currentSocPct = 76,
                 chargingPowerKw = 45.0,
-            ),
+            ), positionAt(stops[0]),
         )
         assertNotNull(done)
         assertTrue(done!!.readyToContinue)
@@ -308,17 +350,39 @@ class CarDynamicPlannerTest {
 
     @Test
     fun legacyOrIncompleteDataShowsNoCountdownWithoutASubstituteVehicle() {
-        val charging = baseRoute.copy(isCharging = true, socIsLive = true, currentSocPct = 42)
-        val legacy = CarDynamicPlanner.evaluateChargingState(charging)!!
+        val charging = stopRoute.copy(isCharging = true, socIsLive = true, currentSocPct = 42)
+        val legacy = CarDynamicPlanner.evaluateChargingState(charging, positionAt(stops[0]))!!
         assertFalse(legacy.readyToContinue)
         assertNull(legacy.remainingMinutes)
         assertEquals("Ladezeit nicht verfügbar", legacy.remainingTimeLabel())
 
         val missingTarget = CarDynamicPlanner.evaluateChargingState(
-            charging.copy(currentSocPct = 80, nextChargerDepartureSocPct = null),
+            charging.copy(currentSocPct = 80, chargingStops = listOf(stops[0].copy(departureSocPct = -1))),
+            positionAt(stops[0]),
         )!!
         assertFalse(missingTarget.readyToContinue)
         assertNull(missingTarget.targetSocPct)
+    }
+
+    @Test
+    fun departureReadinessIsUnknownWithoutOneMatchingStop() {
+        val stop = stops[1].copy(departureSocPct = 40)
+        val charging = baseRoute.copy(isCharging = true, socIsLive = true, currentSocPct = 45)
+        val withStop = charging.copy(chargingStops = listOf(stop))
+        val nearby = positionAt(stop)
+        listOf(
+            charging to nearby, // older next-charger fields alone cannot verify a planned stop
+            withStop to null,
+            withStop to positionAt(stop, km = 20.0),
+            withStop to nearby.copy(fix = nearby.fix.copy(lat = nearby.fix.lat + 0.01)),
+        ).forEach { (route, position) ->
+            val unknown = CarDynamicPlanner.evaluateChargingState(route, position)!!
+            assertFalse(unknown.readyToContinue)
+            assertNull(unknown.targetSocPct)
+            assertNull(unknown.remainingMinutes)
+            assertEquals("Weiterfahrt noch unklar", unknown.remainingTimeLabel())
+        }
+        assertTrue(CarDynamicPlanner.evaluateChargingState(withStop, nearby)!!.readyToContinue)
     }
 
     @Test
@@ -354,15 +418,15 @@ class CarDynamicPlannerTest {
                     (end - start) / 100.0 * vehicle.batteryUsableKwh,
                     0.000001,
                 )
-                val estimate = CarDynamicPlanner.evaluateChargingState(baseRoute.copy(
+                val stop = stops[0].copy(departureSocPct = end, powerKw = stationKw)
+                val estimate = CarDynamicPlanner.evaluateChargingState(stopRoute.copy(
                     isCharging = true,
                     socIsLive = true,
                     currentSocPct = start,
-                    nextChargerDepartureSocPct = end,
-                    nextChargerPowerKw = stationKw,
+                    chargingStops = listOf(stop),
                     tripChargingVehicle = vehicle,
                     batteryTempC = temp,
-                ))!!
+                ), positionAt(stop))!!
                 assertEquals(Math.round(expected).toInt(), estimate.remainingMinutes)
                 assertTrue(estimate.remainingTimeLabel().contains("ohne Live-kW"))
                 if (temp == 20.0) warmMinutes.add(estimate.remainingMinutes!!)
