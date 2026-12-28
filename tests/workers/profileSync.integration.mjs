@@ -84,6 +84,44 @@ test('Workers merge overlapping profile snapshots in one durable transaction per
     ),
   );
   const kv = await local.getKVNamespace('TELEMETRY_KV', 'device-a');
+  // The same namespace hosts a separate route instance, even when the profile is unreadable.
+  const routeA = {
+    originLabel: 'Graz',
+    destinationLabel: 'A',
+    totalDistanceKm: 240,
+    etaMinutes: 120,
+    sentAt: new Date().toISOString(),
+  };
+  await kv.put('active_car_route_v1', JSON.stringify(routeA));
+  const readRoute = async () =>
+    (
+      await (
+        await (await local.getWorker('reader')).fetch('http://localhost/api/active-route')
+      ).json()
+    ).route;
+  assert.equal((await readRoute()).destinationLabel, 'A');
+  const routeReply = await (
+    await local.getWorker('device-b')
+  ).fetch('http://localhost/api/active-route', {
+    method: 'PUT',
+    body: JSON.stringify({ ...routeA, destinationLabel: 'B' }),
+  });
+  assert.equal(routeReply.status, 200);
+  const routeB = await readRoute();
+  assert.equal(routeB.destinationLabel, 'B');
+  const ns = await local.getDurableObjectNamespace('PROFILE_SYNC', 'device-a');
+  const conditional = (expected, destinationLabel) =>
+    ns
+      .get(ns.idFromName('active-route'))
+      .fetch('https://profile.internal/active-route', {
+        method: 'PUT',
+        body: JSON.stringify({ expected, route: { ...routeA, destinationLabel } }),
+      });
+  assert.equal((await conditional(routeA.sentAt, 'late A')).status, 409);
+  assert.equal((await readRoute()).destinationLabel, 'B');
+  const attempts = await Promise.all(['C', 'D'].map((name) => conditional(routeB.sentAt, name)));
+  assert.deepEqual(attempts.map((r) => r.status).sort(), [200, 409]);
+  assert.equal((await readRoute()).destinationLabel, attempts[0].status === 200 ? 'C' : 'D');
   const fresh = device(await local.getWorker('fresh'));
   assert.deepEqual(await fresh.read(), { status: 200, data: { profile: null, kvEnabled: true } });
   assertPersisted(

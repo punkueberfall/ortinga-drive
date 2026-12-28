@@ -24,7 +24,19 @@ storage and a successful commit for existing web clients.
 An updated Worker with legacy KV and no `PROFILE_SYNC` binding can read the legacy profile. Profile
 writes return HTTP 503 and name the missing binding. Installations with both bindings omitted use
 the local-only, in-memory profile path. A fresh deployment can use the Durable Object independently
-of KV. Telemetry and active-route handoff keep using their separate KV keys.
+of KV. Telemetry stays in KV.
+
+## Active route handoff
+
+The same binding hosts a separate object named `active-route`. No additional migration
+tag is needed. Stop old writers during cutover. The object can import the unexpired
+`active_car_route_v1` snapshot from KV on first access. New handoffs and car replans
+commit there with a 48-hour lifetime. The legacy KV key is not updated. Avoid rolling
+back to a KV-only route writer after cutover. A Worker without `PROFILE_SYNC` cannot
+coordinate these writes and returns HTTP 503 on handoff. Node and Docker use local storage.
+
+A replan checks the trip revision again inside the write transaction. HTTP 409 with
+`route_changed` means a newer handoff or another replan won. Reload the current trip.
 
 The legacy KV key is a pre-migration snapshot. Roll back only to a version that uses the same
 Durable Object for profiles. Preserve the binding and namespace when changing environments.

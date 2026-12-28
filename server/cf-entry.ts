@@ -1,3 +1,4 @@
+import { workerRouteStore } from './services/workerRouteStore.js';
 import { createApiApp, type AppEnv } from './app.js';
 import { workerProfileStore, type ProfileSyncNamespace } from './services/workerProfileStore.js';
 export { ProfileSync } from './services/workerProfileStore.js';
@@ -14,7 +15,11 @@ export default {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/api/')) {
       const profileStore = workerProfileStore(env.PROFILE_SYNC, env.TELEMETRY_KV);
-      const apiApp = createApiApp(() => ({ ...env, PROFILE_STORE: profileStore }));
+      const apiApp = createApiApp(() => ({
+        ...env,
+        PROFILE_STORE: profileStore,
+        ROUTE_STORE: workerRouteStore(env.PROFILE_SYNC, env.TELEMETRY_KV),
+      }));
       return apiApp.fetch(request, env, ctx as never);
     }
 

@@ -13,7 +13,7 @@ import type {
 import { NoRouteError } from '../lib/errors.js';
 import { planTrip } from '../planning/plan.js';
 import { defaultProviders, type PlanningProviders } from '../planning/providers.js';
-import { getActiveCarRoute, saveActiveCarRoute } from '../services/activeRoute.js';
+import { localRouteStore } from '../services/activeRoute.js';
 import {
   localProfileStore,
   ProfileReadError,
@@ -320,8 +320,12 @@ export function registerProfile(
   // Active Route Sync ("An mein Auto senden" -> Android Auto SbrpApiClient)
   app.get('/api/active-route', async (c) => {
     const env = getEnv();
-    const route = await getActiveCarRoute(env.TELEMETRY_KV).catch(() => null);
-    return c.json({ route, kvEnabled: Boolean(env.TELEMETRY_KV) });
+    const store = env.ROUTE_STORE ?? localRouteStore(env.TELEMETRY_KV);
+    try {
+      return c.json({ route: await store.get(), kvEnabled: store.persistent });
+    } catch {
+      return c.json({ ok: false, error: 'Aktive Route konnte nicht gelesen werden.' }, 503);
+    }
   });
 
   app.put('/api/active-route', async (c) => {
@@ -331,20 +335,24 @@ export function registerProfile(
     if (!body) {
       return c.json({ ok: false, error: 'Ungültige aktive Route.' }, 400);
     }
-    const res = await saveActiveCarRoute(body, env.TELEMETRY_KV);
-    if (res.kvEnabled && !res.persistedToKv) {
+    const store = env.ROUTE_STORE ?? localRouteStore(env.TELEMETRY_KV);
+    const sentAt = await store.save(body).catch(() => null);
+    if (!sentAt)
       return c.json(
         {
           ok: false,
-          error: 'Route konnte nicht in Cloudflare KV gespeichert werden.',
-          sentAt: res.sentAt,
-          kvEnabled: res.kvEnabled,
+          error: 'Route konnte nicht gespeichert werden.',
+          kvEnabled: store.persistent,
           persistedToKv: false,
         },
         503,
       );
-    }
-    return c.json({ ok: true, ...res });
+    return c.json({
+      ok: true,
+      sentAt,
+      kvEnabled: store.persistent,
+      persistedToKv: store.persistent,
+    });
   });
 
   // Dynamic in-car replan triggered directly from Android Auto (GPS + live WiCAN SoC/temp)
@@ -384,9 +392,10 @@ export function registerProfile(
       );
     }
 
+    const store = env.ROUTE_STORE ?? localRouteStore(env.TELEMETRY_KV);
     let activeRoute: ActiveCarRoute | null;
     try {
-      activeRoute = await getActiveCarRoute(env.TELEMETRY_KV);
+      activeRoute = await store.get();
     } catch {
       return c.json(
         {
@@ -411,7 +420,7 @@ export function registerProfile(
     }
     const trip =
       activeRoute?.planningContext && sanitizePlanningContext(activeRoute.planningContext);
-    if (!trip) {
+    if (!trip || !activeRoute?.sentAt) {
       return c.json(
         {
           ok: false,
@@ -519,8 +528,18 @@ export function registerProfile(
         );
       }
       const nextActive = buildActiveCarRoute(plan, baseOptions);
-      const saveRes = await saveActiveCarRoute(nextActive, env.TELEMETRY_KV);
-      if (saveRes.kvEnabled && !saveRes.persistedToKv) {
+      const sentAt = await store.save(nextActive, activeRoute.sentAt).catch(() => undefined);
+      if (sentAt === null)
+        return c.json(
+          {
+            ok: false,
+            status: 'route_changed',
+            persistedToKv: false,
+            error: 'Die aktive Route wurde geändert. Bitte erneut laden.',
+          },
+          409,
+        );
+      if (!sentAt) {
         return c.json(
           { ok: false, persistedToKv: false, error: 'Route konnte nicht gespeichert werden.' },
           503,
@@ -529,9 +548,9 @@ export function registerProfile(
       return c.json({
         ok: true,
         status,
-        route: { ...nextActive, sentAt: saveRes.sentAt },
-        persistedToKv: saveRes.persistedToKv,
-        kvEnabled: saveRes.kvEnabled,
+        route: { ...nextActive, sentAt },
+        persistedToKv: store.persistent,
+        kvEnabled: store.persistent,
       });
     } catch (err) {
       if (err instanceof NoRouteError) {

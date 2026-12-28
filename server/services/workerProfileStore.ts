@@ -1,3 +1,4 @@
+import { handleRouteRequest, expireActiveRoute } from './workerRouteStore.js';
 import type { SyncedUserProfile } from '../../shared/types.js';
 import type { TelemetryKVLike } from './liveSoc.js';
 import {
@@ -18,6 +19,7 @@ interface StoredProfile {
 }
 
 interface ProfileStorageTransaction {
+  setAlarm(time: number): Promise<void>;
   get<T>(key: string): Promise<T | undefined>;
   put<T>(key: string, value: T): Promise<void>;
 }
@@ -39,7 +41,13 @@ export class ProfileSync {
     private readonly env: { TELEMETRY_KV?: TelemetryKVLike },
   ) {}
 
+  async alarm() {
+    await expireActiveRoute(this.state.storage);
+  }
   async fetch(request: Request): Promise<Response> {
+    if (new URL(request.url).pathname === '/active-route')
+      return handleRouteRequest(request, this.state.storage, this.env.TELEMETRY_KV);
+
     if (request.method !== 'GET' && request.method !== 'PUT') {
       return new Response(null, { status: 405 });
     }

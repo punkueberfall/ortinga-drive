@@ -1,3 +1,4 @@
+import type { ActiveRouteStore } from './services/activeRoute.js';
 import { type TelemetryKVLike } from './services/liveSoc.js';
 import type { ProfileStore } from './services/profileSync.js';
 export interface AppEnv {
@@ -23,5 +24,6 @@ export interface AppEnv {
   /** Proxy trust mode for client IP extraction: "cloudflare" (default on Workers), "proxy", or "none". */
   TRUST_PROXY?: string;
   TELEMETRY_KV?: TelemetryKVLike;
+  ROUTE_STORE?: ActiveRouteStore;
   PROFILE_STORE?: ProfileStore;
 }
