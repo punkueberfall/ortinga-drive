@@ -1,5 +1,5 @@
 import { haversineDistanceM } from './physics.js';
-import type { LatLng, RoutePlanResponse, TripOptions } from './types.js';
+import type { LatLng, RoutePlanResponse, RouteStatus, TripOptions } from './types.js';
 
 type Sample = LatLng & { distanceKm: number };
 
@@ -53,36 +53,56 @@ export function itinerary(plan: RoutePlanResponse) {
   ].sort((a, b) => a.km - b.km);
 }
 
-export function routeStatus(
-  plan: Pick<
-    RoutePlanResponse,
-    'summary' | 'chargingStops' | 'profile' | 'geometry' | 'reroutedThroughChargers'
-  >,
-  limits: Pick<TripOptions, 'minDestinationSocPct' | 'minChargerArrivalSocPct'>,
+type ReserveLimits = Pick<TripOptions, 'minDestinationSocPct' | 'minChargerArrivalSocPct'>;
+
+/** Shared by corridor speed simulations and final routes, including arrivals before a reset. */
+export function energyStatus(
+  plan: Pick<RoutePlanResponse, 'chargingStops' | 'profile'> & { arrivalSocPct: number },
+  limits: ReserveLimits,
   locked: string[] = [],
-) {
-  const { summary, chargingStops, profile } = plan;
+): RouteStatus {
+  const { arrivalSocPct, chargingStops, profile } = plan;
   const levels = [
-    summary.arrivalSocPct,
+    arrivalSocPct,
     ...profile.map((p) => p.socPct),
     ...chargingStops.map((s) => s.arrivalSocPct),
   ];
   if (levels.some((s) => s < 0)) return 'unreachable';
   if (
     profile.length < 2 ||
-    plan.geometry.length < 2 ||
     !levels.every(Number.isFinite) ||
-    locked.some((id) => !chargingStops.some((s) => s.station.id === id)) ||
-    (chargingStops.length > 0 && !plan.reroutedThroughChargers)
+    locked.some((id) => !chargingStops.some((s) => s.station.id === id))
   )
     return 'incomplete';
   if (
-    summary.arrivalSocPct < limits.minDestinationSocPct ||
+    arrivalSocPct < limits.minDestinationSocPct ||
     chargingStops.some((s) => s.arrivalSocPct < limits.minChargerArrivalSocPct) ||
+    // Overnight charges appear only in the profile, not in the fast charger list.
+    profile.some((p) => p.isChargingStop && p.socPct < limits.minChargerArrivalSocPct) ||
     levels.some((s) => s < Math.min(limits.minDestinationSocPct, limits.minChargerArrivalSocPct))
   )
     return 'reserve';
   return 'ready';
+}
+
+export function routeStatus(
+  plan: Pick<
+    RoutePlanResponse,
+    'summary' | 'chargingStops' | 'profile' | 'geometry' | 'reroutedThroughChargers'
+  >,
+  limits: ReserveLimits,
+  locked: string[] = [],
+): RouteStatus {
+  const { summary, chargingStops, profile } = plan;
+  const status = energyStatus(
+    { arrivalSocPct: summary.arrivalSocPct, chargingStops, profile },
+    limits,
+    locked,
+  );
+  if (status === 'unreachable') return status;
+  if (plan.geometry.length < 2 || (chargingStops.length > 0 && !plan.reroutedThroughChargers))
+    return 'incomplete';
+  return status;
 }
 
 // A corridor search returns each physical station once. Keep its original ID

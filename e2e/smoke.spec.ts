@@ -141,6 +141,7 @@ const GRAZ_MUNICH_PLAN_FIXTURE: RoutePlanResponse = {
       estimatedChargingCostEur: 13.2,
       avgConsumptionKwh100: 17.1,
       arrivalSocPct: 28,
+      status: 'ready',
       reachable: true,
     },
     {
@@ -152,6 +153,7 @@ const GRAZ_MUNICH_PLAN_FIXTURE: RoutePlanResponse = {
       estimatedChargingCostEur: 14.6,
       avgConsumptionKwh100: 18.3,
       arrivalSocPct: 26,
+      status: 'ready',
       reachable: true,
     },
     {
@@ -163,6 +165,7 @@ const GRAZ_MUNICH_PLAN_FIXTURE: RoutePlanResponse = {
       estimatedChargingCostEur: 15.95,
       avgConsumptionKwh100: 19.4,
       arrivalSocPct: 24,
+      status: 'ready',
       reachable: true,
     },
   ],

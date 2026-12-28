@@ -1,3 +1,4 @@
+import { energyStatus } from './journey.js';
 import { optimizeChargingStops, type RouteSample } from './optimizer.js';
 import { resolveCargoMode } from './physics.js';
 import { CARGO_PROFILES } from './physicsConstants.js';
@@ -59,6 +60,7 @@ export function computeSpeedTradeoffs(params: {
   const speeds = Array.from(speedSet).sort((a, b) => a - b);
   if (speeds.length < 2) return [];
 
+  const requiredStops = [...new Set([...lockedIds, ...Object.keys(lockedTargets)])];
   const results: SpeedTradeoffOption[] = [];
   for (const speed of speeds) {
     const opt = optimizeChargingStops(
@@ -78,6 +80,7 @@ export function computeSpeedTradeoffs(params: {
       opt.totalDistanceKm > 0.5
         ? Number(((opt.totalEnergyConsumedKwh / opt.totalDistanceKm) * 100).toFixed(1))
         : vehicle.referenceConsumption110Kwh100;
+    const status = energyStatus(opt, options, requiredStops);
     results.push({
       maxHighwaySpeedKmh: speed,
       drivingTimeMin: drivingMin,
@@ -87,7 +90,8 @@ export function computeSpeedTradeoffs(params: {
       estimatedChargingCostEur: opt.estimatedChargingCostEur,
       avgConsumptionKwh100: avgConsumption,
       arrivalSocPct: Math.round(opt.arrivalSocPct),
-      reachable: opt.arrivalSocPct >= 0,
+      status,
+      reachable: status === 'ready' || status === 'reserve',
     });
   }
 
