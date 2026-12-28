@@ -10,6 +10,16 @@ const cases = [
   { name: 'short 150 km, 4 chargers', km: 150, every: 35 },
   { name: 'medium 450 km, 15 chargers', km: 450, every: 30 },
   { name: 'long 1100 km, 44 chargers', km: 1100, every: 25 },
+  { name: 'dense 660 km, chargers every 9 km', km: 660, every: 9 },
+  {
+    name: 'overnight 580 km, two hotel stops',
+    km: 580,
+    every: 30,
+    hotels: [
+      { km: 145, label: 'First hotel', departureSocPct: 75 },
+      { km: 345, label: 'Second hotel', departureSocPct: 90 },
+    ],
+  },
 ];
 
 describe('optimizeChargingStops', () => {
@@ -18,7 +28,16 @@ describe('optimizeChargingStops', () => {
     const chargers = syntheticChargers(c.km, c.every);
     test(c.name, async ({ bench }) => {
       await bench(c.name, () => {
-        optimizeChargingStops(samples, chargers, vehicle, DEFAULT_TRIP_OPTIONS);
+        optimizeChargingStops(
+          samples,
+          chargers,
+          vehicle,
+          DEFAULT_TRIP_OPTIONS,
+          [],
+          [],
+          [],
+          c.hotels,
+        );
       }).run();
     });
   }
