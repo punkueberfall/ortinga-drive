@@ -192,8 +192,6 @@ export const SERVER_TEXTS: Record<string, string> = {
     'Please confirm the reduced reserve in the route planner.',
   'Keine vollständige, erreichbare Route gefunden.': 'No complete, reachable route found.',
   'Route konnte nicht gespeichert werden.': 'The route could not be saved.',
-  'Route konnte nicht in Cloudflare KV gespeichert werden.':
-    'The route could not be saved to Cloudflare KV.',
   'Koordinaten erforderlich.': 'Coordinates are required.',
   'Gültige Koordinaten erforderlich.': 'Valid coordinates are required.',
   'Aufzeichnung zu groß.': 'The recording is too large.',

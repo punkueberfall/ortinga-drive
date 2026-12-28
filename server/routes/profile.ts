@@ -324,7 +324,7 @@ export function registerProfile(
     try {
       return c.json({ route: await store.get(), kvEnabled: store.persistent });
     } catch {
-      return c.json({ ok: false, error: 'Aktive Route konnte nicht gelesen werden.' }, 503);
+      return c.json({ route: null, kvEnabled: store.persistent, status: 'route_unavailable' });
     }
   });
 
