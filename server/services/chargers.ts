@@ -10,10 +10,22 @@ import type { RawRoutePoint } from './routing.js';
 import { providerFetch } from '../lib/http.js';
 import { errorName, logEvent } from '../lib/log.js';
 import { projectOntoRoute } from './routeGeometry.js';
+import {
+  findUncoveredIntervals,
+  planCorridorAnchors,
+  type CorridorAnchor,
+  type DistanceInterval,
+} from './corridorCoverage.js';
 
 const FETCH_TIMEOUT_MS = 10000;
 const CELL_CACHE_TTL_MS = 15 * 60 * 1000;
 const CELL_CACHE_MAX_ENTRIES = 200;
+const TOMTOM_MAX_ANCHORS = 18;
+const TOMTOM_SNAP_STEP_DEG = 0.1;
+const TOMTOM_BATCH_SIZE = 2;
+const TOMTOM_BATCH_DELAY_MS = 460;
+const TOMTOM_MAX_RETRIES = 1;
+const OVERPASS_MAX_SLICES = 24;
 
 const tomtomCellCache = new Map<string, { expiresAt: number; results: TomTomSearchResult[] }>();
 
@@ -215,42 +227,34 @@ export async function enrichStopsWithTomTomAvailability(
 async function searchTomTomAlongRoute(
   routePoints: RawRoutePoint[],
   apiKey: string,
-): Promise<{ stations: ChargerStation[]; debugError?: string; partialFailure: boolean }> {
-  if (routePoints.length < 2) return { stations: [], partialFailure: false };
-
-  const totalKm = routePoints[routePoints.length - 1].distanceKm;
-  // 50 km radius = 100 km diameter -> ~95 km spacing guarantees overlap while capping <= 6 calls
-  const anchorCount = Math.max(2, Math.min(6, Math.ceil(totalKm / 95)));
-  const radiusM = Math.min(50000, Math.max(30000, Math.round((totalKm / anchorCount) * 750)));
-  const quantizedRadiusM = Math.min(50000, Math.ceil(radiusM / 5000) * 5000);
-
-  const uniqueCells = new Map<string, { lat: number; lng: number; memKey: string }>();
-
-  for (let i = 0; i < anchorCount; i++) {
-    const targetKm = anchorCount === 1 ? totalKm / 2 : (i + 0.5) * (totalKm / anchorCount);
-    let closest = routePoints[0];
-    let bestDiff = Infinity;
-    for (const pt of routePoints) {
-      const diff = Math.abs(pt.distanceKm - targetKm);
-      if (diff < bestDiff) {
-        bestDiff = diff;
-        closest = pt;
-      }
-    }
-    // Quantize to ~22 km grid cell so slight route drags hit the exact same cached TomTom circle
-    const qLat = Math.round(closest.lat * 5) / 5;
-    const qLng = Math.round(closest.lng * 5) / 5;
-    const cellId = `${qLat.toFixed(1)},${qLng.toFixed(1)}:${quantizedRadiusM}`;
-    if (!uniqueCells.has(cellId)) {
-      uniqueCells.set(cellId, {
-        lat: qLat,
-        lng: qLng,
-        memKey: `${apiKey.slice(0, 6)}:${cellId}`,
-      });
-    }
+): Promise<{
+  stations: ChargerStation[];
+  debugError?: string;
+  partialFailure: boolean;
+  truncated: boolean;
+  coveredAnchors: CorridorAnchor[];
+  uncoveredIntervals: DistanceInterval[];
+}> {
+  if (routePoints.length < 2) {
+    return {
+      stations: [],
+      partialFailure: false,
+      truncated: false,
+      coveredAnchors: [],
+      uncoveredIntervals: [],
+    };
   }
 
+  const totalKm = routePoints[routePoints.length - 1].distanceKm;
+  const quantizedRadiusM = totalKm <= 60 ? 35000 : 50000;
+  const plan = planCorridorAnchors(routePoints, {
+    radiusM: quantizedRadiusM,
+    maxAnchors: TOMTOM_MAX_ANCHORS,
+    snapStepDeg: TOMTOM_SNAP_STEP_DEG,
+  });
+
   const rawStations = new Map<string, { station: ChargerStation; availabilityId?: string }>();
+  const coveredAnchors: CorridorAnchor[] = [];
   let lastHttpError: string | undefined;
   let failedAnchors = 0;
 
@@ -309,35 +313,38 @@ async function searchTomTomAlongRoute(
   };
 
   // 1. Resolve cached cells first
-  const uncachedCells: Array<{ lat: number; lng: number; memKey: string }> = [];
-  for (const cell of uniqueCells.values()) {
-    const memHit = getMemoryCell(cell.memKey);
+  const uncachedCells: Array<{ anchor: CorridorAnchor; memKey: string }> = [];
+  for (const anchor of plan.anchors) {
+    const cellId =
+      anchor.cellId ?? `${anchor.lat.toFixed(1)},${anchor.lng.toFixed(1)}:${anchor.radiusM}`;
+    const memKey = `${apiKey.slice(0, 6)}:${cellId}`;
+    const memHit = getMemoryCell(memKey);
     if (memHit) {
       ingestResults(memHit);
+      coveredAnchors.push(anchor);
       continue;
     }
-    uncachedCells.push(cell);
+    uncachedCells.push({ anchor, memKey });
   }
 
   // 2. Fetch remaining uncached cells in polite batches of 2 (~460 ms apart -> <= 4.3 QPS)
-  const BATCH_SIZE = 2;
-  for (let b = 0; b < uncachedCells.length; b += BATCH_SIZE) {
-    if (b > 0) await sleep(460);
-    const batch = uncachedCells.slice(b, b + BATCH_SIZE);
+  for (let b = 0; b < uncachedCells.length; b += TOMTOM_BATCH_SIZE) {
+    if (b > 0) await sleep(TOMTOM_BATCH_DELAY_MS);
+    const batch = uncachedCells.slice(b, b + TOMTOM_BATCH_SIZE);
     await Promise.all(
-      batch.map(async (cell) => {
+      batch.map(async ({ anchor, memKey }) => {
         try {
           const params = new URLSearchParams({
             key: apiKey,
-            lat: cell.lat.toFixed(4),
-            lon: cell.lng.toFixed(4),
-            radius: String(quantizedRadiusM),
+            lat: anchor.lat.toFixed(4),
+            lon: anchor.lng.toFixed(4),
+            radius: String(anchor.radiusM),
             limit: '50',
             categorySet: '7309',
             minPowerKW: '50',
           });
           const url = `https://api.tomtom.com/search/2/nearbySearch/.json?${params.toString()}`;
-          const res = await fetchWithTimeout(url);
+          const res = await fetchWithTimeout(url, { retries: TOMTOM_MAX_RETRIES });
           if (!res.ok) {
             failedAnchors += 1;
             const txt = await res.text().catch(() => '');
@@ -346,8 +353,9 @@ async function searchTomTomAlongRoute(
           }
           const data = (await res.json()) as { results?: TomTomSearchResult[] };
           const results = data.results ?? [];
-          setMemoryCell(cell.memKey, results);
+          setMemoryCell(memKey, results);
           ingestResults(results);
+          coveredAnchors.push(anchor);
         } catch (err) {
           failedAnchors += 1;
           lastHttpError = err instanceof Error ? err.message : 'Fetch error';
@@ -358,18 +366,24 @@ async function searchTomTomAlongRoute(
 
   // Deduplicate & keep top highway stations; live availability is fetched after optimization
   // only for the actually planned charging stops (saves 13-45 subrequests per trip!).
+  const maxStations = Math.min(240, Math.max(110, Math.ceil(totalKm / 12)));
   const entries = Array.from(rawStations.values())
     .sort((a, b) => {
       const aScore = a.station.maxPowerKw - a.station.distanceFromRouteKm * 20;
       const bScore = b.station.maxPowerKw - b.station.distanceFromRouteKm * 20;
       return bScore - aScore;
     })
-    .slice(0, 110);
+    .slice(0, maxStations);
+
+  const uncoveredIntervals = findUncoveredIntervals(routePoints, coveredAnchors);
 
   return {
     stations: deduplicateChargers(entries.map((e) => e.station)),
     debugError: rawStations.size === 0 ? lastHttpError : undefined,
     partialFailure: failedAnchors > 0,
+    truncated: plan.truncated,
+    coveredAnchors,
+    uncoveredIntervals,
   };
 }
 
@@ -387,7 +401,7 @@ async function searchOverpassAlongRoute(routePoints: RawRoutePoint[]) {
   if (routePoints.length < 2) return { stations: [], unavailable: false };
 
   const totalKm = routePoints[routePoints.length - 1].distanceKm;
-  const sliceCount = Math.max(1, Math.min(32, Math.ceil(totalKm / 45)));
+  const sliceCount = Math.max(1, Math.min(OVERPASS_MAX_SLICES, Math.ceil(totalKm / 45)));
   const sliceLen = Math.ceil(routePoints.length / sliceCount);
   const padDeg = 0.065;
 
@@ -439,6 +453,7 @@ out body center;`;
       OVERPASS_ENDPOINTS.map(async (endpoint) => {
         const res = await fetchWithTimeout(endpoint, {
           method: 'POST',
+          retries: 0,
           headers: {
             'Content-Type': 'application/x-www-form-urlencoded',
             'User-Agent': 'OrtingaDrive/1.0',
@@ -538,6 +553,9 @@ function deduplicateChargers(stations: ChargerStation[]): ChargerStation[] {
   return kept.sort((a, b) => a.routeKm - b.routeKm);
 }
 
+const INCOMPLETE_CHARGER_DATA_WARNING =
+  'Die Ladesuche konnte keine vollständigen Daten abrufen. Bitte erneut versuchen.';
+
 export async function findCorridorChargers(
   routePoints: RawRoutePoint[],
   _minPowerKw: number,
@@ -547,38 +565,66 @@ export async function findCorridorChargers(
   chargers: ChargerStation[];
   provider: 'tomtom' | 'overpass' | 'ocm' | 'mixed' | 'none';
   warnings: string[];
+  uncoveredIntervals?: DistanceInterval[];
 }> {
   const warnings: string[] = [];
 
   const ocmPromise = ocmApiKey
     ? searchOcmAlongRoute(routePoints, ocmApiKey)
-    : Promise.resolve({ stations: [] as ChargerStation[], warning: undefined });
+    : Promise.resolve({
+        stations: [] as ChargerStation[],
+        warning: undefined,
+        uncoveredIntervals: [] as DistanceInterval[],
+        coveredAnchors: [] as CorridorAnchor[],
+      });
 
   const tomtom = tomtomApiKey ? await searchTomTomAlongRoute(routePoints, tomtomApiKey) : undefined;
   if (tomtom?.stations.length && !tomtom.partialFailure) {
     const ocm = await ocmPromise;
+    const uncoveredIntervals = findUncoveredIntervals(routePoints, [
+      ...tomtom.coveredAnchors,
+      ...ocm.coveredAnchors,
+    ]);
+    if (uncoveredIntervals.length > 0) {
+      warnings.push(INCOMPLETE_CHARGER_DATA_WARNING);
+    }
     return {
       chargers: mergeOcmStations(tomtom.stations, ocm.stations),
       provider: ocm.stations.length ? 'mixed' : 'tomtom',
       warnings,
+      uncoveredIntervals,
     };
   }
   const [osm, ocm] = await Promise.all([searchOverpassAlongRoute(routePoints), ocmPromise]);
+  const uncoveredIntervals = !osm.unavailable
+    ? []
+    : findUncoveredIntervals(routePoints, [
+        ...(tomtom?.coveredAnchors ?? []),
+        ...ocm.coveredAnchors,
+      ]);
+
   if (tomtom?.stations.length) {
     // Some TomTom anchors hit 429/error: fill any corridor gaps seamlessly with OSM + OCM!
     const merged = deduplicateChargers(
       mergeOcmStations([...tomtom.stations, ...osm.stations], ocm.stations),
     );
+    if (uncoveredIntervals.length > 0) {
+      warnings.push(INCOMPLETE_CHARGER_DATA_WARNING);
+    }
     return {
       chargers: merged,
       provider: osm.stations.length || ocm.stations.length ? 'mixed' : 'tomtom',
       warnings,
+      uncoveredIntervals,
     };
   }
   const chargers = mergeOcmStations(osm.stations, ocm.stations);
   if (chargers.length) {
     if (tomtom)
       warnings.push('TomTom lieferte keine Stationen. Andere Ladedaten wurden verwendet.');
+    if (uncoveredIntervals.length > 0) {
+      warnings.push(INCOMPLETE_CHARGER_DATA_WARNING);
+    }
     return {
       chargers,
       provider:
@@ -588,14 +634,15 @@ export async function findCorridorChargers(
             ? 'ocm'
             : 'overpass',
       warnings,
+      uncoveredIntervals,
     };
   }
   warnings.push(
     osm.unavailable
-      ? 'Die Ladesuche konnte keine vollständigen Daten abrufen. Bitte erneut versuchen.'
+      ? INCOMPLETE_CHARGER_DATA_WARNING
       : 'Entlang der Strecke wurden keine passenden CCS-Schnelllader gefunden.',
   );
-  return { chargers: [], provider: 'none', warnings };
+  return { chargers: [], provider: 'none', warnings, uncoveredIntervals };
 }
 
 /**
