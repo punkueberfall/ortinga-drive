@@ -587,11 +587,24 @@ export interface SaveProfileResult {
   profile: SyncedUserProfile;
 }
 
-/**
- * Merges a device's profile into the stored one.
- * shortcut: on Cloudflare KV two devices saving at the same moment can still overwrite each other
- * until the next save of the first one, move the profile to a Durable Object if that matters.
- */
+export interface ProfileStore {
+  persistent: boolean;
+  get(): Promise<SyncedUserProfile | null>;
+  save(profile: SyncedUserProfile): Promise<SaveProfileResult>;
+}
+
+export class ProfileSyncBindingError extends Error {}
+export class ProfileWriteError extends Error {}
+
+/** Node uses file storage with exclusive read-modify-write, or the local-only memory fallback. */
+export function localProfileStore(kv?: TelemetryKVLike): ProfileStore {
+  return {
+    persistent: Boolean(kv),
+    get: () => getSyncedProfile(kv),
+    save: (profile) => saveSyncedProfile(profile, kv),
+  };
+}
+
 export async function saveSyncedProfile(
   profile: SyncedUserProfile,
   kv?: TelemetryKVLike,

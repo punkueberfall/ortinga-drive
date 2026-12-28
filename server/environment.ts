@@ -1,4 +1,5 @@
 import { type TelemetryKVLike } from './services/liveSoc.js';
+import type { ProfileStore } from './services/profileSync.js';
 export interface AppEnv {
   TOMTOM_API_KEY?: string;
   ECONTROL_API_KEY?: string;
@@ -22,4 +23,5 @@ export interface AppEnv {
   /** Proxy trust mode for client IP extraction: "cloudflare" (default on Workers), "proxy", or "none". */
   TRUST_PROXY?: string;
   TELEMETRY_KV?: TelemetryKVLike;
+  PROFILE_STORE?: ProfileStore;
 }

@@ -31,7 +31,8 @@ export function PlaceInput({
 }: PlaceInputProps) {
   const { t } = useI18n();
   const [query, setQuery] = useState(value?.label ?? '');
-  const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
+  const [remote, setRemote] = useState<{ query: string; results: PlaceSuggestion[] }>();
+  const suggestions = remote?.query === query ? remote.results : [];
   const [loading, setLoading] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
@@ -41,11 +42,15 @@ export function PlaceInput({
   const [gpsLoading, setGpsLoading] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const skipSearchRef = useRef(false);
   const prevValueRef = useRef<SelectedPlace | null>(value);
   // Read the latest typed text inside the value-sync effect without re-running it per keystroke.
   const queryRef = useRef(query);
-  queryRef.current = query;
+  const updateQuery = (text: string) => {
+    queryRef.current = text;
+    setRemote(undefined);
+    setActiveIndex(-1);
+    setQuery(text);
+  };
   const selectedLabelRef = useRef(value?.label);
   selectedLabelRef.current = value?.label;
 
@@ -58,11 +63,9 @@ export function PlaceInput({
 
   useEffect(() => {
     if (value?.label && value.label !== queryRef.current) {
-      skipSearchRef.current = true;
-      setQuery(value.label);
+      updateQuery(value.label);
     } else if (!value && prevValueRef.current && queryRef.current === prevValueRef.current.label) {
-      skipSearchRef.current = true;
-      setQuery('');
+      updateQuery('');
     }
     prevValueRef.current = value;
     // Keyed on the place itself, not the object identity: parents may pass a fresh object on
@@ -83,17 +86,10 @@ export function PlaceInput({
   useEffect(() => {
     setLoading(false);
     setSearchError(null);
-    if (skipSearchRef.current) {
-      skipSearchRef.current = false;
-      return;
-    }
     // Already a chosen place (e.g. on mount): nothing to look up.
     if (query === selectedLabelRef.current) return;
     const trimmed = query.trim();
-    if (trimmed.length < 2) {
-      setSuggestions([]);
-      return;
-    }
+    if (trimmed.length < 2) return;
 
     const controller = new AbortController();
     const timer = setTimeout(async () => {
@@ -106,14 +102,14 @@ export function PlaceInput({
           signal: controller.signal,
         });
         const data = await readJson<{ results: PlaceSuggestion[] }>(res);
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || queryRef.current !== query) return;
         setSearchError(null);
-        setSuggestions(data.results ?? []);
+        setRemote({ query, results: data.results ?? [] });
         // Late results must not pop open the list of a field the user has already left.
         if (document.activeElement === inputRef.current) setOpen(true);
       } catch (e) {
-        if (!controller.signal.aborted) {
-          setSuggestions([]);
+        if (!controller.signal.aborted && queryRef.current === query) {
+          setRemote(undefined);
           setSearchError(
             e instanceof Error
               ? e.message
@@ -146,20 +142,18 @@ export function PlaceInput({
     .slice(0, 6);
 
   const handleSelectLocal = (lp: LocalPlaceOption) => {
-    skipSearchRef.current = true;
+    if (queryRef.current !== query) return;
     const displayLabel = cleanPlaceLabel(lp.label, lp.address);
-    setQuery(displayLabel);
+    updateQuery(displayLabel);
     setOpen(false);
-    setSuggestions([]);
     onChange({ label: displayLabel, lat: lp.lat, lng: lp.lng });
   };
 
   const handleSelect = (item: PlaceSuggestion) => {
-    skipSearchRef.current = true;
+    if (queryRef.current !== query || !suggestions.includes(item)) return;
     const label = item.sublabel ? `${item.label}, ${item.sublabel.split(',')[0]}` : item.label;
-    setQuery(label);
+    updateQuery(label);
     setOpen(false);
-    setSuggestions([]);
     onChange({ label, lat: item.lat, lng: item.lng });
   };
 
@@ -208,9 +202,8 @@ export function PlaceInput({
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setGpsLoading(false);
-        skipSearchRef.current = true;
         const myLoc = t('Mein Standort', 'My location');
-        setQuery(myLoc);
+        updateQuery(myLoc);
         onChange({
           label: myLoc,
           lat: pos.coords.latitude,
@@ -260,8 +253,7 @@ export function PlaceInput({
           }}
           onKeyDown={handleKeyDown}
           onChange={(e) => {
-            setActiveIndex(-1);
-            setQuery(e.target.value);
+            updateQuery(e.target.value);
             if (value) onChange(null);
             if (localPlaces.length > 0) setOpen(true);
           }}
@@ -273,8 +265,7 @@ export function PlaceInput({
             type="button"
             aria-label={t('Eingabe leeren', 'Clear input')}
             onClick={() => {
-              setQuery('');
-              setSuggestions([]);
+              updateQuery('');
               onChange(null);
               inputRef.current?.focus();
               if (localPlaces.length > 0) setOpen(true);

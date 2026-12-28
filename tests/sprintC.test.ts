@@ -45,7 +45,8 @@ describe('Sprint C — UI/UX, Light Mode, Accessibility & Perf (#59)', () => {
 
     const summary = read('src/components/TripSummary.tsx');
     expect(summary).not.toContain('plan.speedOptions.slice(0, 3)');
-    expect(summary).toContain('expandedTollId');
+    expect(summary).toContain('<TripAdvisories');
+    expect(read('src/components/trip/TripAdvisories.tsx')).toContain('expandedTollId');
   });
 
   it('U5: accessibility labels, localized Panorama/Bewertungen, and memoized planningVehicle', () => {
