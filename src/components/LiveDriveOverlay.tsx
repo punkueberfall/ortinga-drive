@@ -21,20 +21,13 @@ import {
   backupChargers,
   breakCharger,
   chargersOnRoute,
-  comparisonKm,
-  estimateSoc,
-  evaluateDynamicReplan,
   evaluateLiveChargingSession,
   projectArrivalSocPct,
-  skippedStop,
   SWAP_RANGE_KM,
   upcomingChargers,
-  type DynamicReplanDecision,
-  type ManualSoc,
 } from '../../shared/dynamicDrive';
 import { itinerary } from '../../shared/journey';
-import { expectedSoc, freshReading } from '../../shared/tracking';
-import { useDrive } from '../lib/useDrive';
+import type { TripProgress } from '../lib/useTripProgress';
 import { useTripRecorder, type RecorderVehicle } from '../lib/tripRecorder';
 import type { TripSample } from '../../shared/tripLog';
 import type {
@@ -45,17 +38,12 @@ import type {
   TripOptions,
   VehicleProfile,
 } from '../../shared/types';
-import { buildGoogleMapsUrl } from '../lib/exportRoute';
+import { buildGoogleMapsUrl, formatDuration } from '../lib/exportRoute';
 import { apiFetch, readJson } from '../lib/apiClient';
 import { availabilityInfo } from '../lib/availability';
-import { localeTag, useI18n } from '../lib/i18n';
+import { useI18n } from '../lib/i18n';
+import { useDriveReplan, type AutoReplan, type ReplanFromHere } from '../lib/useDriveReplan';
 import { serverText } from '../lib/serverTexts';
-
-/** Charger to add to and to leave out of the new plan. */
-interface ChargerChange {
-  lock?: string;
-  exclude?: string;
-}
 
 /** Live occupancy of one charger, null when nobody reports it. */
 async function fetchAvailability(
@@ -82,21 +70,13 @@ async function fetchAvailability(
 /** Backups whose occupancy is checked every minute; each one is a request to the provider. */
 const CHECKED_BACKUPS = 5;
 
-type AutoReplan = Extract<DynamicReplanDecision, { action: 'auto_replan' }>;
-
 interface LiveDriveOverlayProps {
   plan: RoutePlanResponse;
   tomtomKey?: string;
   liveSocReading: LiveSocReading | null;
   onRefreshLiveSoc: () => Promise<void>;
-  onGpsUpdate: (pos: { lat: number; lng: number } | null) => void;
-  /** Resolves to the new plan, null when planning failed, undefined when it was superseded. */
-  onReplanFromHere: (
-    pos: { lat: number; lng: number },
-    currentSocPct: number,
-    km: number,
-    change?: ChargerChange & { manual?: boolean },
-  ) => Promise<RoutePlanResponse | null | undefined>;
+  progress: TripProgress;
+  onReplanFromHere: ReplanFromHere;
   /** Chargers the driver ruled out for this trip. */
   excludedChargerIds: string[];
   connected: boolean;
@@ -117,7 +97,7 @@ export function LiveDriveOverlay({
   tomtomKey,
   liveSocReading,
   onRefreshLiveSoc,
-  onGpsUpdate,
+  progress,
   onReplanFromHere,
   connected,
   pending,
@@ -133,49 +113,41 @@ export function LiveDriveOverlay({
     gpsPos,
     gpsError,
     km: currentRouteKm,
-    expected: onRoadExpected,
+    expected,
     offRoute,
-    offRouteKm,
     now,
-  } = useDrive(plan, onGpsUpdate);
-  const reading = freshReading(liveSocReading, now);
+    reading,
+    actualSoc,
+    estimatedSoc,
+    knownSoc,
+    setManualSoc,
+    socDelta,
+    remainingKm,
+    remainingTimeMin,
+    arrived,
+    nextStop,
+    kmToNextStop,
+    passedStop,
+  } = progress;
   const recorder = useTripRecorder({
     plan,
     vehicle,
-    fix: gpsPos ?? null,
+    fix: gpsPos,
     km: currentRouteKm,
     offRoute,
     reading,
     model,
   });
-  const actualSoc = reading?.socPct;
   const [manualText, setManualText] = useState('');
-  const [manual, setManual] = useState<ManualSoc>();
-  // A new plan starts with the level it was given, so an older entry must not shift it again.
-  useEffect(() => setManual(undefined), [plan]);
   const commitManual = () => {
     if (!/^\d{1,3}$/.test(manualText) || Number(manualText) > 100) return;
-    setManual({ socPct: Number(manualText), km: currentRouteKm });
+    setManualSoc(Number(manualText));
     recorder.recordSoc(Number(manualText));
     setManualText('');
   };
-  const estimatedSoc = estimateSoc(plan, currentRouteKm, offRouteKm, manual);
-  /** Best known level for a new plan: measured, else typed in and aged, else as planned. */
-  const currentSoc = actualSoc ?? estimatedSoc;
-  /** Level that may differ from the plan; without reading or entry there is nothing to compare. */
-  const knownSoc = actualSoc ?? (manual ? estimatedSoc : undefined);
-  const atKm = comparisonKm(plan, currentRouteKm, knownSoc);
-  const expected = onRoadExpected !== undefined ? expectedSoc(plan.profile, atKm) : undefined;
   const [availability, setAvailability] = useState<{ id: string; data: ChargerAvailability }>();
   const [checkingAvail, setCheckingAvail] = useState(false);
   const [availabilityError, setAvailabilityError] = useState(false);
-  const [autoDynamic, setAutoDynamic] = useState(true);
-  const [dynamicBanner, setDynamicBanner] = useState<{
-    decision: AutoReplan;
-    failed: boolean;
-    at: string;
-  } | null>(null);
-  const lastAutoReplanMsRef = useRef(0);
   const readyVibratedRef = useRef<string | null>(null);
   const end = plan.roundTrip ? plan.origin : plan.destination;
   const visits = itinerary(plan).filter((v) => v.km > currentRouteKm);
@@ -189,33 +161,11 @@ export function LiveDriveOverlay({
         chargingStops: [],
       }
     : plan;
-  const remainingKm = Math.max(0, plan.summary.totalDistanceKm - currentRouteKm);
-  const nextStop =
-    plan.chargingStops.find(
-      (s) => s.distanceFromStartKm > (atKm > currentRouteKm ? atKm : currentRouteKm - 1),
-    ) ?? null;
-  const kmToNextStop = nextStop ? Math.max(0, nextStop.distanceFromStartKm - currentRouteKm) : null;
-
-  const socDelta =
-    knownSoc !== undefined && expected !== undefined ? Math.round(knownSoc - expected) : null;
   const stationId = nextStop?.station.id;
   const currentAvail =
     !availabilityError && availability && availability.id === stationId
       ? availabilityInfo(availability.data, now)
       : null;
-  const arrived = expected !== undefined && remainingKm < 0.25 && (gpsPos?.speedKmh ?? 0) < 5;
-  const canReplan = gpsPos && currentSoc !== undefined && !pending;
-  const replan = (change?: ChargerChange, socPct = currentSoc) => {
-    if (gpsPos && socPct !== undefined && !pending) {
-      setDynamicBanner(null);
-      void onReplanFromHere(
-        { lat: gpsPos.lat, lng: gpsPos.lng },
-        Math.round(socPct),
-        currentRouteKm,
-        { ...change, manual: true },
-      );
-    }
-  };
   const routeChargers = useMemo(() => chargersOnRoute(plan), [plan]);
   const ahead = upcomingChargers(
     plan,
@@ -228,17 +178,6 @@ export function LiveDriveOverlay({
     ({ station }) => tripOptions.networkPreferences[station.networkId ?? ''] !== 'avoid',
   );
   const nextBreak = breakCharger(wanted, tripOptions.minChargerArrivalSocPct);
-  const skipped = skippedStop(plan, currentRouteKm, actualSoc);
-  // Without a reading only the driver knows whether the last planned stop was used.
-  const passedStop =
-    actualSoc === undefined
-      ? plan.chargingStops.find(
-          (s) =>
-            s.distanceFromStartKm < currentRouteKm - 1 &&
-            s.distanceFromStartKm > currentRouteKm - 20 &&
-            (!manual || comparisonKm(plan, manual.km, manual.socPct) < s.distanceFromStartKm),
-        )
-      : undefined;
   const liveText = (station: ChargerStation) => {
     const info = availabilityInfo(station.availability, now);
     return info && ` · ${info.text} (${info.detail})`;
@@ -276,55 +215,22 @@ export function LiveDriveOverlay({
     vehicle: vehicleProfile,
     options: tripOptions,
   });
-  const dynamicDecision = evaluateDynamicReplan({
-    nowMs: now,
-    lastReplanMs: lastAutoReplanMsRef.current,
-    autoReplanEnabled: autoDynamic,
-    pending,
-    hasGps: Boolean(gpsPos),
-    offRoute,
-    remainingKm,
-    actualSocPct: knownSoc,
-    expectedSocPct: expected,
-    skippedStopId: skipped?.station.id,
-    isCharging: Boolean(reading?.isCharging),
-    nextStop,
-    kmToNextStop,
-    nextStopFull,
-    backup: offers[0]?.station,
-    planArrivalSocPct: plan.summary.arrivalSocPct,
-    hasPlannedStops: plan.chargingStops.length > 0,
-    minChargerArrivalSocPct: tripOptions.minChargerArrivalSocPct,
-    minDestinationSocPct: tripOptions.minDestinationSocPct,
-  });
+  const { autoDynamic, toggleAutoDynamic, dynamicBanner, dismissBanner, canReplan, replan } =
+    useDriveReplan({
+      plan,
+      progress,
+      options: tripOptions,
+      pending,
+      nextStopFull,
+      backup: offers[0]?.station,
+      onReplanFromHere,
+    });
   const projectedNextStopArrivalSoc = nextStop
     ? Math.round(projectArrivalSocPct(nextStop.arrivalSocPct, knownSoc, expected))
     : null;
   const projectedDestArrivalSoc = Math.round(
     projectArrivalSocPct(plan.summary.arrivalSocPct, knownSoc, expected),
   );
-
-  // Trigger seamless background auto-replan when dynamic thresholds fire (SoC drift / surplus / off-route)
-  const replanRef = useRef(onReplanFromHere);
-  replanRef.current = onReplanFromHere;
-  useEffect(() => {
-    if (dynamicDecision.action !== 'auto_replan' || !gpsPos || pending) return;
-    if (currentSoc === undefined) return;
-
-    lastAutoReplanMsRef.current = now;
-    const change =
-      dynamicDecision.reason === 'stop_skipped' ? { exclude: skipped?.station.id } : undefined;
-    void replanRef
-      .current({ lat: gpsPos.lat, lng: gpsPos.lng }, Math.round(currentSoc), currentRouteKm, change)
-      .then((updated) => {
-        if (updated === undefined) return;
-        setDynamicBanner({
-          decision: dynamicDecision,
-          failed: updated === null,
-          at: new Date().toLocaleTimeString(localeTag(), { hour: '2-digit', minute: '2-digit' }),
-        });
-      });
-  }, [dynamicDecision, gpsPos, pending, currentSoc, skipped, now, currentRouteKm]);
 
   // Gentle haptic ping once when live charging reaches the target departure SoC
   useEffect(() => {
@@ -430,7 +336,7 @@ export function LiveDriveOverlay({
         <div className="flex items-center gap-2.5">
           <button
             type="button"
-            onClick={() => setAutoDynamic((v) => !v)}
+            onClick={toggleAutoDynamic}
             className={`flex h-11 items-center gap-1 rounded-full px-3 text-xs font-bold transition cursor-pointer ${
               autoDynamic
                 ? 'bg-brand-fill/20 text-brand border border-brand/35'
@@ -553,7 +459,7 @@ export function LiveDriveOverlay({
           {!pending && (
             <button
               type="button"
-              onClick={() => setDynamicBanner(null)}
+              onClick={dismissBanner}
               aria-label={t('Hinweis schließen', 'Dismiss notice')}
               className="shrink-0 text-slate-400 hover:text-white cursor-pointer"
             >
@@ -617,7 +523,7 @@ export function LiveDriveOverlay({
           </div>
           <div className="mt-1 text-lg font-extrabold text-white">{remainingKm.toFixed(0)} km</div>
           <div className="text-[10px] text-slate-400">
-            {t('von', 'of')} {plan.summary.totalDistanceKm.toFixed(0)} km
+            {formatDuration(remainingTimeMin)} {t('übrig', 'left')}
           </div>
         </div>
 
@@ -652,8 +558,8 @@ export function LiveDriveOverlay({
           <div className="mt-1 text-lg font-extrabold text-white">
             {typeof actualSoc === 'number'
               ? `${actualSoc}%`
-              : knownSoc !== undefined
-                ? `≈${Math.round(knownSoc)}%`
+              : estimatedSoc !== undefined
+                ? `≈${Math.round(estimatedSoc)}%`
                 : '—'}
           </div>
           <div

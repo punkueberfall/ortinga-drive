@@ -1,21 +1,14 @@
 import { Loader2, MapPin, PlugZap } from 'lucide-react';
-import type { ChargerStation } from '../../../shared/types';
 import { formatDecimal, useI18n } from '../../lib/i18n';
+import type { useDestinationChargers } from './useDestinationChargers';
 import { serverText } from '../../lib/serverTexts';
-
-interface DestinationChargersSectionProps {
-  chargers: ChargerStation[] | null;
-  loading: boolean;
-  error: string | null;
-  onToggleLoad: () => void;
-}
 
 export function DestinationChargersSection({
   chargers,
   loading,
   error,
   onToggleLoad,
-}: DestinationChargersSectionProps) {
+}: ReturnType<typeof useDestinationChargers>) {
   const { t } = useI18n();
 
   return (

@@ -7,6 +7,7 @@ const LiveDriveOverlay = lazy(() =>
   import('../components/LiveDriveOverlay').then((m) => ({ default: m.LiveDriveOverlay })),
 );
 import { effectiveOptions } from '../lib/tripOptions';
+import type { TripProgress } from '../lib/useTripProgress';
 import { useWakeLock } from '../lib/useWakeLock';
 import { endTripLog, takeTripSegments } from '../lib/tripRecorder';
 import { intervalModel, mergeSegments } from '../../shared/segmentModel';
@@ -15,7 +16,9 @@ import { type Planner } from '../features/usePlanner';
 
 export function DrivePanel({
   planner,
+  progress,
 }: {
+  progress: TripProgress;
   planner: Pick<
     Planner,
     'plan' | 'planning' | 'cancel' | 'runPlan' | 'handleFetchLiveSoc' | 'activeVehicle'
@@ -62,6 +65,7 @@ export function DrivePanel({
       }
     >
       <LiveDriveOverlay
+        progress={progress}
         plan={plan}
         tomtomKey={tomtomKey}
         liveSocReading={liveSocReading}
@@ -78,7 +82,6 @@ export function DrivePanel({
         tripOptions={effectiveOptions(options, end)}
         excludedChargerIds={excludedChargerIds}
         model={(prev, next) => intervalModel(prev, next, plan, activeVehicle, options)}
-        onGpsUpdate={setLiveGpsPos}
         onReplanFromHere={(pos, currentSocPct, km, { lock, exclude, manual } = {}) => {
           const nextOrigin = { label: 'Aktuelle Position', lat: pos.lat, lng: pos.lng };
           const nextOpts = {
