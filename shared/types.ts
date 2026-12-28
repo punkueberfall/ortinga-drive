@@ -553,6 +553,33 @@ export interface WeatherSummary {
 
 export type RouteStatus = 'ready' | 'reserve' | 'unreachable' | 'incomplete';
 
+export type ReachabilityFailureReason =
+  | 'incomplete_charger_data'
+  | 'excluded_or_filtered_stations'
+  | 'infeasible_leg'
+  | 'no_chargers_found';
+
+export interface DistanceIntervalKm {
+  startKm: number;
+  endKm: number;
+}
+
+export interface RoutePlanDiagnostics {
+  reason?: ReachabilityFailureReason;
+  /** Approximate [startKm, endKm] interval of the first broken / unreachable leg. */
+  gapIntervalKm?: DistanceIntervalKm;
+  /** Remaining uncovered search intervals from charger providers after retries. */
+  uncoveredIntervalsKm?: DistanceIntervalKm[];
+  /** True when provider coverage was partial / incomplete or a provider failed. */
+  incompleteChargerData?: boolean;
+  /** Number of corridor stations inside the failed gap that were excluded by filters/exclusions (power, wallet, avoided/broken). */
+  filteredOutCount?: number;
+  /** Number of targeted supplementary retries attempted. */
+  supplementRetries?: number;
+  /** Providers queried across initial + supplementary searches. */
+  providersTried?: Array<'tomtom' | 'overpass' | 'ocm'>;
+}
+
 export interface SpeedTradeoffOption {
   maxHighwaySpeedKmh: number;
   drivingTimeMin: number;
@@ -623,6 +650,7 @@ export interface RoutePlanResponse {
   energyBreakdown: EnergyBreakdown;
   weather: WeatherSummary;
   warnings: string[];
+  diagnostics?: RoutePlanDiagnostics;
   computedAt: string;
 }
 

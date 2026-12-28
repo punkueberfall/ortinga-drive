@@ -26,9 +26,15 @@ import type {
 
 export { getWalletPartnerNetworkIds, isLikelyRestHub } from './optimizer/candidates.js';
 export { MIN_CHARGE_TARGET_SOC_PCT } from './optimizer/chargingStop.js';
+export { findFirstReachabilityGap } from './optimizer/legPlanner.js';
 export { replanStopsOnRoute } from './optimizer/reroute.js';
 export { evaluateRouteSegments } from './optimizer/routeEnergy.js';
-export type { EvaluatedSample, OptimizationOutput, RouteSample } from './optimizer/types.js';
+export type {
+  EvaluatedSample,
+  OptimizationOutput,
+  ReachabilityGap,
+  RouteSample,
+} from './optimizer/types.js';
 
 export function optimizeChargingStops(
   samples: RouteSample[],
@@ -108,9 +114,11 @@ export function optimizeChargingStops(
     plannedLegs,
     reachableWithoutCharging,
     warnings: legWarnings,
+    unresolvedGap,
   } = planRouteLegs({
     evaluated,
     availableChargers,
+    corridorChargers,
     waypointResets: sortedResets,
     totalDistanceKm,
     avgKwhPerKm,
@@ -119,6 +127,7 @@ export function optimizeChargingStops(
     options: effectiveOptions,
     lockedSet,
     lockedTargets,
+    excludedSet: new Set(excludedChargerIds),
     favoriteSet: new Set(favoriteChargerIds),
   });
   warnings.push(...legWarnings);
@@ -207,5 +216,6 @@ export function optimizeChargingStops(
     arrivalSocPct: Number(finalArrivalSocPct.toFixed(1)),
     reachableWithoutCharging,
     warnings,
+    ...(unresolvedGap ? { unresolvedGap } : {}),
   };
 }

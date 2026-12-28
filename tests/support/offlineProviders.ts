@@ -11,6 +11,13 @@ export function offlineProviders(chargers: ChargerStation[] = []): Partial<Plann
       partial: false,
       uncoveredIntervals: [],
     }),
+    supplementCorridorChargers: async (_points, _intervals, opts) => ({
+      provider: 'none',
+      warnings: [],
+      chargers: opts?.existingChargers ?? chargers,
+      partial: false,
+      uncoveredIntervals: [],
+    }),
     enrichRouteWithElevationAndWeather: async (points) => ({
       samples: points.map((p) => ({
         ...p,
