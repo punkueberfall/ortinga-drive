@@ -87,12 +87,20 @@ export function DemoBanner({
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 text-xs font-extrabold text-emerald-300">
             <Sparkles className="h-3.5 w-3.5 shrink-0" />
-            <span>{t('Interaktive Browser-Demo', 'Interactive Browser Demo')}</span>
+            <span>
+              {t('Statische Browser-Demo (Client-only)', 'Static Browser Demo (Client-only)')}
+            </span>
           </div>
           <p className="mt-0.5 text-[11px] leading-snug text-slate-300">
             {t(
-              '100 % echte EV-Physik & Lade-Optimierung direkt im Browser — teste alle 31 EVs, Reifen, Fahrradträger, Tempo & Ladekarten live.',
-              '100% real EV physics & charging optimizer right in your browser — test all 31 EVs, tires, bike rack, speed & charging cards live.',
+              'Echte EV-Physik & Lade-Optimierung direkt im Browser (alle 31 EVs, Reifen, Fahrradträger, Tempo & Ladekarten).',
+              'Real EV physics & charging optimizer right in your browser (all 31 EVs, tires, bike rack, speed & charging cards).',
+            )}
+          </p>
+          <p className="mt-1 text-[10.5px] leading-snug text-slate-400">
+            {t(
+              'Hinweis: Beispiel-Korridore, Wetter & Säulenbelegung sind simuliert. Kein Live-Routing/Verkehr, kein Cloud-Sync, kein Live-OBD2/HA-SoC und kein echtes Android-Auto-Senden — für Live-Daten kostenlos selbst hosten.',
+              'Note: Sample corridors, weather & stall occupancy are simulated. No live road routing/traffic, cloud sync, live OBD2/HA SoC, or real Android Auto handoff — self-host for live data.',
             )}
           </p>
         </div>
