@@ -20,6 +20,7 @@ import {
   VEHICLE_CATALOG,
   VEHICLE_CATALOG_BRANDS,
 } from '../../shared/vehicleCatalog';
+import { withBaseUrl } from '../lib/assetUrl';
 import { DEFAULT_VEHICLES } from '../../shared/vehicles';
 import { useDialog } from '../lib/useDialog';
 import { useI18n } from '../lib/i18n';
@@ -311,7 +312,7 @@ export function VehicleModal({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 {vehicles.map((v) => {
                   const isSelected = v.id === draft.id;
-                  const thumb = resolveCatalogVehicleImage(v.id, v.imageUrl);
+                  const thumb = withBaseUrl(resolveCatalogVehicleImage(v.id, v.imageUrl));
                   return (
                     <div
                       key={v.id}
@@ -678,7 +679,7 @@ export function VehicleModal({
 function VehiclePhotoSection({ vehicle }: { vehicle: VehicleProfile }) {
   const { t } = useI18n();
   const photo = useVehiclePhoto(vehicle.id);
-  const catalogImage = resolveCatalogVehicleImage(vehicle.id, vehicle.imageUrl);
+  const catalogImage = withBaseUrl(resolveCatalogVehicleImage(vehicle.id, vehicle.imageUrl));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

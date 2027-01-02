@@ -1,15 +1,17 @@
 # ⚡ Ortinga Drive
 
+[![Live Browser Demo](https://img.shields.io/badge/Live_Demo-Try_in_Browser-22c55e?logo=githubpages&logoColor=white)](https://punkueberfall.github.io/ortinga-drive/)
 [![CI](https://github.com/punkueberfall/ortinga-drive/actions/workflows/ci.yml/badge.svg)](https://github.com/punkueberfall/ortinga-drive/actions/workflows/ci.yml)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 [![Self-Hosted](https://img.shields.io/badge/Self--Hosted-Cloudflare%20%7C%20Docker-10b981.svg)](#quick-start--self-hosting)
 
 **Plan EV trips around your car, charging cards and overnight stops.** Ortinga Drive estimates energy use along the route, compares charging options and tracks the next stop as you drive. Host the bilingual web app yourself and optionally send trips to [Android Auto](android/README.md).
 
-[Quick start](#quick-start--self-hosting) · [Deutsch](#deutsch) · [Wiki](https://github.com/punkueberfall/ortinga-drive/wiki) · [Graz to Siena](docs/workflows/tuscany-cycling-trip.md) · [Roadmap](docs/ROADMAP.md) · [Redeploy](docs/REDEPLOY.md)
+[Live Demo](https://punkueberfall.github.io/ortinga-drive/) · [Quick start](#quick-start--self-hosting) · [Deutsch](#deutsch) · [Wiki](https://github.com/punkueberfall/ortinga-drive/wiki) · [Graz to Siena](docs/workflows/tuscany-cycling-trip.md) · [Roadmap](docs/ROADMAP.md) · [Redeploy](docs/REDEPLOY.md)
 
 | Start here | What you need |
 | --- | --- |
+| [**Try Live Browser Demo**](https://punkueberfall.github.io/ortinga-drive/) | Nothing — runs 100 % in your browser on GitHub Pages with real EV physics, all 31 vehicles, and curated EU corridors (no backend or API keys). |
 | [Try it locally](#local-development) | Node.js 24 and npm. Basic planning uses public services without provider keys. |
 | [Run on a NAS](#docker-compose) | Docker Compose and a persistent volume for your profile and trip data. |
 | [Run on Workers](#cloudflare-workers) | A Cloudflare account, a KV namespace and the SQLite-backed ProfileSync Durable Object. |

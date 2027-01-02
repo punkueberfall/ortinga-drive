@@ -90,6 +90,10 @@ export class ApiError extends Error {
  * foreign login page would only fail CORS with a meaningless "Failed to fetch".
  */
 export async function apiFetch(input: string, init: RequestInit = {}): Promise<Response> {
+  if (import.meta.env.VITE_DEMO_MODE === '1' && input.startsWith('/api/')) {
+    const { demoApiFetch } = await import('./demoApi');
+    return demoApiFetch(input, init);
+  }
   const headers = new Headers(init.headers);
   const token = getApiToken();
   if (token && !headers.has('Authorization')) headers.set('Authorization', `Bearer ${token}`);

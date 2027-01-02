@@ -2,6 +2,7 @@ import { BatteryCharging, Bike, ChevronDown, Settings } from 'lucide-react';
 import { resolveCargoMode } from '../../shared/physics';
 import { isCustomTireProfile } from '../../shared/tires';
 import { resolveCatalogVehicleImage } from '../../shared/vehicleCatalog';
+import { withBaseUrl } from '../lib/assetUrl';
 import { PillSlider, Id3CarIllustration } from '../components/Controls';
 import { useVehiclePhoto } from '../lib/vehiclePhoto';
 import { useFields } from '../state/planner';
@@ -19,11 +20,13 @@ export function VehicleCard({ planner }: { planner: Pick<Planner, 'activeVehicle
   const cargoMode = resolveCargoMode(options);
   const bikeRackActive = cargoMode === 'bike_rack' || options.bikeRackMounted;
   const photo = useVehiclePhoto(activeVehicle.id);
-  const catalogImage = resolveCatalogVehicleImage(
-    activeVehicle.id,
-    activeVehicle.imageUrl,
-    bikeRackActive,
-    activeVehicle.bikeRackImageUrl,
+  const catalogImage = withBaseUrl(
+    resolveCatalogVehicleImage(
+      activeVehicle.id,
+      activeVehicle.imageUrl,
+      bikeRackActive,
+      activeVehicle.bikeRackImageUrl,
+    ),
   );
 
   return (

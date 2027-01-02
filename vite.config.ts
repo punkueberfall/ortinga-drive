@@ -4,7 +4,10 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+const isDemoBuild = process.env.VITE_DEMO_MODE === '1';
+
 export default defineConfig({
+  base: process.env.VITE_BASE_PATH || '/',
   define: {
     'import.meta.env.VITE_APP_BUILD': JSON.stringify(
       (
@@ -18,6 +21,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
+      disable: isDemoBuild,
       // 'prompt': never reload on its own (would interrupt a drive), see UpdatePrompt.
       registerType: 'prompt',
       // Critical behind Cloudflare Access so Chrome sends the CF_Authorization cookie for manifest.webmanifest
