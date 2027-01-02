@@ -1,11 +1,11 @@
-# ⚡ Ortinga Drive
+# ⚡ Ortinga EV
 
 [![Live Browser Demo](https://img.shields.io/badge/Live_Demo-Try_in_Browser-22c55e?logo=githubpages&logoColor=white)](https://punkueberfall.github.io/ortinga-drive/)
 [![CI](https://github.com/punkueberfall/ortinga-drive/actions/workflows/ci.yml/badge.svg)](https://github.com/punkueberfall/ortinga-drive/actions/workflows/ci.yml)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 [![Self-Hosted](https://img.shields.io/badge/Self--Hosted-Cloudflare%20%7C%20Docker-10b981.svg)](#quick-start--self-hosting)
 
-**Plan EV trips around your car, charging cards and overnight stops.** Ortinga Drive estimates energy use along the route, compares charging options and tracks the next stop as you drive. Host the bilingual web app yourself and optionally send trips to [Android Auto](android/README.md).
+**Plan EV trips around your car, charging cards and overnight stops.** Ortinga EV estimates energy use along the route, compares charging options and tracks the next stop as you drive. Host the bilingual web app yourself and optionally send trips to [Android Auto](android/README.md).
 
 [Live Demo](https://punkueberfall.github.io/ortinga-drive/) · [Quick start](#quick-start--self-hosting) · [Deutsch](#deutsch) · [Wiki](https://github.com/punkueberfall/ortinga-drive/wiki) · [Graz to Siena](docs/workflows/tuscany-cycling-trip.md) · [Roadmap](docs/ROADMAP.md) · [Redeploy](docs/REDEPLOY.md)
 
@@ -32,11 +32,11 @@ Each instance shares one profile. Routing, weather and map requests can send loc
 
 ## Screenshots
 
-![Ortinga Drive — Dark Mode route overview with smart charging stops, Speed Sweet-Spot Advisor, toll advisories and crisp country borders](docs/screenshots/route-overview.png)
+![Ortinga EV — Dark Mode route overview with smart charging stops, Speed Sweet-Spot Advisor, toll advisories and crisp country borders](docs/screenshots/route-overview.png)
 
 | Light Mode & Clean Contrast | Physics, Elevation & Live Weather |
 | :---: | :---: |
-| ![Ortinga Drive Light Mode route overview with OpenFreeMap Liberty tiles](docs/screenshots/light-mode.png) | ![Elevation, SoC profile, Open-Meteo weather and physics energy breakdown](docs/screenshots/physics-weather.png) |
+| ![Ortinga EV Light Mode route overview with OpenFreeMap Liberty tiles](docs/screenshots/light-mode.png) | ![Elevation, SoC profile, Open-Meteo weather and physics energy breakdown](docs/screenshots/physics-weather.png) |
 
 | Built-in EV Catalog (31 Models / 16 Brands) | Android Auto Coolwalk & Optional CGM HUD |
 | :---: | :---: |
@@ -117,7 +117,7 @@ Open `http://<your-host>:8787`. Use HTTPS for mobile installation and GPS. The [
 
 ## Deutsch
 
-Ortinga Drive plant Ladestopps für dein Elektroauto. Du kannst die Web-App auf einem NAS mit Docker oder als Cloudflare Worker betreiben. Alle Geräte einer Instanz teilen sich ein Profil. Für Routen, Wetter und Karten können Standortdaten an externe Anbieter gehen.
+Ortinga EV plant Ladestopps für dein Elektroauto. Du kannst die Web-App auf einem NAS mit Docker oder als Cloudflare Worker betreiben. Alle Geräte einer Instanz teilen sich ein Profil. Für Routen, Wetter und Karten können Standortdaten an externe Anbieter gehen.
 
 ### Erste Fahrt
 

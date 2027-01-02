@@ -31,7 +31,7 @@ export default {
       return env.ASSETS.fetch(new Request(new URL('/index.html', request.url), request));
     }
 
-    return new Response('Ortinga Drive API active. Build frontend assets first.', {
+    return new Response('Ortinga EV API active. Build frontend assets first.', {
       status: 200,
     });
   },

@@ -35,8 +35,8 @@ export default defineConfig({
       },
       manifest: {
         id: '/',
-        name: 'Ortinga Drive',
-        short_name: 'Ortinga Drive',
+        name: 'Ortinga EV',
+        short_name: 'Ortinga EV',
         description:
           'Persönlicher EV-Routenplaner mit Physik-Verbrauchsmodell, Wetter, Wind, Höhenprofil & Ladekurve',
         theme_color: '#1e2125',

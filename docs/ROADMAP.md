@@ -1,4 +1,4 @@
-# ⚡ Ortinga Drive — Roadmap & Release History
+# ⚡ Ortinga EV — Roadmap & Release History
 
 > **Open-source, self-hosted EV route planner (AGPL-3.0)** · Real-world EV physics, live weather & elevation, dynamic in-drive replanning, charging-card cost comparison, and native Android Auto.
 

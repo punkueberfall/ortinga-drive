@@ -1,6 +1,6 @@
-# Ortinga Drive — Android Auto Companion App
+# Ortinga EV — Android Auto Companion App
 
-Native Kotlin Android-Auto-App (`androidx.car.app`, Kategorie `NAVIGATION`) als Begleiter für deine selbst gehostete **Ortinga Drive** Instanz:
+Native Kotlin Android-Auto-App (`androidx.car.app`, Kategorie `NAVIGATION`) als Begleiter für deine selbst gehostete **Ortinga EV** Instanz:
 
 - **Dynamische EV-Ladeplanung direkt im Auto-Display:** Liest Live-GPS + BLE-OBD2 (z. B. WiCAN Pro / OBDLink CX) oder Server-Telemetrie und plant Ladestopps automatisch über `POST /api/active-route/replan` um, wenn der Live-SoC deutlich vom Plan abweicht.
 - **Live-Lade-Assistent:** Zeigt während des Ladens Fortschritt, Restzeit (inkl. Ladekurven-Taper) und ein Android-Auto-Alert-Banner, sobald genug geladen ist.
@@ -34,7 +34,7 @@ Da Android Auto Navigations-Apps nur akzeptiert, wenn sie über Google Play inst
 1. In `android/app/build.gradle.kts` eine eigene `applicationId` setzen (falls du ein eigenes Play-Console-Projekt anlegst).
 2. In Android Studio: **Build → Generate Signed App Bundle (`.aab`)** (oder per GitHub Actions mit deinen eigenen Keystore-Secrets).
 3. In der **Google Play Console** unter **Testen → Interner Test** die `.aab` hochladen und dich selbst als Tester eintragen (bleibt privat, muss nicht öffentlich erscheinen).
-4. Über den Play-Store-Einladungslink installieren → **Ortinga Drive** erscheint dauerhaft in Android Auto.
+4. Über den Play-Store-Einladungslink installieren → **Ortinga EV** erscheint dauerhaft in Android Auto.
 
 ---
 

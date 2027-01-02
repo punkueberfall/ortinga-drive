@@ -1,6 +1,6 @@
-# Ortinga Drive — Redeploy Runbook (OpenAI / Codex & Operators)
+# Ortinga EV — Redeploy Runbook (OpenAI / Codex & Operators)
 
-> **Purpose:** Deterministic, agent-safe redeployment procedure for **Ortinga Drive** on Cloudflare Workers (primary) and Docker Compose / Node (self-hosted).
+> **Purpose:** Deterministic, agent-safe redeployment procedure for **Ortinga EV** on Cloudflare Workers (primary) and Docker Compose / Node (self-hosted).
 > Designed to be executed directly by **OpenAI Codex / ChatGPT agents** or human operators without guesswork, secret leaks, or broken migrations.
 
 ---

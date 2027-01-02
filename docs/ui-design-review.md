@@ -1,4 +1,4 @@
-# Ortinga Drive — UI/UX Design Review
+# Ortinga EV — UI/UX Design Review
 
 > Historical review. See [current build evidence and open limitations](release-and-recovery.md).
 
@@ -8,7 +8,7 @@
 
 ## Audit Summary & Actionable Findings
 
-| # | Guideline Principle | Current Finding in Ortinga Drive | Fix Plan |
+| # | Guideline Principle | Current Finding in Ortinga EV | Fix Plan |
 | --- | --- | --- | --- |
 | 1 | **44px Touch Targets & Zero Tap Delay** (Apple HIG, Vercel HIG) | Floating toolbar & map action buttons are 40px (`h-10`), Home/Work edit pencils are 24px (`h-6 w-6`), and `touch-action: manipulation` / tap-highlight reset are missing globally. | Raise floating toolbar & map buttons to `44px` (`h-11`), enlarge Home/Work edit buttons to `36px` (`h-9 w-9`), add `touch-action: manipulation` & `-webkit-tap-highlight-color: transparent`. |
 | 2 | **Scroll Containment & Zero Layout Jitter** (Apple HIG Sheets, Vercel HIG) | Scrollable sheet/panel container lacks `overscroll-behavior: contain` and `scrollbar-gutter: stable`, allowing mobile rubber-banding and desktop scrollbar width jumps between short/long views. | Apply `overscroll-contain` and desktop `scrollbar-gutter: stable` on the planner scroll container and modals. |

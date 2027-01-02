@@ -2,7 +2,7 @@
 
 > **Deutsch unten** · [Zur deutschen Version springen](#-beispiel-workflow-radurlaub-in-der-toskana-graz--siena-ca-730-km)
 
-This end-to-end walkthrough shows how **Ortinga Drive's** physics engine, multi-day planning, charging wallet, and live drive mode work together on a realistic European EV holiday trip with a road bike on a rear towbar rack.
+This end-to-end walkthrough shows how **Ortinga EV's** physics engine, multi-day planning, charging wallet, and live drive mode work together on a realistic European EV holiday trip with a road bike on a rear towbar rack.
 
 ---
 
@@ -22,7 +22,7 @@ This end-to-end walkthrough shows how **Ortinga Drive's** physics engine, multi-
 ## 2. Route, Overnight Stop & Highway Speed Sweet-Spot
 
 1. Enter **Origin:** `Graz` → **Destination:** `Siena` (or click directly on the map anywhere in Chianti and tap **`As destination`**).
-2. **Optional 2-day relaxed trip:** Tap **`+ Add stop`**, enter e.g. `Udine` or `Bologna`, and tap the **`🌙`** chip next to the waypoint to set **`🌙 100 %`** overnight hotel AC charging. Ortinga Drive plans Day 1 and Day 2 as two clean legs — including a cold morning battery on Day 2.
+2. **Optional 2-day relaxed trip:** Tap **`+ Add stop`**, enter e.g. `Udine` or `Bologna`, and tap the **`🌙`** chip next to the waypoint to set **`🌙 100 %`** overnight hotel AC charging. Ortinga EV plans Day 1 and Day 2 as two clean legs — including a cold morning battery on Day 2.
 3. **Compare highway speeds (`Highway speed sweet-spot`):**
    - With a rear bike rack, aerodynamic drag rises quadratically with speed.
    - Compare `100`, `115`, and `130 km/h` side by side — very often **`115 km/h`** arrives almost as fast as `130 km/h` while saving a charging stop and 15–20 % energy!
@@ -37,9 +37,9 @@ This end-to-end walkthrough shows how **Ortinga Drive's** physics engine, multi-
 1. **Charging cards & Holiday Subscription Tip:**
    - Each charging stop automatically ranks your enabled cards in **Settings → Wallet** (comparing kWh & Austrian minute tariffs).
    - Toggle **`My charging cards only`** in Options if you only want to stop at your partner networks (e.g., IONITY / EnBW / Tesla).
-   - Check the **Holiday subscription tip** banner — Ortinga Drive automatically calculates whether a 1-month pass (e.g., *IONITY Motion*) pays for itself on your trip.
+   - Check the **Holiday subscription tip** banner — Ortinga EV automatically calculates whether a 1-month pass (e.g., *IONITY Motion*) pays for itself on your trip.
 2. **Extend a stop for espresso & lunch:**
-   - Planning a 40-minute lunch break at Stop #1 in Friuli or Veneto? Tap **`To 90 %`** or **`Full (100 %)`** directly on Stop #1's card. Ortinga Drive recalculates the rest of the route immediately and often drops Stop #2 altogether.
+   - Planning a 40-minute lunch break at Stop #1 in Friuli or Veneto? Tap **`To 90 %`** or **`Full (100 %)`** directly on Stop #1's card. Ortinga EV recalculates the rest of the route immediately and often drops Stop #2 altogether.
 3. **Total Trip Cost Breakdown:**
    - Tap the **cost pill (`~56,68 €`)** in the hero card to expand **Home / PV start battery (`~9,28 €`) + En-route DC charging (`~47,40 €`) + Section tolls = Total**. Notice how with a rear bike rack, `100 km/h` actually arrives **faster** (`9 Std 17 Min` vs `9 Std 21 Min` at `130 km/h`) while saving charging cost!
 
@@ -55,7 +55,7 @@ This end-to-end walkthrough shows how **Ortinga Drive's** physics engine, multi-
 2. Tap **`To Car`** (`An Auto`) to push the active route to the native **Android Auto** app — or hand off directly to **Google Maps / Apple Maps / GPX**.
 3. Tap **`Start drive`**:
    - Live SoC from **WiCAN Pro (BLE OBD2)**, **Home Assistant**, or **EVCC** automatically monitors consumption drift and replans if headwinds or traffic change the plan.
-   - If the next charger is full (**0/4 stalls free**), Ortinga Drive immediately alerts you 24 km ahead and lists **1-tap reachable free backup stations** (`5/6 frei` at 300 kW):
+   - If the next charger is full (**0/4 stalls free**), Ortinga EV immediately alerts you 24 km ahead and lists **1-tap reachable free backup stations** (`5/6 frei` at 300 kW):
 
 | ⚠️ Planned Stop Full (`0/4`) → 1-Tap Backup Offers | ✅ Swapped Live to Free 300 kW Backup (`5/6 frei`) |
 | :---: | :---: |
@@ -68,7 +68,7 @@ This end-to-end walkthrough shows how **Ortinga Drive's** physics engine, multi-
 
 ## 🇩🇪 Beispiel-Workflow: Radurlaub in der Toskana (`Graz → Siena`, ca. 730 km)
 
-So spielen das EV-Physikmodell, Mehrtages-Planung, Ladekarten-Wallet und Live-Fahrmodus von **Ortinga Drive** bei einer echten Urlaubsfahrt mit Rennrad auf dem Heckträger zusammen:
+So spielen das EV-Physikmodell, Mehrtages-Planung, Ladekarten-Wallet und Live-Fahrmodus von **Ortinga EV** bei einer echten Urlaubsfahrt mit Rennrad auf dem Heckträger zusammen:
 
 ### 1. Fahrzeug, Fahrradträger & Reifen einstellen (1 Minute)
 1. Wähle dein E-Auto aus dem **31-Modelle-EV-Katalog** (z. B. *VW ID.3*, *Škoda Enyaq 85* oder *Tesla Model Y*) und stell deinen **Start-SoC** ein (z. B. `100 %` von der Wallbox).
@@ -90,7 +90,7 @@ So spielen das EV-Physikmodell, Mehrtages-Planung, Ladekarten-Wallet und Live-Fa
 
 ### 3. Ladekarten, Mittagspause & Gesamtkosten-Breakout
 1. **Ladekarten-Vergleich & Urlaubs-Abo-Tipp:** Jeder Ladestopp zeigt automatisch deine günstigste Karte (kWh- & AT-Minutentarife). Mit **`Nur meine Ladekarten-Netze`** planst du strikt über deine Partner-Netze; der **Urlaubs-Abo-Tipp** rechnet vor, ab wann sich z. B. 1 Monat *IONITY Motion* netto lohnt.
-2. **Länger laden bei der Espresso-/Mittagspause:** Ihr macht am Stopp #1 im Friaul sowieso 40 Min Pause? Tippe direkt auf der Stopp-Karte auf **`Auf 90 %`** oder **`Voll (100 %)`** — Ortinga Drive rechnet sofort neu und streicht oft Stopp #2 komplett.
+2. **Länger laden bei der Espresso-/Mittagspause:** Ihr macht am Stopp #1 im Friaul sowieso 40 Min Pause? Tippe direkt auf der Stopp-Karte auf **`Auf 90 %`** oder **`Voll (100 %)`** — Ortinga EV rechnet sofort neu und streicht oft Stopp #2 komplett.
 3. **Gesamtkosten-Übersicht:** Ein Tipp auf die **Kosten-Pille (`~56,68 €`)** klappt die komplette Aufschlüsselung auf: **Heimstrom/PV (Start-Akku ~9,28 €) + Unterwegs (DC ~47,40 €) + Streckenmaut = Gesamt**. Im Tempo-Sweet-Spot sieht man live, wie `100 km/h` mit Fahrradträger sogar **schneller** ankommt (`9 Std 17 Min`) als `130 km/h` (`9 Std 21 Min`)!
 
 ![Schritt 2 — Route Graz nach Siena (741 km) mit 3 Ladestopps, Tempo-Sweet-Spot, aufgeklapptem Gesamtkosten-Breakout und AT/SI/IT-Maut-Hinweisen](../screenshots/tuscany-2-route-plan.png)
@@ -99,9 +99,9 @@ So spielen das EV-Physikmodell, Mehrtages-Planung, Ladekarten-Wallet und Live-Fa
 ### 4. Offline-Karte, Auto-Übergabe & Live-Fahrmodus
 1. Unter **`Karten, Teilen & GPX`** die **Offline-Karte** für Grenz-Tunnel und die hügelige Toskana speichern.
 2. Mit **`An Auto`** sendest du den Plan direkt an die native **Android-Auto-App** (oder per 1-Klick an **Google Maps / Apple Maps / GPX**).
-3. Im **Live-Fahrmodus (`Fahrt starten`)** überwacht Ortinga Drive per **WiCAN Pro (BLE OBD2)**, **Home Assistant** oder **EVCC** laufend den realen SoC. Meldet der nächste Ladepark unterwegs **0/4 Säulen frei**, erscheint 24 km vorher automatisch der rote Hinweis inkl. **1-Tap-Wechsel** auf eine freie 300-kW-Alternative (`5/6 frei`):
+3. Im **Live-Fahrmodus (`Fahrt starten`)** überwacht Ortinga EV per **WiCAN Pro (BLE OBD2)**, **Home Assistant** oder **EVCC** laufend den realen SoC. Meldet der nächste Ladepark unterwegs **0/4 Säulen frei**, erscheint 24 km vorher automatisch der rote Hinweis inkl. **1-Tap-Wechsel** auf eine freie 300-kW-Alternative (`5/6 frei`):
 
 | ⚠️ Ladestopp voll (`0/4`) → 1-Tap-Alternativen | ✅ Nach 1 Tipp live auf freie 300-kW-Säule umgeplant |
 | :---: | :---: |
 | ![Live-Fahrmodus: Ionity Schnelllader ist voll, 3 freie Alternativen in Reichweite per 1 Tipp](../screenshots/tuscany-3-charger-full.png) | ![Live-Fahrmodus nach 1-Tap-Wechsel: Electra Villach 300 kW mit 5/6 freien Säulen in 15 km aktiv](../screenshots/tuscany-4-swapped.png) |
-4. **Nach der Ankunft:** Über **`Verbrauch nach der Fahrt auswerten`** lernt Ortinga Drive deinen echten Fahrradträger-Verbrauch — komplett isoliert, ohne deine Alltags-Kalibrierung ohne Fahrradträger zu verändern.
+4. **Nach der Ankunft:** Über **`Verbrauch nach der Fahrt auswerten`** lernt Ortinga EV deinen echten Fahrradträger-Verbrauch — komplett isoliert, ohne deine Alltags-Kalibrierung ohne Fahrradträger zu verändern.

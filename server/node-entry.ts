@@ -63,7 +63,7 @@ if (fs.existsSync(distDir)) {
 
 const port = Number(process.env.PORT || 8787);
 
-console.log(`⚡ Ortinga Drive server listening on http://0.0.0.0:${port}`);
+console.log(`⚡ Ortinga EV server listening on http://0.0.0.0:${port}`);
 
 const server = serve({
   fetch: app.fetch,
@@ -72,7 +72,7 @@ const server = serve({
 });
 
 const shutdown = (signal: string) => {
-  console.log(`Received ${signal}, shutting down Ortinga Drive server...`);
+  console.log(`Received ${signal}, shutting down Ortinga EV server...`);
   server.close(() => process.exit(0));
 };
 process.on('SIGTERM', () => shutdown('SIGTERM'));

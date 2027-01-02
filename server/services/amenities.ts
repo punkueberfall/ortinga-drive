@@ -91,7 +91,7 @@ out center 120;`;
         method: 'POST',
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded',
-          'User-Agent': 'OrtingaDrive/1.0',
+          'User-Agent': 'OrtingaEV/1.0',
         },
         body: `data=${encodeURIComponent(query)}`,
         signal: controller.signal,

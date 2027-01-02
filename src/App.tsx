@@ -126,7 +126,7 @@ export default function App() {
           <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-fill text-on-brand-fill">
             <Zap className="h-4 w-4 fill-current" />
           </span>
-          <span>Ortinga Drive</span>
+          <span>Ortinga EV</span>
           <ChevronRight className="h-4 w-4 text-slate-400" />
         </button>
       )}
@@ -187,7 +187,7 @@ export default function App() {
                 </span>
               </div>
             ) : (
-              <span className="text-sm font-bold text-white">Ortinga Drive</span>
+              <span className="text-sm font-bold text-white">Ortinga EV</span>
             )}
             <span className="flex items-center gap-1 rounded-full bg-card px-2.5 py-1 text-[11px] font-semibold text-slate-200">
               {sheet.level === 2 ? (

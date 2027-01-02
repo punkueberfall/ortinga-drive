@@ -151,7 +151,7 @@ export async function searchOcmAlongRoute(
               retries: OCM_MAX_RETRIES,
               headers: {
                 'X-API-Key': ocmApiKey,
-                'User-Agent': 'OrtingaDrive/1.0',
+                'User-Agent': 'OrtingaEV/1.0',
               },
             },
           );
