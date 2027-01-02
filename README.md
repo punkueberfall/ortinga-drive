@@ -11,11 +11,22 @@
 
 | Start here | What you need |
 | --- | --- |
-| [**Try Live Browser Demo**](https://punkueberfall.github.io/ortinga-drive/) | Nothing — runs 100 % in your browser on GitHub Pages with real EV physics, all 31 vehicles, and curated EU corridors (no backend or API keys). |
+| [**Try Live Browser Demo**](https://punkueberfall.github.io/ortinga-drive/) | Nothing — static 100 % client-side GitHub Pages sandbox (real EV physics & optimizer on simulated sample corridors; see limitations below). |
 | [Try it locally](#local-development) | Node.js 24 and npm. Basic planning uses public services without provider keys. |
 | [Run on a NAS](#docker-compose) | Docker Compose and a persistent volume for your profile and trip data. |
 | [Run on Workers](#cloudflare-workers) | A Cloudflare account, a KV namespace and the SQLite-backed ProfileSync Durable Object. |
 | [Upgrade an installation](docs/REDEPLOY.md) | Back up FileKV on Docker. On Workers, review the [profile migration](docs/workers-profile-sync.md) first. |
+
+### Live Browser Demo — Scope & Limitations
+
+The [GitHub Pages Browser Demo](https://punkueberfall.github.io/ortinga-drive/) is a **static, 100 % client-side sandbox** with no backend server, no API keys, and no connection to any live user instance:
+
+- **What runs with the real engine:** Full EV physics model, all 31 EV profiles & DC charging curves, EU tire rolling resistance, cargo/towing profiles (bike rack, roof box, trailer, caravan), DP charging-stop optimizer, Speed Sweet-Spot Advisor (`100 / 115 / 130 km/h`), charging-card tariff comparison, toll/vignette detection, per-stop `90 % / 100 %` overrides, Dark/Light mode, DE/EN toggle, and the Android Auto cockpit simulator.
+- **What is simulated / not included in the demo:**
+  - **Routes & chargers:** Uses 4 curated European sample corridors (*Graz → Siena*, *Munich → Lake Garda*, *Vienna → Salzburg*, *Hamburg → Zurich*) — or simplified synthetic corridors for custom map pins — instead of live road routing (OSRM / TomTom) or live station queries (Overpass / OCM / E-Control / MobiData BW).
+  - **Weather, traffic & availability:** Uses illustrative elevation, ambient weather, and stall availability instead of live Open-Meteo forecasts, live traffic delays, or real-time charger occupancy.
+  - **Local-only browser storage:** Favorites and settings stay in `localStorage` with no cross-device cloud sync (`ProfileSync` Durable Object / KV / FileKV).
+  - **No live car telemetry or real car handoff:** Live OBD2/WiCAN, Home Assistant, EVCC SoC feeds, and real Android Auto route handoff require a self-hosted instance (Cloudflare Workers Free Tier or Docker).
 
 Each instance shares one profile. Routing, weather and map requests can send location data to external providers. Review the [data sources](#data-sources) before connecting telemetry.
 
@@ -116,6 +127,17 @@ Ortinga Drive plant Ladestopps für dein Elektroauto. Du kannst die Web-App auf 
 4. Prüfe den nächsten Stopp im Stand. Die kompakte und die große Fahrtansicht zeigen denselben Fortschritt. Ein ≈ kennzeichnet eine Schätzung. Schlägt die Neuberechnung fehl, bleibt die bisherige Fahrt erhalten.
 
 [Beispiel mit Fahrradträger von Graz nach Siena](docs/workflows/tuscany-cycling-trip.md) · [Android Auto](android/README.md) · [Feldtest und Messprotokoll](docs/field-validation.md)
+
+### Browser-Demo — Funktionsumfang & Einschränkungen
+
+Die [Live-Browser-Demo auf GitHub Pages](https://punkueberfall.github.io/ortinga-drive/) ist eine **statische, rein clientseitige Sandbox** ohne Backend-Server und ohne API-Keys:
+
+- **Echt (produktive Engine im Browser):** Komplettes EV-Physikmodell, alle 31 EV-Modelle & Ladekurven, EU-Reifenlabel, Beladung/Anhänger (inkl. Fahrradträger), DP-Ladeoptimierer, Tempo-Sweet-Spot (`100 / 115 / 130 km/h`), Ladekarten-Vergleich, Maut-/Vignetten-Hinweise, Stopp-Verlängerung (`90 / 100 %`), Dark/Light Mode, DE/EN und Android-Auto-Cockpit-Simulator.
+- **Simuliert / Einschränkungen der Demo:**
+  - **Routen & Ladesäulen:** Nutzt 4 kuratierte europäische Beispiel-Korridore (*Graz → Siena*, *München → Gardasee*, *Wien → Salzburg*, *Hamburg → Zürich*) bzw. vereinfachte synthetische Korridore bei freien Karten-Pins — kein echtes Live-Straßenrouting (OSRM/TomTom) und keine Live-Abfragen an Overpass, OCM, E-Control oder MobiData BW.
+  - **Wetter, Verkehr & Belegung:** Beispielhafte Höhen-, Wetter- und Säulenbelegungs-Daten statt Live-Open-Meteo, Live-Verkehr oder Echtzeit-Belegung.
+  - **Nur lokal im Browser:** Einstellungen und Favoriten bleiben im `localStorage` ohne geräteübergreifenden Sync (kein Cloudflare KV / Durable Object / FileKV).
+  - **Keine Live-Telemetrie & kein echtes Android Auto:** Live-SoC über OBD2/WiCAN, Home Assistant oder EVCC sowie „An Auto senden“ gibt es erst beim kostenlosen Self-Hosting (Cloudflare Workers oder Docker).
 
 ### Installation und Updates
 
