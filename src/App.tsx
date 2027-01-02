@@ -22,6 +22,10 @@ import { CompactDriveProgress } from './components/CompactDriveProgress';
 const ResultPanel = lazy(() =>
   import('./panels/ResultPanel').then((m) => ({ default: m.ResultPanel })),
 );
+const DemoBanner =
+  import.meta.env.VITE_DEMO_MODE === '1'
+    ? lazy(() => import('./components/DemoBanner').then((m) => ({ default: m.DemoBanner })))
+    : null;
 
 export default function App() {
   const { t } = useI18n();
@@ -208,6 +212,11 @@ export default function App() {
           ref={sheet.body}
           className={`planner-scroll flex-1 overflow-y-auto p-4 space-y-3.5 ${sheet.level === 0 ? 'hidden lg:block' : ''}`}
         >
+          {DemoBanner && (
+            <Suspense fallback={null}>
+              <DemoBanner runPlan={runPlan} hasPlan={Boolean(plan)} />
+            </Suspense>
+          )}
           {socMessage && (
             <div role="status" className="text-sm text-amber-200">
               {socMessage}
