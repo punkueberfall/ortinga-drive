@@ -1,6 +1,6 @@
 /**
  * Prefixes root-relative static asset paths (such as `/vehicles/*.webp`) with Vite's
- * `BASE_URL` so deployments under a sub-path (e.g. GitHub Pages `/ortinga-drive/`)
+ * `BASE_URL` so deployments under a sub-path (e.g. GitHub Pages `/ortinga-ev/`)
  * resolve static assets cleanly while root (`/`) deployments remain unchanged.
  */
 export function withBaseUrl(url: string | undefined): string | undefined {

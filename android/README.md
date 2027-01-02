@@ -38,7 +38,7 @@ Da Android Auto Navigations-Apps nur akzeptiert, wenn sie über Google Play inst
 
 ---
 
-## 3. Verbindung zu deiner Ortinga-Drive-Instanz
+## 3. Verbindung zu deiner Ortinga-EV-Instanz
 
 In der Handy-App unter **Einstellungen** eintragen:
 

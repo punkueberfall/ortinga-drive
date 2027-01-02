@@ -27,7 +27,7 @@ jobs:
       - name: Build 100% client-side browser demo
         env:
           VITE_DEMO_MODE: '1'
-          VITE_BASE_PATH: '/ortinga-drive/'
+          VITE_BASE_PATH: '/ortinga-ev/'
           GITHUB_SHA: ${{ github.sha }}
         run: npm run build:demo
       - uses: actions/configure-pages@v5
