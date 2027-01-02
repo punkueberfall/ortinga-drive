@@ -1,17 +1,17 @@
 # ⚡ Ortinga EV
 
-[![Live Browser Demo](https://img.shields.io/badge/Live_Demo-Try_in_Browser-22c55e?logo=githubpages&logoColor=white)](https://punkueberfall.github.io/ortinga-drive/)
-[![CI](https://github.com/punkueberfall/ortinga-drive/actions/workflows/ci.yml/badge.svg)](https://github.com/punkueberfall/ortinga-drive/actions/workflows/ci.yml)
+[![Live Browser Demo](https://img.shields.io/badge/Live_Demo-Try_in_Browser-22c55e?logo=githubpages&logoColor=white)](https://punkueberfall.github.io/ortinga-ev/)
+[![CI](https://github.com/punkueberfall/ortinga-ev/actions/workflows/ci.yml/badge.svg)](https://github.com/punkueberfall/ortinga-ev/actions/workflows/ci.yml)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 [![Self-Hosted](https://img.shields.io/badge/Self--Hosted-Cloudflare%20%7C%20Docker-10b981.svg)](#quick-start--self-hosting)
 
 **Plan EV trips around your car, charging cards and overnight stops.** Ortinga EV estimates energy use along the route, compares charging options and tracks the next stop as you drive. Host the bilingual web app yourself and optionally send trips to [Android Auto](android/README.md).
 
-[Live Demo](https://punkueberfall.github.io/ortinga-drive/) · [Quick start](#quick-start--self-hosting) · [Deutsch](#deutsch) · [Wiki](https://github.com/punkueberfall/ortinga-drive/wiki) · [Graz to Siena](docs/workflows/tuscany-cycling-trip.md) · [Roadmap](docs/ROADMAP.md) · [Redeploy](docs/REDEPLOY.md)
+[Live Demo](https://punkueberfall.github.io/ortinga-ev/) · [Quick start](#quick-start--self-hosting) · [Deutsch](#deutsch) · [Wiki](https://github.com/punkueberfall/ortinga-ev/wiki) · [Graz to Siena](docs/workflows/tuscany-cycling-trip.md) · [Roadmap](docs/ROADMAP.md) · [Redeploy](docs/REDEPLOY.md)
 
 | Start here | What you need |
 | --- | --- |
-| [**Try Live Browser Demo**](https://punkueberfall.github.io/ortinga-drive/) | Nothing — static 100 % client-side GitHub Pages sandbox (real EV physics & optimizer on simulated sample corridors; see limitations below). |
+| [**Try Live Browser Demo**](https://punkueberfall.github.io/ortinga-ev/) | Nothing — static 100 % client-side GitHub Pages sandbox (real EV physics & optimizer on simulated sample corridors; see limitations below). |
 | [Try it locally](#local-development) | Node.js 24 and npm. Basic planning uses public services without provider keys. |
 | [Run on a NAS](#docker-compose) | Docker Compose and a persistent volume for your profile and trip data. |
 | [Run on Workers](#cloudflare-workers) | A Cloudflare account, a KV namespace and the SQLite-backed ProfileSync Durable Object. |
@@ -19,7 +19,7 @@
 
 ### Live Browser Demo — Scope & Limitations
 
-The [GitHub Pages Browser Demo](https://punkueberfall.github.io/ortinga-drive/) is a **static, 100 % client-side sandbox** with no backend server, no API keys, and no connection to any live user instance:
+The [GitHub Pages Browser Demo](https://punkueberfall.github.io/ortinga-ev/) is a **static, 100 % client-side sandbox** with no backend server, no API keys, and no connection to any live user instance:
 
 - **What runs with the real engine:** Full EV physics model, all 31 EV profiles & DC charging curves, EU tire rolling resistance, cargo/towing profiles (bike rack, roof box, trailer, caravan), DP charging-stop optimizer, Speed Sweet-Spot Advisor (`100 / 115 / 130 km/h`), charging-card tariff comparison, toll/vignette detection, per-stop `90 % / 100 %` overrides, Dark/Light mode, DE/EN toggle, and the Android Auto cockpit simulator.
 - **What is simulated / not included in the demo:**
@@ -52,11 +52,11 @@ Each instance shares one profile. Routing, weather and map requests can send loc
 - **Follow the trip.** The compact and expanded phone views share remaining distance and next-stop progress. An approximate percentage indicates estimated charge. A failed replan keeps the current trip available.
 - **Connect the car.** Use optional WiCAN, Home Assistant or EVCC telemetry. Android Auto uses the vehicle sent with the trip for charging estimates. Resend older trips if the vehicle is missing.
 
-The [field validation guide](docs/field-validation.md) explains how to compare predictions with measurements offline. Shared web and Android charging tests check agreement on synthetic examples. Multi-vehicle field measurements are still pending in [#117](https://github.com/punkueberfall/ortinga-drive/issues/117).
+The [field validation guide](docs/field-validation.md) explains how to compare predictions with measurements offline. Shared web and Android charging tests check agreement on synthetic examples. Multi-vehicle field measurements are still pending in [#117](https://github.com/punkueberfall/ortinga-ev/issues/117).
 
 ## 🚲 Example Workflow: Cycling Holiday to Tuscany (`Graz → Siena`, 741 km)
 
-The [bilingual walkthrough](docs/workflows/tuscany-cycling-trip.md) illustrates a trip with a rear bike rack and a simulated charger swap. The screenshots show example availability and prices. [View the walkthrough in the wiki](https://github.com/punkueberfall/ortinga-drive/wiki/Example-Workflow-Tuscany-Bike-Trip).
+The [bilingual walkthrough](docs/workflows/tuscany-cycling-trip.md) illustrates a trip with a rear bike rack and a simulated charger swap. The screenshots show example availability and prices. [View the walkthrough in the wiki](https://github.com/punkueberfall/ortinga-ev/wiki/Example-Workflow-Tuscany-Bike-Trip).
 
 | 1. Setup: Bike Rack, 100 % SoC & Preheat | 2. Plan: 741 km, Speed Sweet-Spot & Total Cost |
 | :---: | :---: |
@@ -82,8 +82,8 @@ The [bilingual walkthrough](docs/workflows/tuscany-cycling-trip.md) illustrates 
 Use Node.js 24 as in [CI](.github/workflows/ci.yml). Start in a fresh checkout.
 
 ```bash
-git clone https://github.com/punkueberfall/ortinga-drive.git
-cd ortinga-drive
+git clone https://github.com/punkueberfall/ortinga-ev.git
+cd ortinga-ev
 npm ci
 npm run dev
 ```
@@ -130,7 +130,7 @@ Ortinga EV plant Ladestopps für dein Elektroauto. Du kannst die Web-App auf ein
 
 ### Browser-Demo — Funktionsumfang & Einschränkungen
 
-Die [Live-Browser-Demo auf GitHub Pages](https://punkueberfall.github.io/ortinga-drive/) ist eine **statische, rein clientseitige Sandbox** ohne Backend-Server und ohne API-Keys:
+Die [Live-Browser-Demo auf GitHub Pages](https://punkueberfall.github.io/ortinga-ev/) ist eine **statische, rein clientseitige Sandbox** ohne Backend-Server und ohne API-Keys:
 
 - **Echt (produktive Engine im Browser):** Komplettes EV-Physikmodell, alle 31 EV-Modelle & Ladekurven, EU-Reifenlabel, Beladung/Anhänger (inkl. Fahrradträger), DP-Ladeoptimierer, Tempo-Sweet-Spot (`100 / 115 / 130 km/h`), Ladekarten-Vergleich, Maut-/Vignetten-Hinweise, Stopp-Verlängerung (`90 / 100 %`), Dark/Light Mode, DE/EN und Android-Auto-Cockpit-Simulator.
 - **Simuliert / Einschränkungen der Demo:**
@@ -148,7 +148,7 @@ Die [Live-Browser-Demo auf GitHub Pages](https://punkueberfall.github.io/ortinga
 
 ## Verification
 
-The [28 December 2026 run for 53ad6aeb](https://github.com/punkueberfall/ortinga-drive/actions/runs/52273543612) passed 398 tests in 60 Vitest files, a separate Workers integration test and 22 Playwright tests. Chromium covers the full browser suite. Firefox runs selected keyboard and focus checks. The Android job also produced a signed app bundle. See [current CI runs](https://github.com/punkueberfall/ortinga-drive/actions/workflows/ci.yml) for the latest results.
+The [28 December 2026 run for 53ad6aeb](https://github.com/punkueberfall/ortinga-ev/actions/runs/52273543612) passed 398 tests in 60 Vitest files, a separate Workers integration test and 22 Playwright tests. Chromium covers the full browser suite. Firefox runs selected keyboard and focus checks. The Android job also produced a signed app bundle. See [current CI runs](https://github.com/punkueberfall/ortinga-ev/actions/workflows/ci.yml) for the latest results.
 
 Run the web checks from the repository root in Bash.
 

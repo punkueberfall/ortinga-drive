@@ -5,7 +5,7 @@ import { useI18n } from '../lib/i18n';
 import { useFields } from '../state/planner';
 import type { Planner } from '../features/usePlanner';
 
-const REPO_URL = 'https://github.com/punkueberfall/ortinga-drive';
+const REPO_URL = 'https://github.com/punkueberfall/ortinga-ev';
 
 /**
  * Interactive demo header & 1-click EU showcase route pills.

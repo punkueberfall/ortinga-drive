@@ -11,11 +11,11 @@
 | [Roadmap](ROADMAP.md) | Feature milestones, including the v2.0 catalog. A milestone alone does not establish a deployed build or store release. |
 
 The engineering and architecture reviews dated 2026-12-26 are historical assessments.
-The [2026-12-28 main baseline](https://github.com/punkueberfall/ortinga-drive/commit/6230f013495ea31244c6838946e93af219caa4c1)
-includes the replan, speed and FileKV fixes. Its [CI run](https://github.com/punkueberfall/ortinga-drive/actions/runs/52269375799)
-passed. Use the [latest main runs](https://github.com/punkueberfall/ortinga-drive/actions/workflows/ci.yml?query=branch%3Amain)
+The [2026-12-28 main baseline](https://github.com/punkueberfall/ortinga-ev/commit/6230f013495ea31244c6838946e93af219caa4c1)
+includes the replan, speed and FileKV fixes. Its [CI run](https://github.com/punkueberfall/ortinga-ev/actions/runs/52269375799)
+passed. Use the [latest main runs](https://github.com/punkueberfall/ortinga-ev/actions/workflows/ci.yml?query=branch%3Amain)
 for subsequent revisions. PRs run Android debug checks. A signed bundle requires the main branch and configured signing secrets.
-[Vehicle field validation](https://github.com/punkueberfall/ortinga-drive/issues/117) remains outstanding.
+[Vehicle field validation](https://github.com/punkueberfall/ortinga-ev/issues/117) remains outstanding.
 A browser test with simulated providers cannot establish on-road accuracy.
 
 ## Backup for Docker Compose or Synology
