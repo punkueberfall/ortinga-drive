@@ -586,7 +586,7 @@ class SbrpNavigationScreen(carContext: CarContext) : Screen(carContext) {
         } else {
             builder.setNavigationInfo(
                 MessageInfo.Builder("Keine aktive Route")
-                    .setText("Route in Ortinga Drive starten oder ans Auto senden.")
+                    .setText("Route in Ortinga EV starten oder ans Auto senden.")
                     .build(),
             )
         }

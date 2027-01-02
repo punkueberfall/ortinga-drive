@@ -223,7 +223,7 @@ class AapsRemoteClient(private val prefs: AppPreferences) {
                 if (insulinUnits > 0.0) put("insulin", insulinUnits)
                 if (carbsGrams > 0) put("carbs", carbsGrams)
                 put("notes", note)
-                put("enteredBy", "OrtingaDrive")
+                put("enteredBy", "OrtingaEV")
                 put("created_at", java.time.Instant.ofEpochMilli(now).toString())
             }
             val body = payload.toString().toRequestBody("application/json".toMediaType())

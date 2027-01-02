@@ -222,7 +222,7 @@ const GRAZ_MUNICH_PLAN_FIXTURE: RoutePlanResponse = {
   computedAt: '2026-12-26T10:00:00.000Z',
 };
 
-test.describe('Ortinga Drive E2E Smoke Suite', () => {
+test.describe('Ortinga EV E2E Smoke Suite', () => {
   test.beforeEach(async ({ page }) => {
     // Keep saved destinations from hiding quick-start routes in subsequent tests.
     // Profile-specific tests register their own handler after this default.

@@ -224,7 +224,7 @@ async function fetchOsrmRoutes(
     const excludeParam = exclude.length > 0 ? `&exclude=${exclude.join(',')}` : '';
     return fetchWithTimeout(
       `https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson&annotations=distance,duration,speed${excludeParam}${altParam}`,
-      { headers: { 'User-Agent': 'OrtingaDrive/1.0' } },
+      { headers: { 'User-Agent': 'OrtingaEV/1.0' } },
     );
   };
 

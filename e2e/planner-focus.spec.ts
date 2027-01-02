@@ -11,7 +11,7 @@ test('desktop planner restores keyboard focus and the mobile sheet remains usabl
   );
   await page.goto('/');
   const panel = page.locator('#planner-panel');
-  const opener = page.getByRole('button', { name: 'Ortinga Drive', exact: true });
+  const opener = page.getByRole('button', { name: 'Ortinga EV', exact: true });
   const close = page.getByRole('button', { name: 'Karte im Vollbild anzeigen' });
   const destination = page.getByRole('button', { name: 'Wohin möchtest du fahren?' });
   const handle = page.getByRole('button', { name: /Ansicht ändern/ });

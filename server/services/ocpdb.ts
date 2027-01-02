@@ -106,7 +106,7 @@ export async function fetchOcpdbAvailability(
         provider: 'ocpdb',
         timeoutMs: TIMEOUT_MS,
         retries: 0,
-        headers: { 'User-Agent': 'OrtingaDrive/1.0' },
+        headers: { 'User-Agent': 'OrtingaEV/1.0' },
       },
     );
     if (!res.ok) return undefined;

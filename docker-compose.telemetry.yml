@@ -45,7 +45,7 @@ services:
     volumes:
       - ./carconnectivity/carconnectivity.json:/carconnectivity.json:ro
 
-  # Gepinnte Non-Root MQTT -> Ortinga Drive Webhook-Bridge (kein Runtime-npm-install)
+  # Gepinnte Non-Root MQTT -> Ortinga EV Webhook-Bridge (kein Runtime-npm-install)
   telemetry-bridge:
     build: ./telemetry-bridge
     container_name: sbrp-telemetry-bridge

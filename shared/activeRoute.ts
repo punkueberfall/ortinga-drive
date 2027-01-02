@@ -148,7 +148,7 @@ export function compactExpectedSocProfile(
 
 /**
  * Converts a full `RoutePlanResponse` into the compact `ActiveCarRoute` synced via Cloudflare KV
- * between the web planner and the native Ortinga Drive Android Auto app.
+ * between the web planner and the native Ortinga EV Android Auto app.
  */
 export function buildActiveCarRoute(
   plan: RoutePlanResponse,

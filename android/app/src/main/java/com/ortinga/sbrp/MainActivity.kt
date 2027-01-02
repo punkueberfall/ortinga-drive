@@ -125,12 +125,12 @@ private fun CompanionSetupScreen(prefs: AppPreferences) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
-            text = "Ortinga Drive",
+            text = "Ortinga EV",
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
         )
         Text(
-            text = "Begleit-App für Android Auto (Ortinga Drive EV-Planung + optional AAPS / xDrip+ / GlucoDataHandler / Nightscout)",
+            text = "Begleit-App für Android Auto (Ortinga EV EV-Planung + optional AAPS / xDrip+ / GlucoDataHandler / Nightscout)",
             style = MaterialTheme.typography.bodySmall,
         )
 
@@ -254,7 +254,7 @@ private fun CompanionSetupScreen(prefs: AppPreferences) {
         OutlinedTextField(
             value = backendUrl,
             onValueChange = { backendUrl = it },
-            label = { Text("Ortinga Drive Backend URL (z. B. https://drive.example.com)") },
+            label = { Text("Ortinga EV Backend URL (z. B. https://drive.example.com)") },
             modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(
@@ -272,7 +272,7 @@ private fun CompanionSetupScreen(prefs: AppPreferences) {
         OutlinedTextField(
             value = apiToken,
             onValueChange = { apiToken = it },
-            label = { Text("Ortinga Drive API-Token (optional, Server: API_TOKEN)") },
+            label = { Text("Ortinga EV API-Token (optional, Server: API_TOKEN)") },
             visualTransformation = PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth(),
         )

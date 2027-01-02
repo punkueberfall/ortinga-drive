@@ -1,4 +1,4 @@
-# Ortinga Drive — Architecture Review & EV Driver Roadmap
+# Ortinga EV — Architecture Review & EV Driver Roadmap
 
 > Historical review. See [current build evidence and open limitations](release-and-recovery.md).
 
@@ -8,7 +8,7 @@
 
 ## 1. System Architecture Assessment
 
-Ortinga Drive follows a clean four-layer architecture enforced automatically by [`tests/architecture.test.ts`](../tests/architecture.test.ts) (zero layer violations, zero circular imports):
+Ortinga EV follows a clean four-layer architecture enforced automatically by [`tests/architecture.test.ts`](../tests/architecture.test.ts) (zero layer violations, zero circular imports):
 
 ```mermaid
 flowchart LR
